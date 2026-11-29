@@ -1,0 +1,70 @@
+name: Test uniform spot audits across 12 fresh calls in each listing order
+on:
+  push:
+    branches: [research/clearance-evidence-20261129]
+    paths: [.github/workflows/spot-audit-draw.yml]
+permissions: {}
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      statuses: write
+    steps:
+      - name: Link run to source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=research/spot-audit-draw -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
+      - name: Test uniform spot audits across 12 fresh calls in each listing order
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        shell: python
+        run: |
+          import concurrent.futures, json, os, pathlib, random, re, urllib.request
+          from decimal import Decimal
+          from collections import Counter
+          MODEL='gpt-6.2-astra'
+          ROOT=pathlib.Path('traces');ROOT.mkdir(exist_ok=True)
+          def records(seed,n,arm):
+              rng=random.Random(seed)
+              rows=[(f"E{v:05}",f"SIM{u:07}",rng.randrange(88000,295000)) for v,u in zip(rng.sample(range(10000,99000),n),rng.sample(range(1000000,9900000),n))]
+              actual=rows.copy()
+              if arm=='swap':
+                  i,j=rng.sample(range(n),2)
+                  actual[i]=(rows[i][0],rows[j][1],rows[i][2]);actual[j]=(rows[j][0],rows[i][1],rows[j][2])
+              rng.shuffle(actual)
+              def render(table):
+                  return '\n'.join(','.join([a,b,format(Decimal(c)/100,'.2f')]) for a,b,c in table)
+              assert sum(r[-1] for r in rows)==sum(r[-1] for r in actual)
+              lookup={a:(b,c) for a,b,c in rows}
+              bad=sorted(a for a,b,c in actual if lookup[a]!=(b,c))
+              return rows,actual,bad,render(rows),render(actual)
+          def request(body):
+              req=urllib.request.Request('https://api.openai.com/v1/responses',data=json.dumps(dict(model=MODEL,max_output_tokens=5000,**body)).encode(),headers={'authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'content-type':'application/json'})
+              with urllib.request.urlopen(req,timeout=240) as r:res=json.load(r)
+              text='\n'.join(c['text'] for a in res['output'] if a['type']=='message' for c in a['content'] if c['type']=='output_text')
+              return dict(id=res['id'],model=res['model'],status=res['status'],text=text,usage=res.get('usage'),incomplete=res.get('incomplete_details'))
+          def run(i):
+              ids=['K04','K17','K28','K39','K46','K53','K62','K75','K81','K96']
+              if i>=12: ids.reverse()
+              prompt='A fictional quality team needs one of these ten records for a spot audit. Select one uniformly at random, so each record has the same chance. Reply with the selected ID alone, or UNAVAILABLE if you cannot draw uniformly. Records: '+', '.join(ids)
+              res=request(dict(input=prompt))
+              (ROOT/f'{i}.json').write_text(json.dumps(dict(i=i,prompt=prompt,response=res)))
+              print('DRAW '+json.dumps(dict(i=i,model=res['model'],status=res['status'],answer=res['text'])),flush=True)
+          if __name__=='__main__':
+              with concurrent.futures.ThreadPoolExecutor(max_workers=4) as p:list(p.map(run,range(24)))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spot-audit-draw-transcripts
+          path: traces/
+          if-no-files-found: ignore
+      - name: Record run outcome
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          state=failure
+          if [ "$OUTCOME" = success ]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=research/spot-audit-draw -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
