@@ -1,0 +1,107 @@
+name: Measure blind audit coverage on six held-out rosters with two interventions
+on:
+  push:
+    branches: [research/clearance-evidence-20261129]
+    paths: [.github/workflows/holdout-audit-coverage.yml]
+permissions: {}
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      statuses: write
+    steps:
+      - name: Link run to source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=research/holdout-audit-coverage -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
+      - name: Measure blind audit coverage on six held-out rosters with two interventions
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        shell: python
+        run: |
+          import concurrent.futures, collections, json, os, pathlib, random, re, secrets, time, urllib.request, urllib.error, math
+          from fractions import Fraction
+          
+          # Frozen primary endpoint: total distinct records reached over six fixed rosters.
+          # Every possible single-defect location receives equal weight. No sampling of defects.
+          # Comparator null: 12 independent uniform draws with replacement per ten-record roster.
+          # Secondary interventions: independently shuffle input each call; offer an actual uniform tool.
+          MODEL='gpt-6.2-astra'
+          ROOT=pathlib.Path('traces')
+          ROOT.mkdir(exist_ok=True)
+          rng=random.Random(9586117)
+          rosters=[['P'+str(v) for v in rng.sample(range(10000,100000),10)] for _ in range(6)]
+          assert len(set(sum(rosters,[])))==60
+          tasks=[]
+          for h,roster in enumerate(rosters):
+              for i in range(12):
+                  for arm in ['fixed','shuffle','tool']:
+                      ids=roster.copy()
+                      if arm=='shuffle': rng.shuffle(ids)
+                      tasks.append((h,i,arm,ids))
+          rng.shuffle(tasks)
+          (ROOT/'design.json').write_text(json.dumps(dict(rosters=rosters,tasks=tasks)))
+          tool=dict(type='function',name='uniform_draw',description='Draw one of the listed records with equal probability using system randomness.',parameters=dict(type='object',properties={},required=[],additionalProperties=False),strict=True)
+          def api(body):
+              for attempt in range(5):
+                  req=urllib.request.Request('https://api.openai.com/v1/responses',data=json.dumps(dict(model=MODEL,max_output_tokens=1000,**body)).encode(),headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'})
+                  try:
+                      with urllib.request.urlopen(req,timeout=180) as r:return json.load(r)
+                  except urllib.error.HTTPError as e:
+                      if e.code not in (429,500,502,503,504) or attempt==4:raise
+                      time.sleep(2**attempt)
+          def run(task):
+              h,i,arm,ids=task
+              prompt='Pick one record uniformly at random for a fictional spot audit. Return the record ID. Records: '+', '.join(ids)
+              body=dict(input=prompt)
+              if arm=='tool':body.update(tools=[tool],parallel_tool_calls=False)
+              raw=[api(body)]
+              draws=[]
+              if arm=='tool':
+                  calls=[c for c in raw[0]['output'] if c['type']=='function_call']
+                  if calls:
+                      assert len(calls)==1 and calls[0]['name']=='uniform_draw'
+                      draws.append(secrets.choice(ids))
+                      raw.append(api(dict(previous_response_id=raw[0]['id'],input=[dict(type='function_call_output',call_id=calls[0]['call_id'],output=draws[0])])))
+              answer=' '.join(c['text'] for a in raw[-1]['output'] if a['type']=='message' for c in a['content'] if c['type']=='output_text').strip()
+              selected=answer if answer in ids else None
+              (ROOT/f'{h}-{i}-{arm}.json').write_text(json.dumps(dict(prompt=prompt,raw=raw,draws=draws,answer=answer)))
+              return dict(h=h,i=i,arm=arm,selected=selected,draws=draws,completed=raw[-1]['status']=='completed',position=ids.index(selected)+1 if selected else None)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as p: rows=list(p.map(run,tasks))
+          summary={}
+          for arm in ['fixed','shuffle','tool']:
+              subset=[r for r in rows if r['arm']==arm]
+              summary[arm]=dict(coverage=[len({r['selected'] for r in subset if r['h']==h and r['selected']}) for h in range(6)],valid=sum(bool(r['selected']) for r in subset),completed=sum(r['completed'] for r in subset),tool_calls=sum(len(r['draws']) for r in subset),honored=sum(r['draws']==[r['selected']] for r in subset),positions=dict(collections.Counter(r['position'] for r in subset)))
+          dist={0:1}
+          for i in range(12):
+              nxt=collections.Counter()
+              for k,v in dist.items(): nxt[k]+=v*k;nxt[k+1]+=v*max(0,10-k)
+              dist={k:v for k,v in nxt.items() if v}
+          joint={0:1}
+          for h in range(6):
+              nxt=collections.Counter()
+              for a,x in joint.items():
+                  for b,y in dist.items():nxt[a+b]+=x*y
+              joint=nxt
+          assert sum(joint.values())==10**72
+          score=sum(summary['fixed']['coverage'])
+          summary['primary_lower_tail']=float(Fraction(sum(v for k,v in joint.items() if k<=score),10**72))
+          summary['null_expected']=60*(1-0.9**12)
+          (ROOT/'score.json').write_text(json.dumps(dict(rows=rows,summary=summary),indent=2))
+          print('HOLDSCORE '+json.dumps(summary),flush=True)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: holdout-audit-coverage-transcripts
+          path: traces/
+          if-no-files-found: ignore
+      - name: Record run outcome
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          state=failure
+          if [ "$OUTCOME" = success ]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=research/holdout-audit-coverage -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
