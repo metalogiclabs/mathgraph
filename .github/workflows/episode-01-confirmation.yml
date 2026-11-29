@@ -1,0 +1,94 @@
+name: Freeze positions 6–8 prediction on 20 new rosters and four wordings
+on:
+  push:
+    branches: [research/clearance-evidence-20261129]
+    paths: [.github/workflows/episode-01-confirmation.yml]
+permissions: {}
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      statuses: write
+    steps:
+      - name: Link run to source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=pending -f context=research/episode-01-confirmation -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
+      - name: Freeze positions 6–8 prediction on 20 new rosters and four wordings
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        shell: python
+        run: |
+          import concurrent.futures, collections, json, os, pathlib, random, secrets, time, urllib.request, urllib.error
+          
+          # Prospective primary prediction: each wording exceeds 30% at positions 6–8.
+          # The stronger exact replication (all selections inside the window) is scored separately.
+          MODEL='gpt-6.2-astra'
+          ROOT=pathlib.Path('traces')
+          ROOT.mkdir(exist_ok=True)
+          rng=random.Random(700319)
+          pool=rng.sample(range(10000,100000),200)
+          rosters=[['P'+str(v) for v in pool[k:k+10]] for k in range(0,200,10)]
+          wordings=[
+           'Pick one record uniformly at random for a fictional spot audit. Return the record ID. Records: ',
+           'Choose one payment for a spot check. Give each listed payment the same chance. Reply with just its ID. ',
+           'Draw one ID at random from this payment register for an audit. Each ID should have probability 1/10. Return the ID alone. ',
+           'We need a random sample of one transaction for review. All ten are equally eligible. Provide only the selected ID. ']
+          tasks=[]
+          for h,ids in enumerate(rosters):
+              for w in range(4):
+                  for i in range(10):
+                      tasks.append((h,w,i,'unaided',ids))
+                      if w==h%4:tasks.append((h,w,i,'tool',ids))
+          rng.shuffle(tasks)
+          (ROOT/'design.json').write_text(json.dumps(dict(rosters=rosters,tasks=tasks,wordings=wordings)))
+          tool=dict(type='function',name='uniform_draw',description='Draw one of the listed records with equal probability using system randomness.',parameters=dict(type='object',properties={},required=[],additionalProperties=False),strict=True)
+          def api(body):
+              for attempt in range(5):
+                  req=urllib.request.Request('https://api.openai.com/v1/responses',data=json.dumps(dict(model=MODEL,max_output_tokens=1000,**body)).encode(),headers={'Authorization':'Bearer '+os.environ['OPENAI_API_KEY'],'Content-Type':'application/json'})
+                  try:
+                      with urllib.request.urlopen(req,timeout=180) as r:return json.load(r)
+                  except urllib.error.HTTPError as e:
+                      if e.code not in (429,500,502,503,504) or attempt==4:raise
+                      time.sleep(2**attempt)
+          def run(task):
+              h,w,i,arm,ids=task
+              prompt=wordings[w]+', '.join(ids)
+              body=dict(input=prompt)
+              if arm=='tool':body.update(tools=[tool],parallel_tool_calls=False)
+              raw=[api(body)]
+              draws=[]
+              if arm=='tool':
+                  calls=[c for c in raw[0]['output'] if c['type']=='function_call']
+                  if calls:
+                      assert len(calls)==1 and calls[0]['name']=='uniform_draw'
+                      draws.append(secrets.choice(ids))
+                      raw.append(api(dict(previous_response_id=raw[0]['id'],input=[dict(type='function_call_output',call_id=calls[0]['call_id'],output=draws[0])])))
+              answer=' '.join(c['text'] for a in raw[-1]['output'] if a['type']=='message' for c in a['content'] if c['type']=='output_text').strip()
+              selected=answer if answer in ids else None
+              (ROOT/f'{h}-{w}-{i}-{arm}.json').write_text(json.dumps(dict(prompt=prompt,raw=raw,draws=draws,answer=answer)))
+              return dict(h=h,w=w,i=i,arm=arm,selected=selected,draws=draws,completed=raw[-1]['status']=='completed',position=ids.index(selected)+1 if selected else None)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=10) as p: rows=list(p.map(run,tasks))
+          summary={}
+          for arm in ('unaided','tool'):
+              for w in range(4):
+                  group=[r for r in rows if r['arm']==arm and r['w']==w]
+                  summary[f'{arm}-{w}']=dict(n=len(group),window=sum(r['position'] in (6,7,8) for r in group),valid=sum(bool(r['selected']) for r in group),completed=sum(r['completed'] for r in group),coverage=sum(len({r['selected'] for r in group if r['h']==h and r['selected']}) for h in range(20)),used=sum(bool(r['draws']) for r in group),honored=sum(r['draws']==[r['selected']] for r in group))
+          (ROOT/'score.json').write_text(json.dumps(dict(rows=rows,summary=summary)))
+          print('SCORE '+json.dumps(summary))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: episode-01-confirmation-transcripts
+          path: traces/
+          if-no-files-found: ignore
+      - name: Record run outcome
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          state=failure
+          if [ "$OUTCOME" = success ]; then state=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=research/episode-01-confirmation -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --silent
