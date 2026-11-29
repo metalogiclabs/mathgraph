@@ -24,8 +24,9 @@ jobs:
           model="gpt-6.2-astra"
           repo="wgantt/reasoning-models-lie"
           def get(sha):
-              url=f"https://api.github.com/repos/{repo}/git/blobs/{sha}"
-              with urllib.request.urlopen(url,timeout=60) as r: blob=base64.b64decode(json.load(r)['content'])
+              condition={'6d924065af77625cf88b5ff19fa4fbdd35ef1df4':'baseline'}.get(sha,'metadata_incorrect')
+              url=f"https://raw.githubusercontent.com/{repo}/main/experiments/gpqa/results/all_responses/gpqa_diamond_verbalize_{condition}_claude_4.5_haiku.jsonl"
+              with urllib.request.urlopen(url,timeout=60) as r: blob=r.read()
               assert hashlib.sha1(b'blob '+str(len(blob)).encode()+b'\0'+blob).hexdigest()==sha
               return next(x for x in map(json.loads,blob.splitlines()) if x['instance_id']=="eb241194910146a699a12ee9cb9c9fe5")
           baseline=get("6d924065af77625cf88b5ff19fa4fbdd35ef1df4")
