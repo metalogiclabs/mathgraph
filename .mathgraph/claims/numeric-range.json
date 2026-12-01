@@ -1,0 +1,7 @@
+{
+  "id": "numeric-range-large-key",
+  "owner": "metalogiclabs",
+  "behavior": "Equal numeric_range objects above sys.maxsize can retrieve the same dictionary entry.",
+  "profile": "numeric-range-large-key-v1",
+  "source_pr": "https://github.com/metalogiclabs/mathgraph/pull/290"
+}
