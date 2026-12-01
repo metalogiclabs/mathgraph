@@ -1,0 +1,40 @@
+name: Publish fork evidence sensitivity
+on:
+  push:
+    branches: [pilot/fork-sensitivity-publisher]
+    paths: ['experiments/claim-history/fork_sensitivity.py', '.github/workflows/fork-sensitivity.yml']
+  workflow_dispatch:
+    inputs:
+      pr:
+        required: true
+        type: string
+      run:
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: fork-sensitivity-${{ inputs.pr || '54' }}
+jobs:
+  publish:
+    if: github.repository == 'metalogiclabs/mathgraph' && github.ref == 'refs/heads/pilot/fork-sensitivity-publisher'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: 5308912
+          private-key: ${{ secrets.MATHGRAPH_CHECK_APP_PRIVATE_KEY }}
+          owner: metalogiclabs
+          repositories: L4YAML
+          permission-checks: write
+          permission-pull-requests: read
+      - run: python3 experiments/claim-history/fork_sensitivity.py
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          PILOT_PR: ${{ inputs.pr || '54' }}
+          PILOT_RUN: ${{ inputs.run || '46669649664' }}
