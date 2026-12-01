@@ -2,6 +2,8 @@
 import base64
 import json
 import os
+import time
+from urllib.parse import urlencode
 import urllib.request
 
 REPO = "metalogiclabs/L4YAML"
@@ -79,14 +81,65 @@ def publish(number, run_id):
     current = api(f"/pulls/{number}")
     require(current["state"] == "open" and current["head"]["sha"] == head and
             current["base"]["sha"] == BASE, "PR superseded before publication")
+    if prior and all(prior.get(k) == payload[k] for k in ("name", "status", "conclusion", "details_url")) and all(prior["output"].get(k) == v for k, v in payload["output"].items()):
+        return "already published"
     saved = (api(f"/check-runs/{prior['id']}", "PATCH", payload) if prior else
              api("/check-runs", "POST", {**payload, "head_sha": head}))
     check = api(f"/check-runs/{saved['id']}")
     require(check["app"]["id"] == APP_ID and check["head_sha"] == head and
             check["output"]["summary"] == summary and check["output"]["title"] == payload["output"]["title"],
             "published check failed readback")
-    print(verdict, check["html_url"])
+    print(verdict, check["html_url"], flush=True)
+    return "published"
+
+
+def pages(path, field=None):
+    separator = "&" if "?" in path else "?"
+    page = 1
+    while True:
+        response = api(f"{path}{separator}per_page=100&page={page}")
+        items = response[field] if field else response
+        yield from items
+        if len(items) < 100:
+            return
+        page += 1
+
+
+def discover():
+    results = []
+    for pr in pages("/pulls?state=open&base=pilot%2Fmathgraph-key-evidence"):
+        if pr["base"]["sha"] != BASE or pr["head"]["repo"]["full_name"] != REPO:
+            continue
+        number = pr["number"]
+        changed = api(f"/pulls/{number}/files?per_page=2")
+        if len(changed) != 1 or changed[0]["filename"] != ".mathgraph/key-case.json" or changed[0]["status"] != "modified":
+            continue
+        params = urlencode({"event": "pull_request", "head_sha": pr["head"]["sha"]})
+        path = "/actions/workflows/mathgraph-key-identity.yml/runs?" + params
+        for run in pages(path, "workflow_runs"):
+            if not any(p["number"] == number and p["head"]["sha"] == pr["head"]["sha"] and
+                       p["base"]["sha"] == BASE for p in run["pull_requests"]):
+                continue
+            # The newest matching run owns this head, including while being retried.
+            if run["status"] == "completed" and run["conclusion"] in ("success", "failure"):
+                try:
+                    results.append(publish(number, run["id"]))
+                except ValueError:
+                    current = api(f"/pulls/{number}")
+                    if current["state"] == "open" and current["head"]["sha"] == pr["head"]["sha"] and current["base"]["sha"] == BASE:
+                        raise
+            break
+    return results
 
 
 if __name__ == "__main__":
-    publish(int(os.environ["PILOT_PR"]), int(os.environ["PILOT_RUN"]))
+    minutes = int(os.environ.get("PILOT_WATCH_MINUTES", "0"))
+    if not 0 <= minutes <= 40:
+        raise ValueError("watch window exceeds token lifetime budget")
+    deadline = time.monotonic() + minutes * 60
+    while True:
+        results = discover()
+        print("Discovery", results, flush=True)
+        if time.monotonic() >= deadline or "published" in results:
+            break
+        time.sleep(min(45, max(0, deadline - time.monotonic())))

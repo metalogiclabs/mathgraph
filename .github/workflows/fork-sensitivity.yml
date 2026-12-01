@@ -1,26 +1,21 @@
 name: Publish fork evidence sensitivity
 on:
   push:
-    branches: [pilot/fork-sensitivity-publisher]
+    branches: [pilot/discover-fork-sensitivity]
     paths: ['experiments/claim-history/fork_sensitivity.py', '.github/workflows/fork-sensitivity.yml']
+  schedule:
+    - cron: '13,43 * * * *'
   workflow_dispatch:
-    inputs:
-      pr:
-        required: true
-        type: string
-      run:
-        required: true
-        type: string
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: fork-sensitivity-${{ inputs.pr || '54' }}
+  group: fork-sensitivity-discovery
 jobs:
   publish:
-    if: github.repository == 'metalogiclabs/mathgraph' && github.ref == 'refs/heads/pilot/fork-sensitivity-publisher'
+    if: github.repository == 'metalogiclabs/mathgraph' && (github.ref == 'refs/heads/pilot/discover-fork-sensitivity' || github.ref_name == github.event.repository.default_branch)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -38,5 +33,4 @@ jobs:
         env:
           PUBLIC_READ_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
-          PILOT_PR: ${{ inputs.pr || '54' }}
-          PILOT_RUN: ${{ inputs.run || '46669649664' }}
+          PILOT_WATCH_MINUTES: ${{ github.event_name == 'push' && '40' || '0' }}
