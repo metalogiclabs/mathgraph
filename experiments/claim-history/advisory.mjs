@@ -8,11 +8,15 @@ const sha = pr?.head.sha ?? event.after;
 const base = pr?.base.sha ?? sha;
 const run = 'https://github.com/' + repo + '/actions/runs/' + env.GITHUB_RUN_ID;
 const api = async (path, method='GET', body) => {
-  const res = await fetch('https://api.github.com/repos/' + repo + path, {method,
-    headers: {Authorization: 'Bearer ' + env.APP_TOKEN, Accept: 'application/vnd.github+json'},
-    body: body && JSON.stringify(body)});
-  if (!res.ok) throw Error(method + ' ' + path + ' HTTP ' + res.status);
-  return res.json();
+  for (let attempt=0; attempt<6; attempt++) {
+    const res = await fetch('https://api.github.com/repos/' + repo + path, {method,
+      headers: {Authorization: 'Bearer ' + env.APP_TOKEN, Accept: 'application/vnd.github+json'},
+      body: body && JSON.stringify(body)});
+    if (res.ok) return res.json();
+    if (method !== 'GET' || ![404,502,503].includes(res.status) || attempt === 5)
+      throw Error(method + ' ' + path + ' HTTP ' + res.status);
+    await new Promise(resolve => setTimeout(resolve, 1000 * (attempt+1)));
+  }
 };
 assert.equal(env.GITHUB_REPOSITORY, repo);
 if (pr) {
