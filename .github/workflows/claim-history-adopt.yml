@@ -1,0 +1,82 @@
+name: Recheck repository-owned claim
+on:
+  push:
+    branches: [pilot/adopt-claim]
+  pull_request_target:
+    branches: [pilot/adopt-claim]
+    types: [opened, reopened, synchronize]
+permissions:
+  contents: read
+concurrency:
+  group: adopt-claim-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+jobs:
+  recheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      receipt: ${{ steps.replay.outputs.receipt }}
+      image: ${{ steps.replay.outputs.image }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: proposed
+          sparse-checkout: .mathgraph
+          persist-credentials: false
+      - name: Validate controller and read proposed dependency pin
+        id: pin
+        run: |
+          python3 experiments/claim-history/test_adoption.py
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          p=Path("proposed/.mathgraph/more-itertools.rev")
+          value=p.read_text().strip() if p.resolve()==p.absolute() and p.is_file() and p.stat().st_size < 128 else ""
+          if re.fullmatch("[0-9a-f]{40}",value):
+              with open(os.environ["GITHUB_OUTPUT"],"a") as out: print("sha="+value,file=out)
+          PY
+      - if: steps.pin.outputs.sha != ''
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        continue-on-error: true
+        with:
+          repository: more-itertools/more-itertools
+          ref: ${{ steps.pin.outputs.sha }}
+          path: subject
+          persist-credentials: false
+      - id: replay
+        run: |
+          docker pull python:3.12-slim
+          export PILOT_PROBE_IMAGE="$(docker image inspect python:3.12-slim --format '{{index .RepoDigests 0}}')"
+          receipt="$(python3 experiments/claim-history/adoption.py . proposed subject)"
+          echo "receipt=$receipt" >> "$GITHUB_OUTPUT"
+          echo "image=$PILOT_PROBE_IMAGE" >> "$GITHUB_OUTPUT"
+          echo "$receipt" >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    needs: recheck
+    if: always() && !cancelled() && github.repository == 'metalogiclabs/mathgraph'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: 5308912
+          private-key: ${{ secrets.MATHGRAPH_CHECK_APP_PRIVATE_KEY }}
+          owner: metalogiclabs
+          repositories: mathgraph
+          permission-checks: write
+          permission-pull-requests: read
+      - env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          RECEIPT: ${{ needs.recheck.outputs.receipt }}
+          IMAGE_ID: ${{ needs.recheck.outputs.image }}
+        run: node experiments/claim-history/advisory.mjs
