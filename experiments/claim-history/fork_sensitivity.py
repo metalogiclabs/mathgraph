@@ -17,7 +17,7 @@ def api(path, method="GET", body=None):
     req = urllib.request.Request(
         "https://api.github.com/repos/" + REPO + path,
         method=method,
-        headers={**({"Authorization": "Bearer " + os.environ["APP_TOKEN"]} if not path.startswith("/actions/") else {}),
+        headers={"Authorization": "Bearer " + (os.environ["PUBLIC_READ_TOKEN"] if path.startswith(("/actions/", "/contents/")) else os.environ["APP_TOKEN"]),
                  "Accept": "application/vnd.github+json", "Content-Type": "application/json"},
         data=None if body is None else json.dumps(body).encode(),
     )
