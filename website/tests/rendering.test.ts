@@ -76,9 +76,13 @@ describe('primary public evidence experience', () => {
     const html = await page('');
     const start = html.indexOf('<header class="shell home-hero">');
     const hero = start < 0 ? '' : html.slice(start, html.indexOf('</header>', start));
-    expect(hero).toContain('href="/assurance/"');
-    expect(hero).toContain('href="/verify/"');
-    expect(hero).toContain('href="/protocol/"');
+    expect(hero).toContain('href="/assurance/#challenge"');
+    expect(hero).toContain('href="https://github.com/metalogiclabs/mathgraph/pull/297"');
+    expect(hero).toMatch(/runs\/143307269827"[^>]*>2 of 3 claims needed rechecking/);
+    expect(hero).toMatch(/runs\/46836815238"[^>]*>1 failed, 2 passed/);
+    expect(hero).toMatch(/runs\/143311195526"[^>]*>0 of 3 claims needed rechecking/);
+    expect(html).toContain('href="/verify/"');
+    expect(html).toContain('href="/protocol/"');
   });
 
   test('renders a bounded, inspectable assurance offer without public proprietary-code submission', async () => {
@@ -229,7 +233,7 @@ describe('primary public evidence experience', () => {
     expect(html).toContain('<noscript>');
   });
 
-  test('preserves the source-derived network while leading with independent assurance', async () => {
+  test('preserves the source-derived network alongside the product and audits', async () => {
     const html = await page('');
     const text = visibleText(html);
     expect(text).toContain('Find what your verification missed.');
@@ -487,8 +491,8 @@ describe('primary public evidence experience', () => {
   test('publishes the requested homepage SEO title without changing the MathGraph identity', async () => {
     const html = await page('');
 
-    expect(html).toContain('<title>MathGraph — Find What Your Verification Missed</title>');
-    expect(html).toContain('<meta property="og:title" content="MathGraph — Find What Your Verification Missed">');
+    expect(html).toContain('<title>MathGraph — Version Control for Software Assurance</title>');
+    expect(html).toContain('<meta property="og:title" content="MathGraph — Version Control for Software Assurance">');
     expect(html).toContain('<meta property="og:site_name" content="MathGraph">');
     expect(html).toContain('<span class="brand__word">MathGraph');
   });
@@ -748,8 +752,8 @@ describe('primary public evidence experience', () => {
     const html = await page('');
     const text = visibleText(html);
 
-    expect(html).toContain('<h1>Find what your verification missed.</h1>');
-    expect(text).toContain('AI is accelerating code, tests, models and proofs.');
+    expect(html).toContain('<h1>Version Control for Software Assurance</h1>');
+    expect(text).toContain('When a dependency changes, which claims need checking again?');
     expect(text).toContain('Open a declaration. Follow what its source actually says.');
     for (const route of ['explore', 'verify', 'build']) expect(html).toContain(`data-outcome="${route}"`);
     for (const section of ['source-to-result', 'map-preview', 'capability', 'independent-verification', 'quick-start', 'long-term']) expect(html).toContain(`id="${section}"`);

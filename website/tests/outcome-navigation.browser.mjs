@@ -32,7 +32,7 @@ try {
       assert.equal(await menu.count(), 1, 'Menu button missing');
       assert.equal(await menu.isVisible(), javaScriptEnabled && width <= 900);
       assert.equal(await nav.isVisible(), !javaScriptEnabled || width > 900);
-      assert.equal(await page.locator('h1').innerText(), 'Find what your verification missed.');
+      assert.equal(await page.locator('h1').innerText(), 'Version Control for Software Assurance');
       const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${width}px page overflow`);
       await noOverflow();
       if (javaScriptEnabled && width <= 900) {
