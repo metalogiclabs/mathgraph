@@ -1375,3 +1375,27 @@ for the process view. See also [docs/manifesto.md](docs/manifesto.md) and
 
 MathGraph should not scale by becoming bigger. It should scale by making every
 verified thing reusable and every failure informative.
+
+### Which claims need rechecking on a pull request?
+
+MathGraph Check compares declared dependency routes in the pull request base
+with the integrated change. The **MathGraph Check / claim dependency impact**
+check names the affected claims, the changed files or premise claims, and any
+claim that still has an independent route. Its linked JSON receipt includes
+the Git identities and surviving routes. This is a recheck list; behavioral
+results come from the tests or proofs themselves.
+
+Declare named claims and their routes in
+[the repository dependency declaration](.mathgraph/claim-dependencies.json).
+Each route requires **all** its literal Git input paths and all claim IDs in
+its optional `premises` list. Multiple routes to one claim are alternatives.
+Choose files or tracked dependency pins at the granularity you can justify.
+Undeclared inputs are outside the comparison. A missing baseline input or
+unrooted cycle cannot establish a baseline route. Proposed declaration edits
+take effect after adoption into the base.
+
+To inspect two commits locally, run the trusted controller from a separate checkout
+that can resolve both commits. This matters when the proposal edits the resolver itself. Use
+`python -m mathgraph_check.claim_impact BASE PROPOSED --json impact.json`.
+On this repository, the registered App publishes the advisory on the PR head
+after the existing public-content check completes.
