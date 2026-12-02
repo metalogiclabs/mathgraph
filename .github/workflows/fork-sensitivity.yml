@@ -1,7 +1,7 @@
 name: Publish fork evidence sensitivity
 on:
   push:
-    branches: [pilot/discover-fork-sensitivity]
+    branches: [main, pilot/discover-fork-sensitivity]
     paths: ['experiments/claim-history/fork_sensitivity.py', '.github/workflows/fork-sensitivity.yml']
   schedule:
     - cron: '13,43 * * * *'
@@ -33,4 +33,4 @@ jobs:
         env:
           PUBLIC_READ_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
-          PILOT_WATCH_MINUTES: ${{ github.event_name == 'push' && '40' || '0' }}
+          PILOT_WATCH_MINUTES: ${{ github.ref == 'refs/heads/pilot/discover-fork-sensitivity' && github.event_name == 'push' && '40' || '0' }}
