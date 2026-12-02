@@ -1,0 +1,88 @@
+name: Qualify shared claim impact on the isolated PR
+on:
+  push:
+    branches: [pilot/qualify-claim-impact]
+permissions:
+  contents: read
+concurrency:
+  group: qualify-claim-impact-297
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: 96d9ce9f40a2b2e7a821af4c7040d53f40baf9f5
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: 5308912
+          private-key: ${{ secrets.MATHGRAPH_CHECK_APP_PRIVATE_KEY }}
+          repositories: mathgraph
+          permission-pull-requests: read
+          permission-checks: write
+          permission-contents: read
+      - name: Compare and publish on the current PR head
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          HEAD_SHA: 11e6d49bbc01069eaee45a0fb0da29487f962e6f
+          PR_NUMBER: '297'
+        run: |
+          args=()
+          if [[ -n "$PR_NUMBER" ]]; then args=(--pr "$PR_NUMBER"); fi
+          python3 -m mathgraph_check.publish_claim_impact "$HEAD_SHA" "${args[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: claim-dependency-impact
+          path: claim-impact-receipts/*.json
+          if-no-files-found: ignore
+  behaviors:
+    name: Existing claim tests on ${{ matrix.revision }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include:
+          - revision: adopted base
+            sha: 96d9ce9f40a2b2e7a821af4c7040d53f40baf9f5
+            failures: 0
+          - revision: proposed resolver
+            sha: 11e6d49bbc01069eaee45a0fb0da29487f962e6f
+            failures: 1
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - run: python3 -m pip install --quiet pytest pandas
+      - name: Verify outcomes of all three named claims
+        env:
+          EXPECT_FAILURES: ${{ matrix.failures }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, sys, xml.etree.ElementTree as ET
+          withdrawal = 'test_conjunctive_premises_and_surviving_alternative_routes'
+          cycle = 'test_missing_premise_and_cycles_stay_unknown'
+          merkle = 'test_merkle_empty_root_is_stable'
+          result = subprocess.run([sys.executable, '-m', 'pytest', '-q', '--junitxml=behavior.xml',
+              'tests/test_mathgraph_warrant_resolution_core.py::' + withdrawal,
+              'tests/test_mathgraph_living_warrants_v1.py::GraphSemanticsTests::' + cycle,
+              'tests/test_integrity.py::' + merkle])
+          expected = int(os.environ['EXPECT_FAILURES'])
+          assert result.returncode == expected
+          cases = ET.parse('behavior.xml').findall('.//testcase')
+          assert sorted(c.get('name') for c in cases) == sorted([withdrawal, cycle, merkle])
+          assert all(c.find('error') is None and c.find('skipped') is None for c in cases)
+          failed = [c.get('name') for c in cases if c.find('failure') is not None]
+          assert failed == ([withdrawal] if expected else [])
+          for case in cases:
+              print(case.get('name'), 'FAIL' if case.find('failure') is not None else 'PASS')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: behavior-${{ matrix.sha }}
+          path: behavior.xml
