@@ -88,8 +88,8 @@ for (const value of ['48/48', '31', '17', '52/52', 'UNKNOWN', 'NOT_CHECKED_AFTER
   assert(recordHtml.includes(value), `record page missing qualified observation ${value}`);
 }
 assert(homeHtml.includes(record.id), 'homepage must identify the featured record');
-assert(homeHtml.includes('<title>MathGraph — Find What Your Verification Missed</title>'));
-assert(homeHtml.includes('<h1>Find what your verification missed.</h1>'));
+assert(homeHtml.includes('<title>MathGraph — Version Control for Software Assurance</title>'));
+assert(homeHtml.includes('<h1>Version Control for Software Assurance</h1>'));
 assert(homeHtml.includes('href="/assurance/"'), 'homepage must link to free-first-finding offer');
 assert(homeHtml.includes('data-home-search') && homeHtml.includes('action="/explore/"'), 'homepage must expose same-origin knowledge search');
 assert(!homeHtml.includes('data-import-workbench'), 'generic local import belongs on Verify, not the homepage');

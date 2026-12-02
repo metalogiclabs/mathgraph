@@ -41,19 +41,60 @@ const finite = record.axes.finite_executable;
 const format = (value: number) => value.toLocaleString('en-US');
 ---
 
-<BaseLayout title="MathGraph — Find What Your Verification Missed" description="Independent assurance for consequential software. Examine important claims against the source, tests, proofs and other evidence used to trust them." currentPath="/">
+<BaseLayout title="MathGraph — Version Control for Software Assurance" description="Track the claims your software must satisfy. See which claims need fresh evidence when code or dependencies change on a pull request." currentPath="/">
   <header class="shell home-hero">
     <div class="home-hero__copy">
-      <div class="eyebrow">Independent assurance for consequential software and claims</div>
-      <h1>Find what your verification missed.</h1>
-      <p class="lede"><strong>What does the evidence actually establish about the software you rely on?</strong></p>
-      <p>AI is accelerating code, tests, models and proofs. MathGraph investigates whether that evidence actually justifies the decisions people rely on. Sometimes the gap is in the code. Sometimes it is in the specification, an assumption, an interface, a test or the claim itself. Bring one consequential claim and the evidence behind it.</p><p class="fineprint">Selected bounded investigations · No finding guaranteed · No obligation to buy follow-on work · Founder-led by <a href="https://heathsanchez.github.io/" rel="external">Heath Sanchez</a>.</p>
-
+      <div class="eyebrow">MathGraph by Metalogic Labs</div>
+      <h1>Version Control for Software Assurance</h1>
+      <p class="lede"><strong>When a dependency changes, which claims need checking again?</strong></p>
+      <p>Record what your software must keep doing and the evidence you rely on. On a pull request, MathGraph Check shows which claims need fresh evidence and why.</p>
       <div class="actions">
-        <a class="button" href="/assurance/">Discuss an investigation</a>
-        <a class="button button--secondary" href="/verify/">Inspect real evidence</a>
-        <a class="button button--secondary" href="/protocol/">Understand the protocol</a>
+        <a class="button" href="https://github.com/metalogiclabs/mathgraph/pull/297" rel="external">Inspect the PR check</a>
+        <a class="button button--secondary" href="/assurance/#challenge">Request an audit</a>
       </div>
+    </div>
+    <aside class="home-hero__signal" aria-labelledby="pr-check-title">
+      <div class="eyebrow" id="pr-check-title">MathGraph Check · PR #297</div>
+      <ol>
+        <li><span>Shared dependency changed</span><strong><a href="https://github.com/metalogiclabs/mathgraph/runs/143307269827" rel="external">2 of 3 claims needed rechecking</a></strong><small>The change made the resolver ignore withdrawn evidence.</small></li>
+        <li><span>Tests replayed</span><strong><a href="https://github.com/metalogiclabs/mathgraph/actions/runs/46836815238" rel="external">1 failed, 2 passed</a></strong><small>Withdrawal handling failed. The other affected claim and the independent control both passed.</small></li>
+        <li><span>Original resolver restored</span><strong><a href="https://github.com/metalogiclabs/mathgraph/runs/143311195526" rel="external">0 of 3 claims needed rechecking</a></strong><small>Only documentation differed from the base revision.</small></li>
+      </ol>
+    </aside>
+  </header>
+
+  <section class="section section--compact" aria-labelledby="buyer-next-title">
+    <div class="shell grid">
+      <div class="span-5">
+        <div class="eyebrow">Audits</div>
+        <h2 id="buyer-next-title">Find what your verification missed.</h2>
+        <p>Bring one claim your team relies on. We trace it through the code, tests and assumptions behind it.</p>
+      </div>
+      <article class="span-7 callout">
+        <h3><a href="/assurance/sample-finding/">L4YAML audit example</a></h3>
+        <p>A test-report reader could turn malformed XML into a green result. The one-page report shows the input that exposed it, the upstream fix and exactly what the follow-up checks established.</p>
+        <p class="fineprint">Illustrative report based on an open-source contribution.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section section--compact" aria-labelledby="proof-cases-title">
+    <div class="shell">
+      <div class="eyebrow">Case studies</div>
+      <h2 id="proof-cases-title">Two consequential findings. Two merged upstream corrections.</h2>
+      <div class="grid">
+        <article class="span-6 callout"><h3>False-green test reporting</h3><p>Malformed JUnit XML could produce a misleading green report in open-source L4YAML. Maintainer <a href="https://github.com/nasa-jpl/L4YAML/pull/232#issuecomment-6648592467" rel="external">Nicolas Rouquette independently reproduced and reviewed</a> the issue; the <a href="https://github.com/nasa-jpl/L4YAML/pull/232" rel="external">correction merged upstream</a>.</p></article>
+        <article class="span-6 callout"><h3>Orbital reference-frame meaning</h3><p>Selected trajectory rows could be exported with incorrect frame metadata in Nyx, changing their physical interpretation. The <a href="https://github.com/nyx-space/nyx/pull/615" rel="external">correction merged upstream</a>.</p></article>
+      </div>
+      <p class="fineprint">These are technical contributions to independently maintained open-source projects, not paid-client endorsements or guarantees of general software correctness. <a href="/assurance/#evidence">Inspect source-pinned evidence and scope limits</a>.</p>
+    </div>
+  </section>
+
+  <section class="section section--compact" aria-labelledby="research-entry-heading" id="research-entry">
+    <div class="shell">
+      <div class="eyebrow">Research</div>
+      <h2 id="research-entry-heading">Inspect the research behind a claim.</h2>
+      <p>Our research network remains independently inspectable. The catalogue is not itself a proof checker or a universal audit service, and we preserve each result's declared warrant and unknowns. <a href="/explore/">Explore the research network</a>.</p>
       <details class="home-research-entry"><summary>Explore our source-pinned mathematics and verification research</summary>
       <form class="home-search" action="/explore/" method="get" data-home-search>
         <label for="home-search-query">Explore the source-pinned research catalogue</label>
@@ -64,49 +105,6 @@ const format = (value: number) => value.toLocaleString('en-US');
         <p class="fineprint">This is a 13-module slice of Mathlib, not all of Mathlib. Search includes source-indexed declarations, separately qualified records, and bounded capabilities; indexing is not independent proof checking.</p>
       </form>
       </details>
-    </div>
-    <aside class="home-hero__signal" aria-label="Status boundaries represented in the network">
-      <div class="eyebrow">How an investigation works</div>
-      <ol>
-        <li><span>Describe the project</span><strong>ONE DECISION</strong><small>Identify the claim, its evidence and what depends on it</small></li>
-        <li><span>Independent examination</span><strong>BOUND THE EVIDENCE</strong><small>A reproducible finding if established, honest limits if not</small></li>
-        <li><span>Optional follow-on</span><strong>CLOSE + RECHECK</strong><small>Paid, separately scoped resolution and requalification</small></li>
-      </ol>
-      <p class="fineprint">Honest outcomes include no finding or UNKNOWN. Not certification.</p>
-    </aside>
-  </header>
-
-  <section class="section section--compact" aria-labelledby="proof-cases-title">
-    <div class="shell">
-      <div class="eyebrow">Findings, not hype</div>
-      <h2 id="proof-cases-title">Two consequential findings. Two merged upstream corrections.</h2>
-      <div class="grid">
-        <article class="span-6 callout"><h3>False-green test reporting</h3><p>Malformed JUnit XML could produce a misleading green report in open-source L4YAML. Maintainer <a href="https://github.com/nasa-jpl/L4YAML/pull/232#issuecomment-6648592467" rel="external">Nicolas Rouquette independently reproduced and reviewed</a> the issue; the <a href="https://github.com/nasa-jpl/L4YAML/pull/232" rel="external">correction merged upstream</a>.</p></article>
-        <article class="span-6 callout"><h3>Orbital reference-frame meaning</h3><p>Selected trajectory rows could be exported with incorrect frame metadata in Nyx, changing their physical interpretation. The <a href="https://github.com/nyx-space/nyx/pull/615" rel="external">correction merged upstream</a>.</p></article>
-      </div>
-      <p class="fineprint">These are technical contributions to independently maintained open-source projects, not paid-client endorsements or guarantees of general software correctness. <a href="/assurance/#evidence">Inspect source-pinned evidence and scope limits</a>.</p>
-    </div>
-  </section>
-
-  <section class="section section--compact" aria-labelledby="buyer-next-title">
-    <div class="shell">
-      <div class="eyebrow">See what a bounded finding can look like</div>
-      <h2 id="buyer-next-title">A real finding, presented as an illustrative report.</h2>
-      <p class="lede">What did we challenge? What separated the claim from the evidence? What exact source and native checks establish the result? What remains unknown?</p>
-      <p><a href="/assurance/sample-finding/">Examine an illustrative one-page report based on L4YAML #232</a>—including the minimal malformed JUnit witness, a correction developed through maintainer review, independent qualification and explicit limitations. This public contribution was not a commissioned MathGraph audit or an institutional endorsement.</p>
-      <div class="actions">
-        <a class="button" href="/assurance/#challenge">Discuss one consequential claim</a>
-        <a class="button button--secondary" href="/assurance/sample-finding/">View example finding</a>
-      </div>
-      <p class="fineprint">Selected projects only. No discovery is guaranteed; paid resolution and independent requalification are optional, separately scoped work.</p>
-    </div>
-  </section>
-
-  <section class="section section--compact" aria-labelledby="research-entry-heading" id="research-entry">
-    <div class="shell">
-      <div class="eyebrow">For researchers and technical reviewers</div>
-      <h2 id="research-entry-heading">Under the hood: source-pinned research and verification evidence.</h2>
-      <p>Our research network remains independently inspectable. The catalogue is not itself a proof checker or a universal audit service, and we preserve each result's declared warrant and unknowns. <a href="/explore/">Explore the research network</a>.</p>
     </div>
   </section>
 
@@ -226,7 +224,7 @@ const format = (value: number) => value.toLocaleString('en-US');
   <section id="long-term" class="section section--ink" aria-labelledby="long-term-title">
     <div class="shell grid">
       <div class="span-5"><div class="eyebrow">Long-term direction</div><h2 id="long-term-title">Portable evidence across systems.</h2></div>
-      <div class="span-7"><p class="lede">MathGraph aims to connect mathematics, scientific workflows, software verification, and machine-generated claims through reusable evidence.</p><p>Today’s foundation is finite and explicit: a source-indexed mathematical catalogue, source-pinned records, a historical dependency replay, one qualified finite capability, and a local record workflow. Broader source adapters, capability compilation, continuous requalification, and hosted resolver or MCP services remain future work. These examples do not establish universal support.</p></div>
+      <div class="span-7"><p class="lede">MathGraph aims to connect mathematics, scientific workflows, software verification, and machine-generated claims through reusable evidence.</p><p>Today’s foundation is finite and explicit: a source-indexed mathematical catalogue, source-pinned records, a historical dependency replay, one qualified finite capability, and a local record workflow. Broader source adapters, capability compilation, and hosted resolver or MCP services remain future work. These examples do not establish universal support.</p></div>
     </div>
   </section>
 </BaseLayout>
