@@ -87,6 +87,14 @@ def compare(base, proposed):
     old, new = entries(base, paths), entries(proposed, paths)
     missing = {p for p in paths if old.get(p, (None,))[0] not in ("100644", "100755", "160000")}
     changed = {p for p in paths if old.get(p) != new.get(p)}
+    rows = classify_routes(labels, routes, paths, missing, changed)
+    return dict(base=base, proposed=proposed, claims=rows, missing_base_inputs=sorted(missing),
+                changed_inputs={p: {"before": old.get(p), "after": new.get(p)} for p in sorted(changed)},
+                declaration_changed=entries(proposed, [MANIFEST]).get(MANIFEST) != baseline)
+
+
+def classify_routes(labels, routes, paths, missing, changed):
+    """Return per-claim impact for an adopted graph and its withdrawn inputs."""
     claims = [Claim(key, "documentary", SCOPE) for key in labels]
     receipts = [Receipt(path, "documentary", SCOPE) for path in paths]
     before = resolve_graph(claims, routes, receipts, withdrawn=missing)
@@ -107,9 +115,7 @@ def compare(base, proposed):
                          via_claims=sorted(via),
                          intact_routes=[{"inputs": list(r.evidence), "premises": list(r.premises)}
                                         for r in after.active_routes if r.conclusion == key]))
-    return dict(base=base, proposed=proposed, claims=rows, missing_base_inputs=sorted(missing),
-                changed_inputs={p: {"before": old.get(p), "after": new.get(p)} for p in sorted(changed)},
-                declaration_changed=entries(proposed, [MANIFEST]).get(MANIFEST) != baseline)
+    return rows
 
 
 def cell(value):
