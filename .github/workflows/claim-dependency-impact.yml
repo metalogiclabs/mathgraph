@@ -1,0 +1,55 @@
+name: Publish MathGraph claim dependency impact
+on:
+  workflow_run:
+    workflows: [Public research content boundary]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open pull request number
+        type: number
+        required: true
+      head:
+        description: Exact pull request head SHA
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: claim-impact-${{ github.event.workflow_run.head_sha || inputs.head }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: >-
+      github.repository == 'metalogiclabs/mathgraph' &&
+      github.ref_name == github.event.repository.default_branch &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: 5308912
+          private-key: ${{ secrets.MATHGRAPH_CHECK_APP_PRIVATE_KEY }}
+          repositories: mathgraph
+          permission-pull-requests: read
+          permission-checks: write
+          permission-contents: read
+      - name: Compare and publish on the current PR head
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha || inputs.head }}
+          PR_NUMBER: ${{ inputs.pr }}
+        run: |
+          args=()
+          if [[ -n "$PR_NUMBER" ]]; then args=(--pr "$PR_NUMBER"); fi
+          python3 -m mathgraph_check.publish_claim_impact "$HEAD_SHA" "${args[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: claim-dependency-impact
+          path: claim-impact-receipts/*.json
+          if-no-files-found: ignore

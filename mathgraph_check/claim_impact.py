@@ -1,0 +1,147 @@
+"""Compare adopted dependency routes across two Git trees. Never execute the subject."""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+
+from .warrant_resolution import Claim, Receipt, Route, resolve_graph
+
+MANIFEST = ".mathgraph/claim-dependencies.json"
+SCOPE = "declared Git inputs"
+RECHECK = "Recheck"
+ALTERNATIVE = "Alternative route intact"
+INTACT = "No declared impact"
+UNKNOWN = "Unknown"
+
+
+def git(*args):
+    return subprocess.check_output(["git", "--literal-pathspecs", *args])
+
+
+def unique_keys(items):
+    result = dict(items)
+    if len(result) != len(items):
+        raise ValueError("duplicate declaration key")
+    return result
+
+
+def strings(values):
+    if not isinstance(values, list) or not all(isinstance(x, str) and x for x in values):
+        raise ValueError("expected a list of nonempty strings")
+    if len(values) != len(set(values)):
+        raise ValueError("duplicate route member")
+    return tuple(sorted(values))
+
+
+def read_routes(raw):
+    data = json.loads(raw, object_pairs_hook=unique_keys)
+    if (not isinstance(data, dict) or set(data) != {"version", "claims", "routes"}
+            or type(data["version"]) is not int or data["version"] != 1):
+        raise ValueError("unsupported dependency manifest")
+    labels = data["claims"]
+    if not isinstance(labels, dict) or not labels or not isinstance(data["routes"], list):
+        raise ValueError("expected named claims and a route list")
+    for key, label in labels.items():
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}", key):
+            raise ValueError("invalid claim identifier")
+        if not isinstance(label, str) or not label.strip() or len(label) > 240:
+            raise ValueError("expected a short claim label")
+    routes = []
+    for entry in data["routes"]:
+        if (not isinstance(entry, dict) or not {"conclusion", "inputs"} <= entry.keys()
+                or entry.keys() - {"conclusion", "inputs", "premises"}
+                or not isinstance(entry["conclusion"], str)):
+            raise ValueError("invalid route declaration")
+        paths = strings(entry["inputs"])
+        for path in paths:
+            if any(part in {"", ".", "..", ".git"} for part in path.split("/")) or not path.isprintable():
+                raise ValueError("expected a literal repository-relative file path")
+        routes.append(Route(entry["conclusion"], paths, strings(entry.get("premises", []))))
+    return labels, routes
+
+
+def entries(revision, paths):
+    # Bound argv size and preserve arbitrary UTF-8 path names and file modes.
+    result = {}
+    for start in range(0, len(paths), 100):
+        raw = git("ls-tree", "-z", revision, "--", *paths[start:start + 100])
+        for item in raw.split(b"\0"):
+            if item:
+                header, name = item.split(b"\t", 1)
+                mode, _, oid = header.decode("ascii").split()
+                result[name.decode()] = (mode, oid)
+    return result
+
+
+def compare(base, proposed):
+    base, proposed = (git("rev-parse", "--verify", "--end-of-options", x + "^{commit}").decode().strip()
+                      for x in (base, proposed))
+    baseline = entries(base, [MANIFEST]).get(MANIFEST)
+    if baseline is None or baseline[0] not in ("100644", "100755"):
+        raise ValueError("base has no adopted regular-file dependency manifest")
+    labels, routes = read_routes(git("cat-file", "blob", baseline[1]))
+    paths = sorted({path for route in routes for path in route.evidence})
+    old, new = entries(base, paths), entries(proposed, paths)
+    missing = {p for p in paths if old.get(p, (None,))[0] not in ("100644", "100755", "160000")}
+    changed = {p for p in paths if old.get(p) != new.get(p)}
+    claims = [Claim(key, "documentary", SCOPE) for key in labels]
+    receipts = [Receipt(path, "documentary", SCOPE) for path in paths]
+    before = resolve_graph(claims, routes, receipts, withdrawn=missing)
+    after = resolve_graph(claims, routes, receipts, withdrawn=missing | changed)
+    surviving = set(after.active_routes)
+    rows = []
+    for key in sorted(labels):
+        lost = [r for r in before.active_routes if r.conclusion == key and r not in surviving]
+        if before.states[key] == "UNKNOWN":
+            status = UNKNOWN
+        elif after.states[key] == "UNKNOWN":
+            status = RECHECK
+        else:
+            status = ALTERNATIVE if lost else INTACT
+        direct = {p for r in lost for p in r.evidence if p in changed}
+        via = {p for r in lost for p in r.premises if after.states[p] == "UNKNOWN"}
+        rows.append(dict(id=key, claim=labels[key], status=status, changed_inputs=sorted(direct),
+                         via_claims=sorted(via),
+                         intact_routes=[{"inputs": list(r.evidence), "premises": list(r.premises)}
+                                        for r in after.active_routes if r.conclusion == key]))
+    return dict(base=base, proposed=proposed, claims=rows, missing_base_inputs=sorted(missing),
+                changed_inputs={p: {"before": old.get(p), "after": new.get(p)} for p in sorted(changed)},
+                declaration_changed=entries(proposed, [MANIFEST]).get(MANIFEST) != baseline)
+
+
+def cell(value):
+    # Declarations are data. Escape Markdown syntax, mentions and HTML in check output.
+    return "".join(c if c.isalnum() or c == " " else f"&#{ord(c)};" for c in value)
+
+
+def markdown(report):
+    rows = report["claims"]
+    count = sum(row["status"] == RECHECK for row in rows)
+    lines = [f"**{count} of {len(rows)} claims need rechecking.**", "",
+             "| Claim | Impact | Reason |", "| --- | --- | --- |"]
+    for row in sorted(rows, key=lambda r: ([RECHECK, UNKNOWN, ALTERNATIVE, INTACT].index(r["status"]), r["id"])):
+        reasons = [cell(p) for p in row["changed_inputs"]]
+        reasons.extend("via " + cell(p) for p in row["via_claims"])
+        if row["status"] == UNKNOWN:
+            reasons.append("No complete route at the base")
+        lines.append(f"| {cell(row['claim'])} | {row['status']} | {', '.join(reasons) or 'Declared route intact'} |")
+    if report["declaration_changed"]:
+        lines.extend(["", "Declaration changed in this proposal. The table uses the adopted base declaration."])
+    lines.extend(["", f"Base `{report['base']}` · compared tree at `{report['proposed']}`.",
+                  "Scope: declared Git inputs. Behavioral checks are separate."])
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("base")
+    parser.add_argument("proposed")
+    parser.add_argument("--json", type=Path)
+    args = parser.parse_args()
+    report = compare(args.base, args.proposed)
+    if args.json:
+        args.json.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(markdown(report))
