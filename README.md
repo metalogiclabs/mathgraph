@@ -1389,7 +1389,7 @@ Declare named claims and their routes in
 [the repository dependency declaration](.mathgraph/claim-dependencies.json).
 Each route requires **all** its literal Git input paths and all claim IDs in
 its optional `premises` list. Multiple routes to one claim are alternatives.
-Choose files or tracked dependency pins at the granularity you can justify.
+Choose files or tracked dependency pins at the granularity you can justify. A documentation-only edit outside the declared routes leaves their input identities intact.
 Undeclared inputs are outside the comparison. A missing baseline input or
 unrooted cycle cannot establish a baseline route. Proposed declaration edits
 take effect after adoption into the base.
