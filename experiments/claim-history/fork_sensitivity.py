@@ -36,7 +36,7 @@ def publish(number, run_id):
     pr = api(f"/pulls/{number}")
     head = pr["head"]["sha"]
     require(pr["state"] == "open" and pr["base"]["sha"] == BASE and
-            pr["head"]["repo"]["full_name"] == REPO, "outside frozen fork pilot")
+            (pr["head"]["repo"] or {}).get("full_name") == REPO, "outside frozen fork pilot")
     files = api(f"/pulls/{number}/files")
     require(pr["changed_files"] == 1 and len(files) == 1 and
             files[0]["filename"] == ".mathgraph/key-case.json" and
@@ -51,10 +51,16 @@ def publish(number, run_id):
     measure = next(j for j in jobs if j["name"] == "measure")
     verdicts = [j["name"].removeprefix("Evidence ") for j in jobs
                 if j["name"].startswith("Evidence ") and j["conclusion"] == "success"]
-    require(len(verdicts) == 1 and verdicts[0] in ("WEAKENED", "RETAINED", "UNKNOWN"),
+    require(len(verdicts) == 1 and verdicts[0] in ("WEAKENED", "RETAINED", "REPAIRED CASE FAILS", "UNKNOWN"),
             "unrecognized or absent verdict")
     verdict = verdicts[0]
-    if verdict != "UNKNOWN":
+    if verdict == "REPAIRED CASE FAILS":
+        steps = {step["name"]: step["conclusion"] for step in measure["steps"]}
+        require(run["conclusion"] == measure["conclusion"] == "failure" and
+                steps.get("Run proposed test on repaired binding") == "failure" and
+                steps.get("Compare historical sensitivity") == "success",
+                "the ordinary failure must be confirmed by the completed comparison")
+    elif verdict != "UNKNOWN":
         require(run["conclusion"] == "success" and measure["conclusion"] == "success" and
                 all(any(step["name"] == name and step["conclusion"] == "success" for step in measure["steps"])
                     for name in ("Run proposed test on repaired binding", "Compare historical sensitivity")),
@@ -62,6 +68,7 @@ def publish(number, run_id):
     description = {
         "WEAKENED": "The proposed test passes on the historical binding that lost key identity. The previous test caught the defect. Both tests pass on the repaired binding.",
         "RETAINED": "Both tests detect the historical discrepancy and pass on the repaired binding.",
+        "REPAIRED CASE FAILS": "The proposed fixture fails on the repaired binding. The base fixture still distinguishes the historical and repaired bindings.",
         "UNKNOWN": "The completed comparison did not establish sensitivity for this pair.",
     }[verdict]
     if verdict == "WEAKENED":
@@ -108,7 +115,7 @@ def pages(path, field=None):
 def discover():
     results = []
     for pr in pages("/pulls?state=open&base=pilot%2Fmathgraph-key-evidence"):
-        if pr["base"]["sha"] != BASE or pr["head"]["repo"]["full_name"] != REPO:
+        if pr["base"]["sha"] != BASE or (pr["head"]["repo"] or {}).get("full_name") != REPO:
             continue
         number = pr["number"]
         changed = api(f"/pulls/{number}/files?per_page=2")
