@@ -114,7 +114,7 @@ def compare(base, proposed):
 
 def cell(value):
     # Declarations are data. Escape Markdown syntax, mentions and HTML in check output.
-    return "".join(c if c.isalnum() or c == " " else f"&#{ord(c)};" for c in value)
+    return "".join(c if c.isalnum() or c in " ./-_" else f"&#{ord(c)};" for c in value)
 
 
 def markdown(report):

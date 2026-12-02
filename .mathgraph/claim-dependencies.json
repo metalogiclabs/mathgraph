@@ -1,7 +1,7 @@
 {
   "version": 1,
   "claims": {
-    "alternative-support": "An independent route can preserve support after a withdrawal",
+    "alternative-support": "A claim retains support until its last independent route is withdrawn",
     "unrooted-cycle": "A cycle without independent evidence stays unknown",
     "empty-merkle-root": "The empty Merkle tree has a stable root"
   },

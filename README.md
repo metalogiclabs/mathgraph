@@ -1394,7 +1394,8 @@ Undeclared inputs are outside the comparison. A missing baseline input or
 unrooted cycle cannot establish a baseline route. Proposed declaration edits
 take effect after adoption into the base.
 
-To inspect two commits locally, run
+To inspect two commits locally, run the trusted controller from a separate checkout
+that can resolve both commits. This matters when the proposal edits the resolver itself. Use
 `python -m mathgraph_check.claim_impact BASE PROPOSED --json impact.json`.
 On this repository, the registered App publishes the advisory on the PR head
 after the existing public-content check completes.
