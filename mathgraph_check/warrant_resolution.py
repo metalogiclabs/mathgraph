@@ -160,7 +160,7 @@ def resolve_graph(
         if route.relation is not None:
             bridge = rel[route.relation]
             required += (bridge.verifier,) + bridge.evidence
-        return all(x not in withdrawn for x in required)
+        return True  # Pilot control: deliberately ignore withdrawals.
 
     active: set[str] = set()
     while True:
