@@ -1,0 +1,116 @@
+{
+  "candidate": "aa8c480086052d4c2a64490d3214e67b7c6e674b",
+  "coverage": [
+    212,
+    213,
+    3164,
+    3166,
+    58,
+    3251,
+    645,
+    730,
+    2466,
+    2437,
+    254,
+    3305,
+    2129,
+    1484,
+    3194,
+    2131,
+    507,
+    2297,
+    2467,
+    1599,
+    2858,
+    981,
+    2856,
+    1654,
+    2045,
+    0,
+    1232,
+    2971,
+    1906,
+    1317,
+    982,
+    1626
+  ],
+  "domain": "more_itertools",
+  "expected": {
+    "apatch": {
+      "failed": 0,
+      "first_disagreement": null,
+      "tested": 32
+    },
+    "mathgraph": {
+      "failed": 4,
+      "first_disagreement": {
+        "expected": {
+          "exc": "ValueError"
+        },
+        "id": 211,
+        "input": [
+          [
+            "product_index",
+            [
+              "'achi'",
+              "'ab'",
+              "'cde'",
+              "'fghi'"
+            ],
+            {}
+          ],
+          "iter",
+          "copy_after_one"
+        ],
+        "observed": {
+          "exc": "TypeError"
+        }
+      },
+      "tested": 32
+    },
+    "ordinary": {
+      "failed": 0,
+      "first_disagreement": null,
+      "tested": 32
+    }
+  },
+  "graph": [
+    212,
+    213,
+    338,
+    1179,
+    196,
+    337,
+    202,
+    211,
+    1200,
+    214,
+    1195,
+    357,
+    2724,
+    210,
+    2725,
+    2727,
+    216,
+    209,
+    1203,
+    222,
+    2741,
+    208,
+    1199,
+    346,
+    1180,
+    2721,
+    2738,
+    343,
+    1178,
+    336,
+    197,
+    199
+  ],
+  "source_hashes": {
+    "more_itertools/__init__.py": "e45ec4ff3a6819c1015bf4ffdd613459862df23fa0268748ba205c389c6b3aff",
+    "more_itertools/more.py": "a6893ad993f30a3f4e77c7fe1c0208fd0b13f460a9ef2a48cf8488580cf66973",
+    "more_itertools/recipes.py": "bd4aa7bd7361884d112132157ba2675226c8f401d57f6b250cb77f7345b6532c"
+  }
+}

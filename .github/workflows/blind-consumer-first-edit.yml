@@ -1,0 +1,80 @@
+name: Blind consumer discovery first edits
+on:
+  push:
+    branches: [experiment/blind-consumer-repair-20261203]
+    paths: [experiments/blind-consumer/launch.txt]
+permissions:
+  contents: read
+jobs:
+  edit:
+    if: github.repository == 'metalogiclabs/mathgraph' && github.run_attempt == 1
+    name: ${{ matrix.task }} / ${{ matrix.arm }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [transform, product]
+        arm: [ordinary, apatch, mathgraph]
+    env:
+      CODEX_HOME: /tmp/obligation-profile
+      STUDY_AREA: /tmp/obligation-trial
+      SUBJECT_TAR: /tmp/proposed-source.tar.gz
+      APATCH_BIN: /tmp/obligation-checks/bin/apatch
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONHASHSEED: '0'
+      TASK: ${{ matrix.task }}
+      ARM: ${{ matrix.arm }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify repository credential availability
+        env:
+          READY: ${{ secrets.OPENAI_API_KEY != '' }}
+        run: test "$READY" = true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Prepare the proposed revision and common public observations
+        shell: bash
+        run: |
+          set -euo pipefail
+          folder=experiments/blind-consumer
+          if [[ "$TASK" == transform ]]; then project=rasterio/affine; else project=more-itertools/more-itertools; fi
+          rev=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["candidate"])' "$folder/$TASK-policy.json")
+          mkdir -p /tmp/blind-source "$CODEX_HOME"
+          curl -fsSL --retry 3 "https://codeload.github.com/$project/tar.gz/$rev" -o /tmp/upstream.tar.gz
+          tar -xzf /tmp/upstream.tar.gz --strip-components=1 -C /tmp/blind-source
+          tar -czf "$SUBJECT_TAR" -C /tmp/blind-source .
+          python3 -m venv /tmp/obligation-checks
+          /tmp/obligation-checks/bin/pip -q install --no-deps .
+          /tmp/obligation-checks/bin/pip -q install 'apatch==0.8.55' 'trustchain==3.3.0' 'numpy==2.2.6' pytest
+          echo /tmp/obligation-checks/bin >> "$GITHUB_PATH"
+          npm install -g @openai/codex@0.172.0-alpha.2
+          /tmp/obligation-checks/bin/python -I "$folder/record.py" prepare "$TASK" "$ARM"
+      - name: Produce the first repair edit
+        id: editor
+        timeout-minutes: 7
+        uses: openai/codex-action@4aac6da4b686168e147798ca841cf64ff0f027b8
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-5.5
+          effort: low
+          codex-version: 0.172.0-alpha.2
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+          working-directory: /tmp/obligation-trial/subject
+          codex-home: /tmp/obligation-profile
+          prompt-file: /tmp/obligation-trial/capture/prompt.txt
+      - name: Export first and final production states
+        if: always() && steps.editor.outcome != 'skipped'
+        env:
+          MODEL_STEP: ${{ steps.editor.outcome }}
+        run: /tmp/obligation-checks/bin/python -I experiments/blind-consumer/record.py finish "$TASK" "$ARM"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.editor.outcome != 'skipped'
+        with:
+          name: blind-${{ matrix.task }}-${{ matrix.arm }}
+          path: trial-${{ matrix.task }}-${{ matrix.arm }}.json
+          if-no-files-found: error
