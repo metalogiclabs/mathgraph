@@ -1,6 +1,6 @@
 # Check adopted behavior between agent edits
 
-A project can adopt a behavior once and give its coding agent fresh evidence when an edit affects that behavior. The hook runs after a matching tool completes. It can report a failing claim, the witness inputs, expected and observed values, changed files, and remaining sources of evidence before the agent chooses its next edit.
+A project can adopt a behavior once and give its coding agent fresh evidence when an edit affects that behavior. The hook runs after a matching tool completes. For each failed or indeterminate check it presents the adopted claim text before the observations. State conventions such as index origin, physical units and rounding explicitly when they determine the correct behavior. It can report a failing claim, the witness inputs, expected and observed values, changed files, and remaining sources of evidence before the agent chooses its next edit.
 
 ## Install
 

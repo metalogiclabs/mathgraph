@@ -539,6 +539,10 @@ def contextualize(result):
     )
     for cid, finding in result.get("results", {}).items():
         if finding["status"] != "PASS":
+            # Keep the adopted meaning visible even when source excerpts fill the raw receipt.
+            claim = result.get("recheck_reasons", {}).get(cid, {}).get("claim")
+            if claim:
+                description += f"{cid} adopted claim: {dump(claim)}\n"
             description += f"{cid}: {dump(finding)[:650]}\n"
     if result.get("reason"):
         description += result["reason"] + "\n"

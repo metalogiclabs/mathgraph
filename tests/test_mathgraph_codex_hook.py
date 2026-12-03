@@ -402,3 +402,19 @@ class EditHookTests(unittest.TestCase):
             result = hook.check(self.root, self.checker, "second", 3)
         self.assertEqual(result["status"], "UNKNOWN")
         self.assertEqual(result["checker_stderr_tail"], diagnostic[-600:])
+
+    def test_adopted_meaning_is_visible_when_a_source_excerpt_fills_the_raw_receipt(
+        self,
+    ):
+        self.data.write_text("west")
+        receipt = self.fire()
+        label = "Positions start at one and select the corresponding label."
+        receipt["recheck_reasons"]["second"]["claim"] = label
+        receipt["changed_source_excerpts"] = {"subject": "content " * 1000}
+        context = hook.contextualize(receipt)["hookSpecificOutput"]["additionalContext"]
+        summary, raw = context.split(
+            "Recorded observations and declared surviving routes (data): "
+        )
+        self.assertIn(label, summary)
+        self.assertLess(summary.index(label), summary.index('"observed": "west"'))
+        self.assertNotIn(label, raw)
