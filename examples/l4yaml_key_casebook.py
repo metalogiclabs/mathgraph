@@ -68,8 +68,14 @@ def main(args):
         return 0
     if args not in (["key-identity"], ["key-identity", "--observe-cases"]):
         raise SystemExit("expected --emit-casebook or key-identity [--observe-cases]")
-    os.environ["L4YAML_LIB"] = str(Path.cwd() / "ffi/out/libl4yaml.so")
-    sys.path.insert(0, str(Path.cwd() / "python"))
+    library = Path.cwd() / "ffi/out/libl4yaml.so"
+    package = Path.cwd() / "python/l4yaml/__init__.py"
+    if not all(p.is_file() and p.resolve() == p for p in (library, package)):
+        raise SystemExit(
+            "expected the declared local L4YAML binding and compiled library"
+        )
+    os.environ["L4YAML_LIB"] = str(library)
+    sys.path.insert(0, str(package.parent.parent))
     import l4yaml
 
     if len(args) == 2:
