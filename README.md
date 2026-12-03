@@ -1399,3 +1399,5 @@ that can resolve both commits. This matters when the proposal edits the resolver
 `python -m mathgraph_check.claim_impact BASE PROPOSED --json impact.json`.
 On this repository, the registered App publishes the advisory on the PR head
 after the existing public-content check completes.
+
+For local Codex sessions, [check adopted claims between edits](docs/codex-edit-assurance.md).

@@ -1,0 +1,99 @@
+# Check adopted behavior between agent edits
+
+A project can adopt a behavior once and give its coding agent fresh evidence when an edit affects that behavior. The hook runs after a matching tool completes. For each failed or indeterminate check it presents the adopted claim text before the observations. State conventions such as index origin, physical units and rounding explicitly when they determine the correct behavior. It can report a failing claim, the witness inputs, expected and observed values, changed files, and remaining sources of evidence before the agent chooses its next edit.
+
+## Install
+
+Use a dedicated Python 3.10+ environment on Linux or macOS. The project supplies a `.mathgraph/claim-dependencies.json` manifest and an executable witness. Keep the state directory outside the checkout and use one directory per project.
+
+```sh
+python -m pip install /path/to/mathgraph
+mathgraph-assure adopt --root /path/to/project --state /path/to/state \
+  --checker /path/to/trusted-witness
+mathgraph-assure install --agent codex --state /path/to/state
+```
+
+| Agent | Project configuration | Matching completed tools |
+| --- | --- | --- |
+| Codex | `.codex/hooks.json` | `apply_patch`, `Bash` |
+| Claude Code | `.claude/settings.local.json` | `Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `Bash` |
+| Devin CLI | `.devin/hooks.v1.json` | `exec`, `edit`, `write`, `apply_patch`, `notebook_edit`, `write_to_process`, `get_output` |
+
+Use the corresponding `--agent` value (`codex`, `claude`, or `devin`) and review the generated command through the client’s normal project-trust process. Repeating installation with identical arguments retains one registration. Existing unrelated hooks are preserved. The generated interpreter and state paths are machine-specific. `python -m mathgraph_check.codex_hook` provides the same commands. [Codex](https://developers.openai.com/codex/hooks) · [Claude Code](https://code.claude.com/docs/en/hooks) · [Devin CLI](https://docs.devin.ai/cli/extensibility/hooks/overview)
+
+## Declare and adopt a claim
+
+For example, a sequence claim could depend on a Python binding and a compiled library.
+
+```json
+{"version":1,"claims":{"second":"Index one returns the second item"},
+ "routes":[{"conclusion":"second","inputs":["binding.py","libsubject.so"]}]}
+```
+
+All inputs and premise claims on one route jointly support its conclusion. Each route for the same conclusion must independently suffice. Include the source, build receipt, binary, checker dependencies and runtime configuration that the conclusion relies on. The witness must rebuild or select the artifact corresponding to the candidate source when native code changes.
+
+The checker receives the claim ID and runs in the project root. It prints one JSON object, for example `{"case":{"sequence":["west","east"],"index":1},"expected":"east","observed":"west"}`. Exit zero for an exact JSON match and one for a mismatch. The optional `case` identifies the inputs used by the witness. Adoption requires a passing execution for every claim. It pins the expected value and any case. Later substitutions, inconsistent exits, malformed output, checker or declaration changes, timeouts, and inputs changing across verification produce `UNKNOWN`. For an unreadable verdict, the last 600 characters of the checker's error output can reach the editor. Review intended changes to the contract before re-adoption.
+
+Use `--explain-input binding.py` at adoption to include excerpts of that declared source in failure feedback. This stores its passing UTF-8 text (up to 128 KiB per file) in local state and can send excerpts to the editing model. The diff shows where the checked snapshots differ. Fresh replay determines whether a proposed repair works.
+
+## Daily use
+
+| Operation | Command following `mathgraph-assure` | Evidence |
+| --- | --- | --- |
+| Check | `check --state STATE` | Fresh behavior and a receipt for every adopted claim. |
+| Trace | `trace --state STATE --claim second --withdraw binding.py` | Current and hypothetical withdrawals, surviving routes, broken premises, and individually decisive remaining inputs on a still-supported claim. Repeat `--withdraw` to model joint losses. |
+| Monitor | `monitor --state STATE --session EDITOR --interval 0.5` | Poll an editor without hooks. Prints changed evidence, retries indeterminate checks and follows failures through repair. |
+| Fix | `fix --state STATE --claim second --session EDITOR` | Replay one claim and return the case, expected and observed values, affected inputs and opted-in excerpts. The editor chooses the patch. |
+| Audit | `audit --state STATE --session EDITOR` | Recompute the hashes of the session’s linked observations and adoptions in chronological order. |
+| Gate | `gate --state STATE` | Replay every adopted claim. Exit 0 for all passing, 1 for observed failures with determinate results, 2 for indeterminate or missing evidence. |
+
+Ordinary post-edit hooks rerun a claim when all its sufficient routes are invalidated, or when the session already owes a replay. They name intact alternatives when prior evidence can be reused. Returning to previously passing bytes after a failure triggers another execution. A replay checks the current tree even when its bytes match a cached result.
+
+## Gate a consequential action
+
+```sh
+mathgraph-assure gate --state /path/to/state && ./publish-preview
+```
+
+For a tool exposed directly by the editor, add `--guard-tool publish_preview` to `install`. Each supplied literal tool name receives a pre-action check. A failure or indeterminate result requests denial. A passing result defers to existing agent permissions. `--require-pass` also requests a fresh replay when the agent wants to stop. Client hooks depend on the client honoring the registration, event and timeout. A separate CI gate can enforce its exit status for a protected operation. Bind that gate to the revision being published and use a trusted adoption and checker in CI.
+
+The adoption, per-session head and hash-linked observations live in local state. Hash verification can detect changed or missing referenced records. An actor with control of the entire state can replace it. Snapshot checks cover declared files at their observation points. An unobserved intermediate edit or an undeclared dependency can escape them. A passing executable witness establishes the behavior exercised by that witness.
+
+## Require a check on pull requests
+
+The composite action in `.github/actions/adopted-behavior-gate` accepts full base and candidate commit IDs, a standalone executable witness path from the base commit, and a digest-pinned Docker image containing the witness runtime. It adopts the passing base, checks the proposed commit with the same witness, and prints a receipt naming both commits. A change to the witness or declaration requires a separate adoption review. The witness runs as a non-root user with a read-only project mount and temporary writable storage in `/tmp`. Docker must be available on the Linux runner.
+
+A consuming repository can use this job in a `pull_request` workflow. Replace the MathGraph revision, image digest and witness path with reviewed values. To enforce it at merge, select **Adopted behavior** as a required status check in that repository’s ruleset.
+
+```yaml
+jobs:
+  adopted-behavior:
+    name: Adopted behavior
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: metalogiclabs/mathgraph/.github/actions/adopted-behavior-gate@REVIEWED_COMMIT_SHA
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+          head: ${{ github.sha }}
+          checker: ci/check-claim
+          image: your-runtime@sha256:REVIEWED_IMAGE_DIGEST
+```
+
+For a `pull_request` run, `github.sha` identifies the test merge of the proposal and the current base. Use that merge revision when the check governs integration. Passing on the source branch alone can miss a behavior change caused by combining two independently passing branches. The action also exposes its JSON receipt as a step output named `receipt`.
+
+## Reproduce the native transport tests
+
+Install the package and the client versions in the dedicated workflow. Run the following from a disposable checkout using a fresh client profile.
+
+```sh
+python tests/codex_native_roundtrip.py --receipt codex.json
+python tests/claude_native_roundtrip.py --receipt claude.json
+```
+
+Both tests make real edits and inspect the next requests received by scripted loopback providers. The second edit is conditioned on the failed observation reaching the request. These tests measure native delivery. Model-selected repair and the authenticated Devin session are separate qualifications.
