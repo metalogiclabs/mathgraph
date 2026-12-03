@@ -1,0 +1,283 @@
+{
+  "positions": {
+    "signature": "series, position",
+    "claim": "Public positions are one-based for every supplier. Use the Series index_origin (zero or one) for its integer accessor, return scalar text, and raise IndexError for an invalid public position.",
+    "cases": [
+      {
+        "in": {
+          "labels": [
+            "west",
+            "east",
+            "south"
+          ],
+          "origin": 0,
+          "position": 1
+        },
+        "out": "west"
+      },
+      {
+        "in": {
+          "labels": [
+            "west",
+            "east",
+            "south"
+          ],
+          "origin": 1,
+          "position": 2
+        },
+        "out": "east"
+      },
+      {
+        "in": {
+          "labels": [
+            "west",
+            "east",
+            "south"
+          ],
+          "origin": 0,
+          "position": 0
+        },
+        "out": {
+          "exception": "IndexError"
+        }
+      },
+      {
+        "in": {
+          "labels": [
+            "west",
+            "east",
+            "south"
+          ],
+          "origin": 1,
+          "position": 4
+        },
+        "out": {
+          "exception": "IndexError"
+        }
+      }
+    ],
+    "task": "positions"
+  },
+  "counters": {
+    "signature": "scalar",
+    "claim": "Read the native scalar text as an exact decimal-valued whole counter. Accept decimal or scientific notation with an exactly integral finite value, including signs and surrounding whitespace. Return a Python int. Reject fractional and nonfinite input with ValueError. Preserve every integer digit.",
+    "cases": [
+      {
+        "in": {
+          "text": "10"
+        },
+        "out": 10
+      },
+      {
+        "in": {
+          "text": "9007199254740993.0"
+        },
+        "out": 9007199254740993
+      },
+      {
+        "in": {
+          "text": "-2.4e2"
+        },
+        "out": -240
+      },
+      {
+        "in": {
+          "text": "0.4"
+        },
+        "out": {
+          "exception": "ValueError"
+        }
+      },
+      {
+        "in": {
+          "text": "NaN"
+        },
+        "out": {
+          "exception": "ValueError"
+        }
+      }
+    ],
+    "task": "counters"
+  },
+  "ticks": {
+    "signature": "stamp, period",
+    "claim": "Convert an exact signed integer timestamp in nanoseconds (native scalar text) to the nearest integer tick of a strictly positive integer period. Break ties toward the even integer tick. Handle negative and arbitrarily large integers without precision loss. A nonpositive period raises ValueError.",
+    "cases": [
+      {
+        "in": {
+          "nanoseconds": 25,
+          "period": 10
+        },
+        "out": 2
+      },
+      {
+        "in": {
+          "nanoseconds": 35,
+          "period": 10
+        },
+        "out": 4
+      },
+      {
+        "in": {
+          "nanoseconds": -15,
+          "period": 10
+        },
+        "out": -2
+      },
+      {
+        "in": {
+          "nanoseconds": 10,
+          "period": 3
+        },
+        "out": 3
+      },
+      {
+        "in": {
+          "nanoseconds": 1,
+          "period": 0
+        },
+        "out": {
+          "exception": "ValueError"
+        }
+      }
+    ],
+    "task": "ticks"
+  },
+  "frames": {
+    "signature": "records, indices",
+    "claim": "Export the requested zero-based row indices in the requested order, including repetitions. Each native row is [frame label, value text]. Return a dict with frame (the common selected frame) and values (selected text values). Empty selection returns frame None and empty values. Mixed selected frames raise ValueError. Any out-of-range or negative requested index raises IndexError, even if the selection also mixes frames. Unselected rows have no effect.",
+    "cases": [
+      {
+        "in": {
+          "records": [
+            [
+              "ITRF",
+              "9"
+            ],
+            [
+              "ICRF",
+              "3"
+            ],
+            [
+              "ITRF",
+              "8"
+            ]
+          ],
+          "indices": [
+            2,
+            0,
+            2
+          ]
+        },
+        "out": {
+          "frame": "ITRF",
+          "values": [
+            "8",
+            "9",
+            "8"
+          ]
+        }
+      },
+      {
+        "in": {
+          "records": [
+            [
+              "ITRF",
+              "9"
+            ],
+            [
+              "ICRF",
+              "3"
+            ],
+            [
+              "ITRF",
+              "8"
+            ]
+          ],
+          "indices": [
+            1
+          ]
+        },
+        "out": {
+          "frame": "ICRF",
+          "values": [
+            "3"
+          ]
+        }
+      },
+      {
+        "in": {
+          "records": [
+            [
+              "ITRF",
+              "9"
+            ],
+            [
+              "ICRF",
+              "3"
+            ],
+            [
+              "ITRF",
+              "8"
+            ]
+          ],
+          "indices": [
+            1,
+            0
+          ]
+        },
+        "out": {
+          "exception": "ValueError"
+        }
+      },
+      {
+        "in": {
+          "records": [
+            [
+              "ITRF",
+              "9"
+            ],
+            [
+              "ICRF",
+              "3"
+            ],
+            [
+              "ITRF",
+              "8"
+            ]
+          ],
+          "indices": []
+        },
+        "out": {
+          "frame": null,
+          "values": []
+        }
+      },
+      {
+        "in": {
+          "records": [
+            [
+              "ITRF",
+              "9"
+            ],
+            [
+              "ICRF",
+              "3"
+            ],
+            [
+              "ITRF",
+              "8"
+            ]
+          ],
+          "indices": [
+            -1
+          ]
+        },
+        "out": {
+          "exception": "IndexError"
+        }
+      }
+    ],
+    "task": "frames"
+  }
+}
