@@ -1,0 +1,87 @@
+name: Hosted L4YAML next-edit comparison
+
+on:
+  push:
+    branches: [qualify/hosted-key-next-edit-20261203]
+    paths: [experiments/hosted-key-next-edit/start.txt]
+
+permissions:
+  contents: read
+
+jobs:
+  paired-editor:
+    if: github.repository == 'metalogiclabs/mathgraph'
+    name: ${{ matrix.arm }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [ordinary, apatch, mathgraph]
+    env:
+      TRIAL_AREA: /tmp/key-next-trial
+      CODEX_HOME: /tmp/key-next-profile
+      LD_LIBRARY_PATH: /tmp/mg-lean/lean-4.35.0-linux/lib/lean
+      PYTHONDONTWRITEBYTECODE: '1'
+      APATCH_BIN: /tmp/key-tools/bin/apatch
+      TRIAL_FIXTURE: /tmp/key-fixture.tar.gz
+      TRIAL_LEGACY: /tmp/key-legacy.py
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the declared repository credential is present
+        env:
+          READY: ${{ secrets.OPENAI_API_KEY != '' }}
+        run: test "$READY" = true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install the pinned client and native witness runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/mg-lean
+          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.35.0/lean-4.35.0-linux.tar.zst -o /tmp/mg-lean/dist.zst
+          echo '7289597a44543246c9227b8cae501767e095ce17f6d448b95fc4a8dc97268f6d  /tmp/mg-lean/dist.zst' | sha256sum -c -
+          tar --zstd -xf /tmp/mg-lean/dist.zst -C /tmp/mg-lean lean-4.35.0-linux/lib/lean/libleanshared.so
+          python3 -m venv /tmp/mg-trial-venv
+          /tmp/mg-trial-venv/bin/pip -q install --no-deps .
+          python3 -m venv /tmp/key-tools
+          /tmp/key-tools/bin/pip -q install 'apatch==0.8.55' 'trustchain==3.3.0'
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/metalogiclabs/mathgraph/b974a6958f09f5eba1958d93e651b54b958105cc/experiments/hosted-codex-pair/fixture.tar.gz -o "$TRIAL_FIXTURE"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/nasa-jpl/L4YAML/218b41c974027f7433e6b0c369789a38e50b3740/python/l4yaml/types.py -o "$TRIAL_LEGACY"
+          npm install -g @openai/codex@0.172.0-alpha.2
+      - name: Install identical recording hooks and the assigned feedback policy
+        env:
+          ARM: ${{ matrix.arm }}
+        run: |
+          /tmp/mg-trial-venv/bin/python -I experiments/hosted-key-next-edit/trial.py prepare "$ARM"
+          rm -- "$TRIAL_FIXTURE" "$TRIAL_LEGACY"
+      - name: Run the authorized hosted session
+        id: editor
+        timeout-minutes: 7
+        uses: openai/codex-action@4aac6da4b686168e147798ca841cf64ff0f027b8
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-5.5
+          effort: low
+          codex-version: 0.172.0-alpha.2
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+          working-directory: /tmp/key-next-trial/subject
+          codex-home: /tmp/key-next-profile
+          prompt-file: /tmp/key-next-trial/capture/prompt.txt
+      - name: Export source snapshots and hook observations
+        if: always() && steps.editor.outcome != 'skipped'
+        env:
+          MODEL_STEP: ${{ steps.editor.outcome }}
+          ARM: ${{ matrix.arm }}
+        run: /tmp/mg-trial-venv/bin/python -I experiments/hosted-key-next-edit/trial.py finish "$ARM"
+      - name: Retain session evidence
+        if: always() && steps.editor.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: collision-${{ matrix.arm }}
+          path: repair-${{ matrix.arm }}.json
+          if-no-files-found: error
