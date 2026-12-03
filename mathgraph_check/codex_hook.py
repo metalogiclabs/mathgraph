@@ -1,13 +1,15 @@
-"""Local POSIX Codex hook for bounded assurance of a worktree's adopted claims."""
+"""Replay and trace adopted behavioral claims while an agent edits a POSIX worktree."""
 
 from __future__ import annotations
 
 import argparse
 import contextlib
+import difflib
 import fcntl
 import hashlib
 import json
 import os
+import re
 import shlex
 import stat
 import subprocess
@@ -15,6 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import assurance_history as history
 from .claim_impact import (
     ALTERNATIVE,
     MANIFEST,
@@ -72,6 +75,7 @@ def snapshot(root, paths):
 
 
 def check(root, checker, claim, timeout):
+    diagnostic = {}
     try:
         result = subprocess.run(
             [str(checker), claim],
@@ -82,10 +86,19 @@ def check(root, checker, claim, timeout):
             errors="replace",
             timeout=timeout,
         )
+        if result.stderr and result.stderr.strip():
+            diagnostic = {"checker_stderr_tail": result.stderr.strip()[-600:]}
         if result.returncode not in (0, 1):
-            return {"status": "UNKNOWN", "reason": f"checker exit {result.returncode}"}
+            return {
+                "status": "UNKNOWN",
+                "reason": f"checker exit {result.returncode}",
+                **diagnostic,
+            }
         values = json.loads(result.stdout)
-        if not isinstance(values, dict) or set(values) != {"expected", "observed"}:
+        if not isinstance(values, dict) or set(values) not in (
+            {"expected", "observed"},
+            {"expected", "observed", "case"},
+        ):
             raise ValueError(
                 "expected one JSON object with expected and observed fields"
             )
@@ -97,10 +110,27 @@ def check(root, checker, claim, timeout):
         return {
             "status": "UNKNOWN",
             "reason": type(error).__name__ + ": " + str(error)[:200],
+            **diagnostic,
         }
 
 
-def adopt(root, state, checker, timeout):
+def source_text(root, name, mark):
+    if not mark:
+        return None
+    path = root / name
+    if path.resolve() != path or not path.is_file():
+        return None
+    with path.open("rb") as stream:
+        data = stream.read(131073)
+    if len(data) > 131072 or digest(data) != mark[0] or b"\x00" in data:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def adopt(root, state, checker, timeout, explain_inputs=()):
     root = root.resolve(strict=True)
     checker = checker.resolve(strict=True)
     if not os.access(checker, os.X_OK) or state.resolve().is_relative_to(root):
@@ -127,6 +157,14 @@ def adopt(root, state, checker, timeout):
         impact = classify_routes(labels, routes, paths, set(), set())
         if any(row["status"] == UNKNOWN for row in impact):
             raise ValueError("each claim needs a complete declared route at adoption")
+        excerpts = {}
+        for name in sorted(set(explain_inputs)):
+            if name not in before:
+                raise ValueError("source context must name a declared input")
+            value = source_text(root, name, before[name])
+            if value is None:
+                raise ValueError("source context requires UTF-8 text up to 128 KiB")
+            excerpts[name] = value
         baseline = {cid: check(root, checker, cid, timeout) for cid in sorted(labels)}
         if any(row["status"] != "PASS" for row in baseline.values()):
             raise ValueError("baseline did not pass: " + dump(baseline))
@@ -147,98 +185,239 @@ def adopt(root, state, checker, timeout):
             "baseline": baseline,
             "inputs": before,
         }
+        if excerpts:
+            config["source_text"] = excerpts
         config["id"] = digest(dump(config).encode())
+        history.archive_adoption(state, config, save)
         save(state / "adoption.json", config)
         return {"adoption": config["id"], "passed": sorted(baseline)}
 
 
-def inspect_edit(state, event):
-    if event.get("hook_event_name") != "PostToolUse":
+def inspect_edit(state, event, *, replay=False, only=None):
+    """Evaluate adopted evidence and atomically record the observation for this session."""
+    if event.get("hook_event_name") not in (
+        "PostToolUse",
+        "PreToolUse",
+        "Stop",
+        "Replay",
+    ):
         return None
     with locked(state):
         config = read_json(state / "adoption.json")
+        history.archive_adoption(state, config, save)  # supports older local adoptions
         root = Path(config["root"])
-        if not Path(event["cwd"]).resolve().is_relative_to(root):
+        cwd = event.get("cwd") or os.environ.get("DEVIN_PROJECT_DIR")
+        if not cwd or not Path(cwd).resolve().is_relative_to(root):
             return None
         session = event.get("session_id")
         if not isinstance(session, str) or not session:
             raise ValueError("missing session identity")
         memo = state / ("session-" + digest(session.encode()) + ".json")
         previous = read_json(memo) if memo.exists() else {}
-        if previous.get("adoption") != config["id"]:
-            previous = {}
+        same_adoption = previous.get("adoption") == config["id"]
         checker = Path(config["checker"])
         manifest = root / MANIFEST
-        if (
-            fingerprint(checker) != config["checker_mark"]
-            or fingerprint(manifest) != config["manifest_mark"]
-        ):
-            # Recheck on restoration, even if every evidence input returns to baseline.
-            save(
-                memo, {"adoption": config["id"], "pending": sorted(config["baseline"])}
+        labels, routes = read_routes(config["manifest"])
+        if only is not None and only not in labels:
+            raise ValueError("unknown claim: " + only)
+
+        def uncertain(reason):
+            receipt = {"status": "UNKNOWN", "reason": reason, "adoption": config["id"]}
+            history.append(
+                state,
+                memo,
+                previous,
+                {"adoption": config["id"], "pending": sorted(labels)},
+                receipt,
+                event,
+                save,
             )
-            return {
-                "status": "UNKNOWN",
-                "reason": "checker or declaration changed since adoption",
-            }
+            return receipt
+
+        def controller_changed():
+            return (
+                fingerprint(checker) != config["checker_mark"]
+                or fingerprint(manifest) != config["manifest_mark"]
+            )
+
+        if controller_changed():
+            return uncertain("checker or declaration changed since adoption")
         before = config["inputs"]
         current = snapshot(root, before)
         signature = digest(dump(current).encode())
-        if previous.get("signature") == signature and not previous.get("retry_unknown"):
+        if (
+            same_adoption
+            and previous.get("signature") == signature
+            and not replay
+            and not previous.get("retry_unknown")
+        ):
             return None
-        pending = set(previous.get("pending", []))
+        pending = set(previous.get("pending", [])) if same_adoption else set()
         changed = {name for name in current if current[name] != before[name]}
-        labels, routes = read_routes(config["manifest"])
         impact = classify_routes(labels, routes, list(before), set(), changed)
-        outcomes = {}
-        alternatives = {}
+        outcomes, alternatives, reasons = {}, {}, {}
         for row in impact:
             cid = row["id"]
-            if cid in pending or row["status"] in (RECHECK, UNKNOWN):
-                outcomes[cid] = check(root, checker, cid, config["timeout"])
+            if only is not None and cid != only:
+                continue
+            if replay or cid in pending or row["status"] in (RECHECK, UNKNOWN):
+                outcome = check(root, checker, cid, config["timeout"])
+                baseline = config["baseline"][cid]
+                fixed = ("expected", "case")
+                if "expected" in outcome and any(
+                    (key in outcome) != (key in baseline)
+                    or dump(outcome.get(key)) != dump(baseline.get(key))
+                    for key in fixed
+                ):
+                    outcome = {
+                        "status": "UNKNOWN",
+                        "reason": "the witness case or expected observation changed since adoption",
+                        "adopted": {
+                            key: baseline[key] for key in fixed if key in baseline
+                        },
+                        "proposed_observation": outcome,
+                    }
+                outcomes[cid] = outcome
+                reasons[cid] = {
+                    "claim": labels[cid],
+                    "changed_inputs": row["changed_inputs"],
+                    "via_claims": row["via_claims"],
+                    "previously_unresolved": cid in pending,
+                }
             elif row["status"] == ALTERNATIVE:
                 alternatives[cid] = row["intact_routes"]
-        if (
-            snapshot(root, before) != current
-            or fingerprint(manifest) != config["manifest_mark"]
-            or fingerprint(checker) != config["checker_mark"]
-        ):
-            save(memo, {"adoption": config["id"], "pending": sorted(labels)})
-            return {
-                "status": "UNKNOWN",
-                "reason": "inputs changed while checks were running",
-            }
+        deltas = {}
+        if any(v["status"] != "PASS" for v in outcomes.values()):
+            for name, old in config.get("source_text", {}).items():
+                if name in changed:
+                    new = source_text(root, name, current[name])
+                    if new is not None:
+                        diff = difflib.unified_diff(
+                            old.splitlines(),
+                            new.splitlines(),
+                            fromfile="adopted/" + name,
+                            tofile="edited/" + name,
+                            n=1,
+                            lineterm="",
+                        )
+                        deltas[name] = "\n".join(diff)[:1600]
+        if snapshot(root, before) != current or controller_changed():
+            return uncertain("inputs changed while checks were running")
         receipt = {
             "adoption": config["id"],
             "snapshot": signature,
             "changed": sorted(changed),
             "results": outcomes,
             "surviving_routes": alternatives,
+            "recheck_reasons": reasons,
         }
-        waiting = sorted(
-            key for key, result in outcomes.items() if result["status"] != "PASS"
-        )
-        save(
-            memo,
-            {
+        if deltas:
+            receipt["changed_source_excerpts"] = deltas
+        if replay or outcomes or alternatives:
+            prior_pending = pending - set(outcomes)
+            waiting = sorted(
+                prior_pending
+                | {c for c, v in outcomes.items() if v["status"] != "PASS"}
+            )
+            update = {
                 "adoption": config["id"],
-                "signature": signature,
                 "pending": waiting,
                 "retry_unknown": any(
-                    r["status"] == "UNKNOWN" for r in outcomes.values()
+                    v["status"] == "UNKNOWN" for v in outcomes.values()
                 ),
-                "receipt": receipt,
-            },
+            }
+            # A targeted replay cannot suppress still-unexamined claims at this snapshot.
+            if only is None:
+                update["signature"] = signature
+            history.append(state, memo, previous, update, receipt, event, save)
+            return receipt
+        # A return to baseline is an observable transition even if no witness is due.
+        if previous.get("head") and (
+            not same_adoption or previous.get("signature") != signature
+        ):
+            history.append(
+                state,
+                memo,
+                previous,
+                {"adoption": config["id"], "pending": [], "signature": signature},
+                receipt,
+                event,
+                save,
+            )
+        return None
+
+
+def trace(state, claim=None, withdraw=()):
+    with locked(state):
+        config = read_json(state / "adoption.json")
+        history.archive_adoption(state, config, save)
+        root = Path(config["root"])
+        labels, routes = read_routes(config["manifest"])
+        if claim is not None and claim not in labels:
+            raise ValueError("unknown claim: " + claim)
+        before = config["inputs"]
+        if set(withdraw) - set(before):
+            raise ValueError("hypothetical withdrawal must name a declared input")
+        current = snapshot(root, before)
+        changed = {k for k, v in before.items() if current[k] != v}
+        rows = classify_routes(
+            labels, routes, list(before), set(), changed | set(withdraw)
         )
-        return receipt if outcomes or alternatives else None
+        selected = [row for row in rows if claim is None or row["id"] == claim]
+        if claim and selected[0]["intact_routes"]:
+            decisive = []
+            for path in sorted(set(before) - changed - set(withdraw)):
+                reduced = classify_routes(
+                    labels,
+                    routes,
+                    list(before),
+                    set(),
+                    changed | set(withdraw) | {path},
+                )
+                if any(
+                    row["id"] == claim and row["status"] == RECHECK for row in reduced
+                ):
+                    decisive.append(path)
+            selected[0]["single_inputs_losing_last_route"] = decisive
+        intact = (
+            fingerprint(root / MANIFEST) == config["manifest_mark"]
+            and fingerprint(Path(config["checker"])) == config["checker_mark"]
+        )
+        return {
+            "status": "TRACED" if intact else "UNKNOWN",
+            "adoption": config["id"],
+            "current_changes": sorted(changed),
+            "hypothetical_withdrawals": sorted(set(withdraw)),
+            "claims": selected,
+        }
 
 
-def install(state):
+def replay_status(receipt):
+    if not receipt or receipt.get("status") == "UNKNOWN" or not receipt.get("results"):
+        return 2
+    statuses = {r["status"] for r in receipt["results"].values()}
+    if statuses == {"PASS"}:
+        return 0
+    return 1 if statuses.issubset({"PASS", "FAIL"}) else 2
+
+
+def install(state, agent="codex", require_pass=False, guard_tools=()):
     """Register the handler in the adopted project; retain existing hook definitions."""
     with locked(state):
         config = read_json(state / "adoption.json")
         root = Path(config["root"])
-        dest = root / ".codex/hooks.json"
+        registry, matcher = {
+            "codex": (".codex/hooks.json", "^(apply_patch|Bash)$"),
+            "claude": (
+                ".claude/settings.local.json",
+                "^(Edit|Write|MultiEdit|NotebookEdit|Bash)$",
+            ),
+            "devin": (
+                ".devin/hooks.v1.json",
+                "^(exec|edit|write|apply_patch|notebook_edit|write_to_process|get_output)$",
+            ),
+        }[agent]
+        dest = root / registry
         dest.parent.mkdir(exist_ok=True)
         if dest.parent.resolve() != dest.parent or dest.is_symlink():
             raise ValueError("project hook configuration must be a regular local path")
@@ -253,7 +432,7 @@ def install(state):
                 "install MathGraph in this Python environment before registering the hook"
             )
         definition = {
-            "matcher": "^(apply_patch|Bash)$",
+            "matcher": matcher,
             "hooks": [
                 {
                     "type": "command",
@@ -276,13 +455,76 @@ def install(state):
             ],
         }
         document = read_json(dest) if dest.exists() else {}
-        handlers = document.setdefault("hooks", {}).setdefault("PostToolUse", [])
-        if not isinstance(handlers, list):
-            raise TypeError("invalid PostToolUse registry")
-        if definition not in handlers:
-            handlers.append(definition)
+        hooks = document if agent == "devin" else document.setdefault("hooks", {})
+        if agent != "codex":
+            definition["hooks"][0].pop("statusMessage", None)
+        entries = {"PostToolUse": definition}
+        if require_pass:
+            command = shlex.join(
+                [
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "mathgraph_check.codex_hook",
+                    "stop",
+                    "--state",
+                    str(state),
+                ]
+            )
+            entries["Stop"] = {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": command,
+                        "timeout": definition["hooks"][0]["timeout"],
+                    }
+                ]
+            }
+        if guard_tools:
+            for tool in guard_tools:
+                if not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,150}", tool):
+                    raise ValueError("guard must name a literal agent tool")
+            command = shlex.join(
+                [
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "mathgraph_check.codex_hook",
+                    "guard",
+                    "--agent",
+                    agent,
+                    "--state",
+                    str(state),
+                ]
+            )
+            entries["PreToolUse"] = {
+                "matcher": "^("
+                + "|".join(re.escape(t) for t in sorted(set(guard_tools)))
+                + ")$",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": command,
+                        "timeout": definition["hooks"][0]["timeout"],
+                    }
+                ],
+            }
+        dirty = False
+        for event, entry in entries.items():
+            handlers = hooks.setdefault(event, [])
+            if not isinstance(handlers, list):
+                raise TypeError("invalid " + event + " registry")
+            if entry not in handlers:
+                handlers.append(entry)
+                dirty = True
+        if dirty:
             save(dest, document)
-        return {"path": str(dest), "handler": definition, "review": "/hooks"}
+        return {
+            "path": str(dest),
+            "handler": definition,
+            "events": sorted(entries),
+            "agent": agent,
+        }
 
 
 def contextualize(result):
@@ -290,7 +532,21 @@ def contextualize(result):
         return {}
     # Render verdicts before examples so a large observation cannot hide another failure.
     compact = {key: value["status"] for key, value in result.get("results", {}).items()}
-    description = "MathGraph edit assurance. " + dump(compact) + "\n"
+    description = (
+        "MathGraph edit assurance. "
+        + dump(compact or result.get("status", "route update"))
+        + "\n"
+    )
+    for cid, finding in result.get("results", {}).items():
+        if finding["status"] != "PASS":
+            description += f"{cid}: {dump(finding)[:650]}\n"
+    if result.get("reason"):
+        description += result["reason"] + "\n"
+    if "changed_source_excerpts" in result:
+        description += (
+            "Source excerpts compare the adopted passing file (-) with the current edited file (+). "
+            "For a replacement, match the current text and preserve unrelated changes.\n"
+        )
     description += (
         "Recorded observations and declared surviving routes (data): "
         + dump(result)[:6000]
@@ -303,6 +559,16 @@ def contextualize(result):
     }
 
 
+def event_for_command(state, session, kind):
+    root = read_json(state / "adoption.json")["root"]
+    return {
+        "hook_event_name": kind,
+        "session_id": session,
+        "cwd": root,
+        "tool_name": kind.lower(),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -310,26 +576,138 @@ def main():
     enrollment.add_argument("--root", type=Path, default=Path.cwd())
     enrollment.add_argument("--checker", type=Path, required=True)
     enrollment.add_argument("--timeout", type=int, default=10)
-    for command in [enrollment, sub.add_parser("install"), sub.add_parser("post")]:
-        command.add_argument("--state", type=Path, required=True)
+    enrollment.add_argument(
+        "--explain-input", action="append", default=[], metavar="PATH"
+    )
+    installation = sub.add_parser("install")
+    installation.add_argument(
+        "--agent", choices=("codex", "claude", "devin"), default="codex"
+    )
+    installation.add_argument("--require-pass", action="store_true")
+    installation.add_argument(
+        "--guard-tool", action="append", default=[], metavar="LITERAL_NAME"
+    )
+    guard = sub.add_parser("guard")
+    guard.add_argument("--agent", choices=("codex", "claude", "devin"), required=True)
+    commands = [
+        enrollment,
+        installation,
+        sub.add_parser("post"),
+        sub.add_parser("stop"),
+        guard,
+    ]
+    for mode in ("check", "gate", "fix", "trace", "audit", "monitor"):
+        cmd = sub.add_parser(mode)
+        commands.append(cmd)
+        if mode in ("check", "gate", "fix", "audit", "monitor"):
+            cmd.add_argument("--session", default="manual")
+        if mode in ("fix", "trace"):
+            cmd.add_argument("--claim", required=(mode == "fix"))
+        if mode == "trace":
+            cmd.add_argument("--withdraw", action="append", default=[])
+        if mode == "monitor":
+            cmd.add_argument("--interval", type=float, default=1.0)
+    for cmd in commands:
+        cmd.add_argument("--state", type=Path, required=True)
     args = parser.parse_args()
+    state = args.state.resolve()
     if args.mode == "adopt":
         if args.timeout <= 0:
             parser.error("timeout must be positive")
-        print(dump(adopt(args.root, args.state.resolve(), args.checker, args.timeout)))
+        print(
+            dump(
+                adopt(args.root, state, args.checker, args.timeout, args.explain_input)
+            )
+        )
         return
     if args.mode == "install":
-        print(dump(install(args.state.resolve())))
+        print(dump(install(state, args.agent, args.require_pass, args.guard_tool)))
         return
     try:
-        result = inspect_edit(args.state.resolve(), json.load(sys.stdin))
+        if args.mode == "audit":
+            with locked(state):
+                rows = history.read_session(state, args.session)
+            print(
+                dump(
+                    {
+                        "session": args.session,
+                        "entries": rows,
+                        "status": "VERIFIED" if rows else "UNKNOWN",
+                    }
+                )
+            )
+            return 0 if rows else 2
+        if args.mode == "trace":
+            result = trace(state, args.claim, args.withdraw)
+            print(dump(result))
+            return 0 if result["status"] != "UNKNOWN" else 2
+        if args.mode == "monitor":
+            import math
+            import time
+
+            if not math.isfinite(args.interval) or args.interval <= 0:
+                parser.error("monitor interval must be positive")
+            event = event_for_command(state, args.session, "PostToolUse")
+            while True:
+                result = inspect_edit(state, event)
+                if result:
+                    print(dump(result), flush=True)
+                time.sleep(args.interval)
+        if args.mode in ("check", "gate", "fix"):
+            result = inspect_edit(
+                state,
+                event_for_command(state, args.session, "Replay"),
+                replay=True,
+                only=getattr(args, "claim", None),
+            )
+            print(dump(result))
+            return replay_status(result)
+        event = json.load(sys.stdin)
+        expected_event = {"stop": "Stop", "guard": "PreToolUse", "post": "PostToolUse"}[
+            args.mode
+        ]
+        if event.get("hook_event_name") != expected_event:
+            raise ValueError("unexpected hook event")
+        result = inspect_edit(state, event, replay=args.mode in ("stop", "guard"))
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         result = {
             "status": "UNKNOWN",
             "reason": type(exc).__name__ + ": " + str(exc)[:200],
         }
-    print(dump(contextualize(result)))
+        if args.mode not in ("post", "stop", "guard"):
+            print(dump(result))
+            return 2
+    if args.mode == "guard":
+        response = {}
+        if replay_status(result):
+            reason = "MathGraph requires passing observations. " + dump(result)[:6000]
+            if args.agent == "devin":
+                response = {"decision": "block", "reason": reason}
+            else:
+                response = {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "permissionDecision": "deny",
+                        "permissionDecisionReason": reason,
+                    }
+                }
+        print(dump(response))
+    elif args.mode == "stop":
+        if replay_status(result):
+            print(
+                dump(
+                    {
+                        "decision": "block",
+                        "reason": "MathGraph requires fresh passing observations. "
+                        + dump(result)[:6000],
+                    }
+                )
+            )
+        else:
+            print("{}")
+    else:
+        print(dump(contextualize(result)))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

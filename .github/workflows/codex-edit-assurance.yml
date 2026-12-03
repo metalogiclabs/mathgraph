@@ -3,10 +3,13 @@ name: Codex edit assurance
 on:
   pull_request:
     paths:
+      - pyproject.toml
+      - mathgraph_check/assurance_history.py
       - mathgraph_check/codex_hook.py
       - mathgraph_check/claim_impact.py
       - mathgraph_check/warrant_resolution.py
       - tests/test_mathgraph_codex_hook.py
+      - tests/claude_native_roundtrip.py
       - tests/codex_native_roundtrip.py
       - .github/workflows/codex-edit-assurance.yml
   workflow_dispatch:
@@ -30,9 +33,13 @@ jobs:
       - run: python -m pytest -q tests/test_mathgraph_codex_hook.py tests/test_mathgraph_claim_impact.py tests/test_mathgraph_warrant_resolution_core.py
       - run: npm install --global @openai/codex@0.172.0-alpha.2
       - run: python tests/codex_native_roundtrip.py --receipt native-receipt.json
+      - run: npm install --global @anthropic-ai/claude-code@2.1.334
+      - run: python tests/claude_native_roundtrip.py --receipt claude-receipt.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: codex-edit-receipt
-          path: native-receipt.json
+          path: |
+            native-receipt.json
+            claude-receipt.json
           if-no-files-found: ignore
