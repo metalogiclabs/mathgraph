@@ -3,6 +3,8 @@ name: Codex edit assurance
 on:
   pull_request:
     paths:
+      - '.github/actions/adopted-behavior-gate/**'
+      - tests/pr_gate_roundtrip.py
       - pyproject.toml
       - mathgraph_check/assurance_history.py
       - mathgraph_check/codex_hook.py
@@ -35,6 +37,7 @@ jobs:
       - run: python tests/codex_native_roundtrip.py --receipt native-receipt.json
       - run: npm install --global @anthropic-ai/claude-code@2.1.334
       - run: python tests/claude_native_roundtrip.py --receipt claude-receipt.json
+      - run: python tests/pr_gate_roundtrip.py --receipt pr-gate-receipt.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -42,4 +45,5 @@ jobs:
           path: |
             native-receipt.json
             claude-receipt.json
+            pr-gate-receipt.json
           if-no-files-found: ignore

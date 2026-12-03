@@ -1,0 +1,25 @@
+name: MathGraph adopted behavior gate
+description: Replay the base revision's adopted claims against a proposed commit
+inputs:
+  base:
+    description: Full base commit SHA available in the checked-out repository
+    required: true
+  head:
+    description: Full proposed commit SHA available in the checked-out repository
+    required: true
+  checker:
+    description: Repository-relative executable standalone witness from base
+    required: true
+  image:
+    description: Trusted witness runtime image pinned by sha256 digest
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MG_BASE: ${{ inputs.base }}
+        MG_HEAD: ${{ inputs.head }}
+        MG_CHECKER: ${{ inputs.checker }}
+        MG_IMAGE: ${{ inputs.image }}
+      run: python3 -I "$GITHUB_ACTION_PATH/gate.py" --base "$MG_BASE" --head "$MG_HEAD" --checker "$MG_CHECKER" --image "$MG_IMAGE"

@@ -59,6 +59,32 @@ For a tool exposed directly by the editor, add `--guard-tool publish_preview` to
 
 The adoption, per-session head and hash-linked observations live in local state. Hash verification can detect changed or missing referenced records. An actor with control of the entire state can replace it. Snapshot checks cover declared files at their observation points. An unobserved intermediate edit or an undeclared dependency can escape them. A passing executable witness establishes the behavior exercised by that witness.
 
+## Require a check on pull requests
+
+The composite action in `.github/actions/adopted-behavior-gate` accepts full base and candidate commit IDs, a standalone executable witness path from the base commit, and a digest-pinned Docker image containing the witness runtime. It adopts the passing base, checks the proposed commit with the same witness, and prints a receipt naming both commits. A change to the witness or declaration requires a separate adoption review. The witness runs as a non-root user with a read-only project mount and temporary writable storage in `/tmp`. Docker must be available on the Linux runner.
+
+A consuming repository can use this job in a `pull_request` workflow. Replace the MathGraph revision, image digest and witness path with reviewed values. To enforce it at merge, select **Adopted behavior** as a required status check in that repository’s ruleset.
+
+```yaml
+jobs:
+  adopted-behavior:
+    name: Adopted behavior
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: metalogiclabs/mathgraph/.github/actions/adopted-behavior-gate@REVIEWED_COMMIT_SHA
+        with:
+          base: ${{ github.event.pull_request.base.sha }}
+          head: ${{ github.event.pull_request.head.sha }}
+          checker: ci/check-claim
+          image: your-runtime@sha256:REVIEWED_IMAGE_DIGEST
+```
+
 ## Reproduce the native transport tests
 
 Install the package and the client versions in the dedicated workflow. Run the following from a disposable checkout using a fresh client profile.
