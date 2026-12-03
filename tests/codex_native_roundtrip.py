@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
-def hooked_project(project, state, checker):
+def hooked_project(project, state, checker, *, casebook=False):
     project.mkdir()
     subprocess.run(["git", "init", "-q", str(project)], check=True)
     (project / "position.txt").write_text("east\n")
@@ -27,12 +27,41 @@ def hooked_project(project, state, checker):
             }
         )
     )
-    checker.write_text(
-        "#!" + sys.executable + "\nimport json, pathlib, sys\n"
-        "value=pathlib.Path('position.txt').read_text().strip()\n"
-        "print(json.dumps({'expected':'east','observed':value}))\n"
-        "sys.exit(int(value!='east'))\n"
+    prefix = (
+        "#!"
+        + sys.executable
+        + "\nimport json, pathlib, sys\nvalue=pathlib.Path('position.txt').read_text().strip()\n"
     )
+    extra = []
+    if casebook:
+        book = project / ".mathgraph/cases.json"
+        book.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "claims": {
+                        "second": {"second-label": {"input": 2, "expected": "east"}}
+                    },
+                }
+            )
+        )
+        extra = ["--casebook", str(book)]
+        checker.write_text(
+            prefix
+            + (
+                "if sys.argv[2:] == ['--observe-cases']:\n"
+                "    inputs=json.load(sys.stdin)['inputs']\n"
+                "    print(json.dumps({'observed': {k: value if pos == 2 else None for k, pos in inputs.items()}}))\n"
+                "else:\n"
+                "    print(json.dumps({'expected':True,'observed':bool(value)}))\n"
+                "    sys.exit(int(not value))\n"
+            )
+        )
+    else:
+        checker.write_text(
+            prefix
+            + "print(json.dumps({'expected':'east','observed':value}))\nsys.exit(int(value!='east'))\n"
+        )
     checker.chmod(0o755)
     command = [sys.executable, "-I", "-m", "mathgraph_check.codex_hook"]
     subprocess.run(
@@ -45,6 +74,7 @@ def hooked_project(project, state, checker):
             str(state),
             "--checker",
             str(checker),
+            *extra,
         ],
         check=True,
         stdout=subprocess.DEVNULL,
@@ -179,6 +209,8 @@ def model_fixture(records):
                     valid
                     and '"expected": "east"' in seen
                     and '"observed": "west"' in seen
+                    and '"checker_status": "PASS"' in seen
+                    and 'case "second-label" (1/1 failed)' in seen
                 )
             if seen:
                 record["verdict"] = (
@@ -262,7 +294,7 @@ def main():
         base = Path(td).resolve()
         repo = base / "repo"
         state = base / "state"
-        cmd = hooked_project(repo, state, base / "checker")
+        cmd = hooked_project(repo, state, base / "checker", casebook=True)
         cfg = reviewed_config(cli, repo, cmd)
         records = []
         server = ThreadingHTTPServer(("127.0.0.1", 0), model_fixture(records))

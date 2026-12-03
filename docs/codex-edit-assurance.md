@@ -36,6 +36,27 @@ The checker receives the claim ID and runs in the project root. It prints one JS
 
 Use `--explain-input binding.py` at adoption to include excerpts of that declared source in failure feedback. This stores its passing UTF-8 text (up to 128 KiB per file) in local state and can send excerpts to the editing model. The diff shows where the checked snapshots differ. Fresh replay determines whether a proposed repair works.
 
+## Keep independent examples with the claim
+
+A witness checking three positions can pass even when the fourth is wrong. A casebook lets the maintainer record additional inputs and expected outputs under stable names. Derive the answers from the public contract, a trusted reference, or independently reviewed examples. For sequence indexing, enumerate every valid public position for each selected sequence length.
+
+```json
+{"version":1,"claims":{"position":{
+  "fourth-of-four":{"input":{"labels":["west","east","south","north"],"position":4},"expected":"north"}
+}}}
+```
+
+Declare the claim ID `position` with its one-based indexing contract and dependencies in the project manifest. Supply `--casebook .mathgraph/cases.json` to `adopt`. Relative paths resolve from the project root. Claims omitted from the file keep their ordinary witness. For each included claim, MathGraph also invokes `CHECKER CLAIM --observe-cases` in the project root. It writes a JSON object to standard input and reads the observed values from standard output. For the example above the request and a failing response are
+
+```json
+{"inputs":{"fourth-of-four":{"labels":["west","east","south","north"],"position":4}}}
+{"observed":{"fourth-of-four":"south"}}
+```
+
+Return exit zero after successfully observing every requested ID, including observations that differ from the expected behavior. MathGraph compares the values itself, records every mismatch and puts the first counterexample, its input and the failure count in the agent's feedback. Missing or extra IDs, duplicate JSON keys, timeouts and observer errors yield an indeterminate observation. A changed casebook requires re-adoption. The receipt distinguishes the ordinary checker's verdict from the casebook verdict. A clean replay establishes coverage of those specific cases. Add the observer's dependencies to the claim's declared routes.
+
+The adopted-behavior GitHub Action accepts the same file as its optional `casebook` input. It adopts the examples from the base revision and checks their identity on the candidate.
+
 ## Daily use
 
 | Operation | Command following `mathgraph-assure` | Evidence |

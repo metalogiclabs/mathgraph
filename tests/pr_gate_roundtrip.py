@@ -21,7 +21,7 @@ def run():
         parent = Path(temp)
         root = parent / "project"
         checker = parent / "host-witness"
-        hooked_project(root, parent / "state", checker)
+        hooked_project(root, parent / "state", checker, casebook=True)
         witness = root / "witness"
         witness.write_text(
             checker.read_text().replace(
@@ -67,6 +67,11 @@ def run():
         failing = commit("change position")
         (root / "position.txt").write_text("east\n")
         passing = commit("restore position")
+        book = root / ".mathgraph/cases.json"
+        original_book = book.read_bytes()
+        book.write_bytes(original_book + b"\n")
+        changed_book = commit("edit frozen cases")
+        book.write_bytes(original_book)
         witness.write_text("#!/bin/sh\nprintf 'candidate witness ran'\nexit 0\n")
         replaced = commit("replace witness")
         cases = {}
@@ -74,6 +79,7 @@ def run():
             ("fail", failing, 1),
             ("repair", passing, 0),
             ("witness-change", replaced, 2),
+            ("casebook-change", changed_book, 2),
         ]:
             proc = subprocess.run(
                 [
@@ -88,6 +94,8 @@ def run():
                     head,
                     "--checker",
                     "witness",
+                    "--casebook",
+                    ".mathgraph/cases.json",
                     "--image",
                     IMAGE,
                 ],
@@ -104,7 +112,10 @@ def run():
             )
             assert data["base"] == base and data["head"] == head
             cases[name] = data
-        assert cases["fail"]["receipt"]["results"]["second"]["observed"] == "west"
+        result = cases["fail"]["receipt"]["results"]["second"]
+        assert result["checker_status"] == "PASS"
+        assert result["casebook"]["failures"]["second-label"]["observed"] == "west"
+        assert cases["casebook-change"]["receipt"]["status"] == "UNKNOWN"
         assert cases["repair"]["receipt"]["results"]["second"]["status"] == "PASS"
         assert cases["witness-change"]["receipt"]["status"] == "UNKNOWN"
         return cases

@@ -10,6 +10,10 @@ inputs:
   checker:
     description: Repository-relative executable standalone witness from base
     required: true
+  casebook:
+    description: Optional repository-relative casebook from the base revision
+    required: false
+    default: ''
   image:
     description: Trusted witness runtime image pinned by sha256 digest
     required: true
@@ -26,10 +30,11 @@ runs:
         MG_BASE: ${{ inputs.base }}
         MG_HEAD: ${{ inputs.head }}
         MG_CHECKER: ${{ inputs.checker }}
+        MG_CASEBOOK: ${{ inputs.casebook }}
         MG_IMAGE: ${{ inputs.image }}
       run: |
         code=0
-        receipt=$(python3 -I "$GITHUB_ACTION_PATH/gate.py" --base "$MG_BASE" --head "$MG_HEAD" --checker "$MG_CHECKER" --image "$MG_IMAGE") || code=$?
+        receipt=$(python3 -I "$GITHUB_ACTION_PATH/gate.py" --base "$MG_BASE" --head "$MG_HEAD" --checker "$MG_CHECKER" --image "$MG_IMAGE" --casebook "$MG_CASEBOOK") || code=$?
         printf '%s\n' "$receipt"
         printf 'receipt=%s\n' "$receipt" >> "$GITHUB_OUTPUT"
         exit "$code"
