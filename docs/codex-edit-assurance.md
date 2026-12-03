@@ -80,10 +80,12 @@ jobs:
       - uses: metalogiclabs/mathgraph/.github/actions/adopted-behavior-gate@REVIEWED_COMMIT_SHA
         with:
           base: ${{ github.event.pull_request.base.sha }}
-          head: ${{ github.event.pull_request.head.sha }}
+          head: ${{ github.sha }}
           checker: ci/check-claim
           image: your-runtime@sha256:REVIEWED_IMAGE_DIGEST
 ```
+
+For a `pull_request` run, `github.sha` identifies the test merge of the proposal and the current base. Use that merge revision when the check governs integration. Passing on the source branch alone can miss a behavior change caused by combining two independently passing branches. The action also exposes its JSON receipt as a step output named `receipt`.
 
 ## Reproduce the native transport tests
 

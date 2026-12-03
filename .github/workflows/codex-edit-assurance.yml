@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/actions/adopted-behavior-gate/**'
+      - tests/pr_gate_merge_fixture.py
       - tests/pr_gate_roundtrip.py
       - pyproject.toml
       - mathgraph_check/assurance_history.py
@@ -47,3 +48,54 @@ jobs:
             claude-receipt.json
             pr-gate-receipt.json
           if-no-files-found: ignore
+
+  consumer-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      RUNTIME: python@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: mathgraph
+          persist-credentials: false
+      - id: fixture
+        run: python3 mathgraph/tests/pr_gate_merge_fixture.py >> "$GITHUB_OUTPUT"
+      - id: branch
+        uses: ./mathgraph/.github/actions/adopted-behavior-gate
+        with:
+          base: ${{ steps.fixture.outputs.base }}
+          head: ${{ steps.fixture.outputs.proposed }}
+          checker: witness
+          image: ${{ env.RUNTIME }}
+      - id: merge
+        continue-on-error: true
+        uses: ./mathgraph/.github/actions/adopted-behavior-gate
+        with:
+          base: ${{ steps.fixture.outputs.base }}
+          head: ${{ steps.fixture.outputs.merged }}
+          checker: witness
+          image: ${{ env.RUNTIME }}
+      - name: Verify both consumer decisions and their revision identities
+        env:
+          BRANCH: ${{ steps.branch.outputs.receipt }}
+          MERGE: ${{ steps.merge.outputs.receipt }}
+          MERGE_OUTCOME: ${{ steps.merge.outcome }}
+        run: |
+          python3 - <<'PYVERIFY'
+          import json, os, pathlib, subprocess
+          branch, merge = (json.loads(os.environ[key]) for key in ("BRANCH", "MERGE"))
+          def rev(ref):
+              return subprocess.check_output(["git", "rev-parse", ref], text=True).strip()
+          assert branch["base"] == merge["base"] == rev("HEAD^1")
+          assert branch["head"] == rev("HEAD^2") and merge["head"] == rev("HEAD")
+          assert branch["receipt"]["results"]["count"] == {"status": "PASS", "expected": 12, "observed": 12}
+          assert merge["receipt"]["results"]["count"] == {"status": "FAIL", "expected": 12, "observed": 6}
+          assert os.environ["MERGE_OUTCOME"] == "failure"
+          pathlib.Path("merge-comparison.json").write_text(json.dumps({"branch": branch, "merge": merge}, indent=2))
+          print("Source branch returned 12. The clean merge returned 6 and the consumer action blocked it.")
+          PYVERIFY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: merge-comparison
+          path: merge-comparison.json
