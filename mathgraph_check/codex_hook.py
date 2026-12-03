@@ -18,6 +18,7 @@ import tempfile
 from pathlib import Path
 
 from . import assurance_history as history
+from . import casebook as cases
 from .claim_impact import (
     ALTERNATIVE,
     MANIFEST,
@@ -130,7 +131,12 @@ def source_text(root, name, mark):
         return None
 
 
-def adopt(root, state, checker, timeout, explain_inputs=()):
+def casebook_intact(config):
+    book = config.get("casebook")
+    return book is None or fingerprint(Path(book["path"])) == book["mark"]
+
+
+def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
     root = root.resolve(strict=True)
     checker = checker.resolve(strict=True)
     if not os.access(checker, os.X_OK) or state.resolve().is_relative_to(root):
@@ -165,13 +171,25 @@ def adopt(root, state, checker, timeout, explain_inputs=()):
             if value is None:
                 raise ValueError("source context requires UTF-8 text up to 128 KiB")
             excerpts[name] = value
+        book = None
+        if casebook is not None:
+            path = (root / casebook).absolute()
+            mark = fingerprint(path)
+            if mark is None:
+                raise ValueError("casebook must be a regular file")
+            book = {"path": str(path), "mark": mark, "claims": cases.load(path, labels)}
         baseline = {cid: check(root, checker, cid, timeout) for cid in sorted(labels)}
+        if book:
+            for cid, examples in book["claims"].items():
+                observed = cases.observe(root, checker, cid, examples, timeout)
+                baseline[cid] = cases.combine(baseline[cid], observed)
         if any(row["status"] != "PASS" for row in baseline.values()):
             raise ValueError("baseline did not pass: " + dump(baseline))
         if (
             before != snapshot(root, paths)
             or manifest_mark != fingerprint(manifest)
             or checker_mark != fingerprint(checker)
+            or (book and fingerprint(path) != mark)
         ):
             raise ValueError("inputs changed during adoption")
         config = {
@@ -185,6 +203,8 @@ def adopt(root, state, checker, timeout, explain_inputs=()):
             "baseline": baseline,
             "inputs": before,
         }
+        if book:
+            config["casebook"] = book
         if excerpts:
             config["source_text"] = excerpts
         config["id"] = digest(dump(config).encode())
@@ -238,10 +258,15 @@ def inspect_edit(state, event, *, replay=False, only=None):
             return (
                 fingerprint(checker) != config["checker_mark"]
                 or fingerprint(manifest) != config["manifest_mark"]
+                or not casebook_intact(config)
             )
 
         if controller_changed():
-            return uncertain("checker or declaration changed since adoption")
+            return uncertain(
+                "adopted casebook changed"
+                if not casebook_intact(config)
+                else "checker or declaration changed since adoption"
+            )
         before = config["inputs"]
         current = snapshot(root, before)
         signature = digest(dump(current).encode())
@@ -277,6 +302,12 @@ def inspect_edit(state, event, *, replay=False, only=None):
                         },
                         "proposed_observation": outcome,
                     }
+                examples = config.get("casebook", {}).get("claims", {}).get(cid)
+                if examples:
+                    observed = cases.observe(
+                        root, checker, cid, examples, config["timeout"]
+                    )
+                    outcome = cases.combine(outcome, observed)
                 outcomes[cid] = outcome
                 reasons[cid] = {
                     "claim": labels[cid],
@@ -382,6 +413,7 @@ def trace(state, claim=None, withdraw=()):
         intact = (
             fingerprint(root / MANIFEST) == config["manifest_mark"]
             and fingerprint(Path(config["checker"])) == config["checker_mark"]
+            and casebook_intact(config)
         )
         return {
             "status": "TRACED" if intact else "UNKNOWN",
@@ -431,6 +463,9 @@ def install(state, agent="codex", require_pass=False, guard_tools=()):
             raise ValueError(
                 "install MathGraph in this Python environment before registering the hook"
             )
+        checks = len(config["baseline"]) + len(
+            config.get("casebook", {}).get("claims", {})
+        )
         definition = {
             "matcher": matcher,
             "hooks": [
@@ -447,9 +482,7 @@ def install(state, agent="codex", require_pass=False, guard_tools=()):
                             str(state),
                         ]
                     ),
-                    "timeout": max(
-                        30, len(config["baseline"]) * config["timeout"] + 10
-                    ),
+                    "timeout": max(30, checks * config["timeout"] + 10),
                     "statusMessage": "Checking adopted MathGraph claims",
                 }
             ],
@@ -543,6 +576,16 @@ def contextualize(result):
             claim = result.get("recheck_reasons", {}).get(cid, {}).get("claim")
             if claim:
                 description += f"{cid} adopted claim: {dump(claim)}\n"
+            book = finding.get("casebook", {})
+            failures = book.get("failures", {})
+            if failures:
+                name = next(iter(failures))
+                failed = failures[name]
+                description += (
+                    f"{cid} case {dump(name)[:120]} ({len(failures)}/{book['total']} failed): "
+                    f"expected {dump(failed['expected'])[:240]}, observed {dump(failed['observed'])[:240]}, "
+                    f"input {dump(failed['input'])[:400]}\n"
+                )
             description += f"{cid}: {dump(finding)[:650]}\n"
     if result.get("reason"):
         description += result["reason"] + "\n"
@@ -579,6 +622,9 @@ def main():
     enrollment = sub.add_parser("adopt")
     enrollment.add_argument("--root", type=Path, default=Path.cwd())
     enrollment.add_argument("--checker", type=Path, required=True)
+    enrollment.add_argument(
+        "--casebook", type=Path, help="reviewed inputs and expected values by claim"
+    )
     enrollment.add_argument("--timeout", type=int, default=10)
     enrollment.add_argument(
         "--explain-input", action="append", default=[], metavar="PATH"
@@ -620,7 +666,14 @@ def main():
             parser.error("timeout must be positive")
         print(
             dump(
-                adopt(args.root, state, args.checker, args.timeout, args.explain_input)
+                adopt(
+                    args.root,
+                    state,
+                    args.checker,
+                    args.timeout,
+                    args.explain_input,
+                    casebook=args.casebook,
+                )
             )
         )
         return

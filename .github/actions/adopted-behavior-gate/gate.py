@@ -16,13 +16,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from mathgraph_check import codex_hook as hook
 
 
-def run_gate(repo, base, head, checker, image, timeout):
+def run_gate(repo, base, head, checker, image, timeout, casebook=None):
     if not all(re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", sha) for sha in (base, head)):
         raise ValueError("use full immutable commit SHAs")
     if not re.fullmatch(r"[a-z0-9][a-z0-9./:_-]*@sha256:[a-f0-9]{64}", image):
         raise ValueError("the runtime image must be digest-pinned")
-    if not checker or any(p in ("", ".", "..", ".git") for p in checker.split("/")):
-        raise ValueError("expected a repository-relative checker path")
+    for path in [checker] + ([casebook] if casebook else []):
+        if not path or any(p in ("", ".", "..", ".git") for p in path.split("/")):
+            raise ValueError("expected a repository-relative checker or casebook path")
     if timeout < 1:
         raise ValueError("timeout must be positive")
 
@@ -59,6 +60,7 @@ def run_gate(repo, base, head, checker, image, timeout):
                 "docker",
                 "run",
                 "--rm",
+                "--interactive",
                 "--name",
                 container,
                 "--pull=never",
@@ -91,7 +93,7 @@ def run_gate(repo, base, head, checker, image, timeout):
             ]
             launcher.write_text("#!/bin/sh\nexec " + shlex.join(runner) + ' "$@"\n')
             launcher.chmod(0o700)
-            adopted = hook.adopt(root, state, launcher, timeout)
+            adopted = hook.adopt(root, state, launcher, timeout, casebook=casebook)
             git("-C", str(root), "checkout", "--quiet", "--detach", head)
             if hook.fingerprint(root / checker) != mark:
                 receipt = {
@@ -119,11 +121,18 @@ def main():
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     for key in ("base", "head", "image", "checker"):
         parser.add_argument("--" + key, required=True)
+    parser.add_argument("--casebook")
     parser.add_argument("--timeout", type=int, default=30)
     args = parser.parse_args()
     try:
         code, receipt = run_gate(
-            args.repo, args.base, args.head, args.checker, args.image, args.timeout
+            args.repo,
+            args.base,
+            args.head,
+            args.checker,
+            args.image,
+            args.timeout,
+            args.casebook or None,
         )
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         code, receipt = 2, {"status": "UNKNOWN", "reason": str(error)[:1000]}
