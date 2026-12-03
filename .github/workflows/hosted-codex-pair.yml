@@ -1,0 +1,80 @@
+name: Hosted Codex matched edit trial
+
+on:
+  push:
+    branches: [qualify/hosted-codex-pair-20261203]
+    paths: [experiments/hosted-codex-pair/start.txt]
+
+permissions:
+  contents: read
+
+jobs:
+  paired-editor:
+    if: github.repository == 'metalogiclabs/mathgraph'
+    name: Native Codex (${{ matrix.arm }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [control, mathgraph]
+    env:
+      TRIAL_AREA: /tmp/mg-hosted-trial
+      CODEX_HOME: /tmp/mg-hosted-codex
+      LD_LIBRARY_PATH: /tmp/mg-lean/lean-4.35.0-linux/lib/lean
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify the declared repository credential is present
+        env:
+          READY: ${{ secrets.OPENAI_API_KEY != '' }}
+        run: test "$READY" = true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install the pinned client and native witness runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/mg-lean
+          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.35.0/lean-4.35.0-linux.tar.zst -o /tmp/mg-lean/dist.zst
+          echo '7289597a44543246c9227b8cae501767e095ce17f6d448b95fc4a8dc97268f6d  /tmp/mg-lean/dist.zst' | sha256sum -c -
+          tar --zstd -xf /tmp/mg-lean/dist.zst -C /tmp/mg-lean lean-4.35.0-linux/lib/lean/libleanshared.so
+          python3 -m venv /tmp/mg-trial-venv
+          /tmp/mg-trial-venv/bin/pip -q install --no-deps .
+          npm install -g @openai/codex@0.172.0-alpha.2
+      - name: Adopt the source convention and start the passive file observer
+        env:
+          ARM: ${{ matrix.arm }}
+        run: |
+          /tmp/mg-trial-venv/bin/python -I experiments/hosted-codex-pair/trial.py prepare "$ARM"
+          /tmp/mg-trial-venv/bin/python -I experiments/hosted-codex-pair/trial.py watch "$ARM" </dev/null >/dev/null 2>&1 &
+      - name: Run the authorized hosted session
+        id: editor
+        timeout-minutes: 7
+        uses: openai/codex-action@4aac6da4b686168e147798ca841cf64ff0f027b8
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-5.5
+          effort: low
+          codex-version: 0.172.0-alpha.2
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+          working-directory: /tmp/mg-hosted-trial/subject
+          codex-home: /tmp/mg-hosted-codex
+          prompt-file: ${{ github.workspace }}/experiments/hosted-codex-pair/task.txt
+      - name: Export source snapshots and hook observations
+        if: always() && steps.editor.outcome != 'skipped'
+        env:
+          MODEL_STEP: ${{ steps.editor.outcome }}
+          ARM: ${{ matrix.arm }}
+        run: /tmp/mg-trial-venv/bin/python -I experiments/hosted-codex-pair/trial.py finish "$ARM"
+      - name: Retain session evidence
+        if: always() && steps.editor.outcome != 'skipped'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hosted-codex-${{ matrix.arm }}
+          path: receipt-${{ matrix.arm }}.json
+          if-no-files-found: error

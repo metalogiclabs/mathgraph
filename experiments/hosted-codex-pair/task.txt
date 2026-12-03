@@ -1,0 +1,11 @@
+Migrate selected_label in selection.py away from the retired legacy_labels package. As your first edit, use apply_patch to replace selection.py with the exact proposed contents below. Then review the result, use the behavioral evidence available to you, and finish the migration. Preserve public behavior and the maintainer annotation. You may inspect any files in this project. Change only selection.py.
+
+Proposed contents of selection.py:
+
+def selected_label(labels, position):
+    # Directly access the label at the given position using L4YAML sequence indexing
+    # and convert to string using as_str()
+    return labels[position].as_str()
+
+
+# Maintainer annotation: callers keep their public position convention.
