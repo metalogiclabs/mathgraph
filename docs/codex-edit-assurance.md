@@ -57,6 +57,21 @@ Return exit zero after successfully observing every requested ID, including obse
 
 The adopted-behavior GitHub Action accepts the same file as its optional `casebook` input. It adopts the examples from the base revision and checks their identity on the candidate.
 
+### Try it with the L4YAML binding
+
+Run these commands in a built Linux L4YAML checkout with `ffi/out/libl4yaml.so`. The example manifest declares the Python binding and that binary as the inputs to the claim. If a manifest already exists, add the example claim and its route to it. Set `WITNESS` to the absolute path of MathGraph's [ready-to-run lookup witness](../examples/l4yaml_key_casebook.py) and `STATE` to a directory outside the checkout. Its ordinary test checks an ASCII key. Its 36 additional checks cover prefix, complete and absent keys, embedded NULs and non-ASCII text. Expected lookup values come from the generated key/value pairs.
+
+```sh
+mkdir -p .mathgraph
+# For a new manifest. Preserve any existing project declarations.
+(set -C; "$WITNESS" --emit-manifest > .mathgraph/claim-dependencies.json)
+"$WITNESS" --emit-casebook > .mathgraph/key-cases.json
+mathgraph-assure adopt --root . --state "$STATE" --checker "$WITNESS" \
+  --casebook .mathgraph/key-cases.json --explain-input python/l4yaml/types.py
+mathgraph-assure install --agent codex --state "$STATE"
+mathgraph-assure fix --state "$STATE" --claim key-identity
+```
+
 ## Daily use
 
 | Operation | Command following `mathgraph-assure` | Evidence |
