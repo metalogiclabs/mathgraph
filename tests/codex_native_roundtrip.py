@@ -9,11 +9,12 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
-def hooked_project(project, state, checker, *, casebook=False):
+def hooked_project(project, state, checker, *, casebook=False, defer=False):
     project.mkdir()
     subprocess.run(["git", "init", "-q", str(project)], check=True)
     (project / "position.txt").write_text("east\n")
@@ -80,7 +81,7 @@ def hooked_project(project, state, checker, *, casebook=False):
         stdout=subprocess.DEVNULL,
     )
     registered = json.loads(
-        subprocess.check_output(command + ["install", "--state", str(state)], text=True)
+        subprocess.check_output(command + ["install", "--state", str(state)] + (["--defer"] if defer else []), text=True)
     )
     return registered["handler"]["hooks"][0]["command"]
 
@@ -162,7 +163,19 @@ def reviewed_config(cli, project, expected_cmd):
         proc.wait(timeout=10)
 
 
-def model_fixture(records):
+def wait_for_settled_request(state, seen):
+    """Let a real callback on the same inputs deliver the completed worker result."""
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        for path in state.glob("deferred-*/request.json"):
+            job = json.loads(path.read_text())
+            if job["snapshot"] in seen and "result" in job:
+                return job["result"]
+        time.sleep(0.05)
+    return {}
+
+
+def model_fixture(records, deferred_state=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -200,35 +213,37 @@ def model_fixture(records):
                     )
                     for t in request.get("tools", [])
                 ]
-            desired = [None, "FAIL", "PASS"]
-            valid = stage < 3 and (
-                stage == 0 or ('"second": "' + desired[stage] + '"') in seen
-            )
-            if stage == 1:
-                valid = (
-                    valid
-                    and '"expected": "east"' in seen
-                    and '"observed": "west"' in seen
-                    and '"checker_status": "PASS"' in seen
-                    and 'case "second-label" (1/1 failed)' in seen
-                )
-            if seen:
-                record["verdict"] = (
-                    "FAIL"
-                    if '"second": "FAIL"' in seen
-                    else ("PASS" if '"second": "PASS"' in seen else "UNKNOWN")
-                )
+            desired = ([None, "PENDING", "FAIL", "PENDING", "PASS"]
+                       if deferred_state is not None else [None, "FAIL", "PASS"])
+            verdict = next((v for v in ("FAIL", "PASS") if f'"second": "{v}"' in seen), None)
+            if '"status": "PENDING"' in seen:
+                verdict = "PENDING"
+            valid = stage < len(desired) and verdict == desired[stage]
+            if verdict == "FAIL":
+                valid = (valid and '"expected": "east"' in seen and '"observed": "west"' in seen
+                         and '"checker_status": "PASS"' in seen and 'case "second-label" (1/1 failed)' in seen)
+            if verdict:
+                record["verdict"] = verdict
+            if valid and verdict == "PENDING":
+                settled = wait_for_settled_request(deferred_state, seen)
+                record["worker_result"] = settled.get("results", {}).get("second", {}).get("status")
+                record["snapshot"] = settled.get("snapshot")
+                record["generation"] = settled.get("generation")
+                valid = record["worker_result"] == desired[stage + 1]
+            if valid and deferred_state is not None and verdict in ("FAIL", "PASS"):
+                snapshot = records[-1].get("snapshot")
+                valid = bool(snapshot and snapshot in seen)
             record["validated"] = valid
             records.append(record)
-            if valid and stage < 2:
-                old, new = ("east", "west") if stage == 0 else ("west", "east")
-                edit = (
-                    "*** Begin Patch\n*** Update File: position.txt\n@@\n-"
-                    + old
-                    + "\n+"
-                    + new
-                    + "\n*** End Patch"
-                )
+            if valid and stage < len(desired) - 1:
+                if verdict == "PENDING":
+                    # This neutral edit asks the installed handler for the same snapshot again.
+                    edit = ("*** Begin Patch\n*** Add File: poll-" + str(stage)
+                            + ".txt\n+poll\n*** End Patch")
+                else:
+                    old, new = ("east", "west") if stage == 0 else ("west", "east")
+                    edit = ("*** Begin Patch\n*** Update File: position.txt\n@@\n-"
+                            + old + "\n+" + new + "\n*** End Patch")
                 item = {
                     "type": "custom_tool_call",
                     "call_id": "edit" + str(stage),
@@ -279,6 +294,7 @@ def model_fixture(records):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--receipt", type=Path)
+    parser.add_argument("--deferred-receipt", type=Path)
     args = parser.parse_args()
     profile = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
     if any(
@@ -290,14 +306,20 @@ def main():
     cli = shutil.which("codex")
     if not cli:
         raise RuntimeError("codex executable required")
+    run_roundtrip(cli, args.receipt)
+    if args.deferred_receipt:
+        run_roundtrip(cli, args.deferred_receipt, defer=True)
+
+
+def run_roundtrip(cli, receipt_path, *, defer=False):
     with tempfile.TemporaryDirectory(dir=Path.home()) as td:
         base = Path(td).resolve()
         repo = base / "repo"
         state = base / "state"
-        cmd = hooked_project(repo, state, base / "checker", casebook=True)
+        cmd = hooked_project(repo, state, base / "checker", casebook=True, defer=defer)
         cfg = reviewed_config(cli, repo, cmd)
         records = []
-        server = ThreadingHTTPServer(("127.0.0.1", 0), model_fixture(records))
+        server = ThreadingHTTPServer(("127.0.0.1", 0), model_fixture(records, state if defer else None))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -355,11 +377,11 @@ def main():
             "restored": (repo / "position.txt").read_text() == "east\n",
         }
         print(json.dumps(receipt), flush=True)
-        if args.receipt:
-            args.receipt.write_text(json.dumps(receipt, indent=2) + "\n")
+        if receipt_path:
+            receipt_path.write_text(json.dumps(receipt, indent=2) + "\n")
         if (
             proc.returncode != 0
-            or len(records) != 3
+            or len(records) != (5 if defer else 3)
             or not receipt["restored"]
             or not all(row["validated"] for row in records)
         ):
