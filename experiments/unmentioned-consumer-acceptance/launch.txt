@@ -1,0 +1,1 @@
+Three independent proposals, one per original more-itertools checkout. Selection protocol a8daa49eb7564fec9226d91aa93c1f4dbc9b3ae9. No editor receives the evaluation package.
