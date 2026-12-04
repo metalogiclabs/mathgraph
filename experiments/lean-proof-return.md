@@ -1,0 +1,7 @@
+# Replaying a retained grammar proof
+
+The claim concerns the five-character input `&a\n*a` with one actual line feed. The fork expects no whole-input annotated grammar trace. The experiment uses the reviewed Lean witnesses from L4YAML fork revision `9de4a496` and the two original broad-grammar source files from `7966a7fa`.
+
+Issue a serialized proof against the repaired extracted grammar. Keep its bytes fixed while checking four states: a matching build, a source edit before rebuilding, the historical grammar after rebuilding, and a return to the original source and build. Check separately what the kernel accepts against the available compiled imports and what the current source allows MathGraph to reuse. Compile the opposite typed witness independently on the historical grammar.
+
+The source comparison covers project Lean modules, the lakefile, manifest, toolchain file and reviewed witness. The experiment measures the project import objects, selected executable identities, shared Lean library, release pin, proof objects, and exact claim. The hosted runner and installed release are trusted. A changed identity gives a cache miss. Only a fresh successful kernel replay against a matching measured environment can report PASS. This protocol is a qualification experiment on a disposable branch. PR #301 contains the editor features.
