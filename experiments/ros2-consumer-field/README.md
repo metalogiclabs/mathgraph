@@ -1,15 +1,25 @@
 # Check what the ROS 2 consumer read
 
-Compare the values returned by the installed MCAP ROS 2 decoder to an independent deserialization of each recording's declared ROS message definition and CDR payload. Pass the files in the order the application reads them. A shared decoder factory is the default. The command reads the recordings locally and writes a JSON receipt to standard output.
+Compare the values returned by the installed MCAP ROS 2 decoder to an independent deserialization of each recording's declared ROS message definition and CDR payload. Pass the files in the order the application reads them. A shared decoder factory is the default. Use a copy of the application environment with its actual MCAP decoder installed. Add the comparison dependency if needed. The command reads the recordings locally and writes a JSON receipt to standard output.
 
 ```bash
-python -m pip install 'mcap==1.7.0' 'mcap-ros2-support==0.7.0' 'rosbags==0.11.11'
+python -m pip install 'rosbags==0.11.11'
 python check_recordings.py first.mcap second.mcap
 ```
 
-Exit 0 means every encountered message matched on the measured inputs. Exit 1 records a demonstrated mismatch, with the first differing field, expected value, observation, file index, timestamp, topic, schema and payload digests. Exit 2 records incomplete evidence. Use `--factory-scope file` to measure the same files with a fresh decoder factory for each file. Per-file digests cover the consumed record data and schema identity. The receipt records selected decoder and checker source hashes. It does not attest every installed dependency. Parameter errors produce the CLI's usage message.
+Exit 0 means every encountered message matched on the measured inputs. Exit 1 records a demonstrated mismatch, with the first differing field, expected value, observation, file index, timestamp, topic, schema and payload digests. Exit 2 records incomplete evidence. Use `--factory-scope file` to measure the same files with a fresh decoder factory for each file. Per-file digests cover the consumed record data and schema identity. The receipt records selected decoder and checker source hashes. It does not attest every installed dependency. To test the field values promised by a separately selected ROS distribution, add an explicit reference. The receipt names the selected distribution and hashes each reference definition it used.
+
+```bash
+python check_recordings.py --reference-store ros2_iron first.mcap second.mcap
+```
+
+The default checks consistency with the recording's embedded definition. Choose an external distribution only when it defines the message contract you intend to test. A private message absent from that registry remains unverified. For a known example, see the [original transfer protocol](../ros2-recording-transfer/protocol.md) and [results](../ros2-recording-transfer/results.md).
 
 The checker handles self-describing ROS 2 `ros2msg` schemas with CDR data and fields both implementations can represent. Unsupported messages and unreadable, missing or empty files are reported as incomplete. A confirmed mismatch remains visible if other messages could not be checked. Recordings with external message definitions, application conversions and downstream transformations require a witness at the corresponding API boundary. Treat the reader, file inputs and local Python installation as trusted for execution.
+
+## Qualified results
+
+Both [clean runners](https://github.com/metalogiclabs/mathgraph/actions/runs/47259210624) agreed across 11 controlled states. Ordinary automatic tests, strict APatch and MathGraph each made every expected decision when given the same observations. The optional shared cache reduced full observer executions from 22 to 7 per tool per runner. A controlled application axis swap left the decoder at 9/9 and corrupted 2 of 4 motion commands at the application output.
 
 ## Field comparison
 

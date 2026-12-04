@@ -4,6 +4,7 @@ on:
     branches: [experiment/ros2-consumer-scope-20261204]
     paths:
       - 'experiments/ros2-consumer-field/**'
+      - 'experiments/ros2-recording-transfer/**'
       - '.github/workflows/ros2-consumer-field.yml'
   workflow_dispatch:
 permissions:
@@ -44,6 +45,22 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = "${{ matrix.arch }}"
           bash experiments/ros2-consumer-field/run.sh "$RUNNER_TEMP/field" "$GITHUB_WORKSPACE/downstream-lab" "$GITHUB_WORKSPACE/downstream-core"
+      - name: Compare the frozen and corrected checkers on the preregistered recording
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin 8531fd6b7f54bd5d3ff5a3f94de940842c41c457
+          git show 8531fd6b7f54bd5d3ff5a3f94de940842c41c457:experiments/ros2-consumer-field/check_recordings.py > "$RUNNER_TEMP/frozen.py"
+          echo "6a5bd3424ef4db5b5e464290640086c667614ab79d0ebdfeec2b580a384513a0  $RUNNER_TEMP/frozen.py" | sha256sum -c
+          "$RUNNER_TEMP/field/tools/bin/python" experiments/ros2-recording-transfer/qualify.py \
+            "$RUNNER_TEMP/field/subject/.mathgraph/independent" "$RUNNER_TEMP/field/subject" "$RUNNER_TEMP/frozen.py" \
+            experiments/ros2-consumer-field/check_recordings.py "$RUNNER_TEMP/recording-transfer"
+      - name: Preserve recording transfer receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: transfer-${{ matrix.arch }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/recording-transfer/*.json
       - name: Preserve independent adjudication and gate receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -66,6 +83,12 @@ jobs:
         with:
           pattern: field-*
           path: receipts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: transfer-*
+          path: receipts
+      - name: Compare recording-transfer observations on both architectures
+        run: python3 experiments/ros2-recording-transfer/compare.py receipts/transfer-x86_64 receipts/transfer-aarch64 > transfer-summary.json
       - name: Compare individual observations on both architectures
         run: |
           set -euo pipefail
@@ -74,4 +97,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: field-comparison
-          path: field-summary.json
+          path: |
+            field-summary.json
+            transfer-summary.json

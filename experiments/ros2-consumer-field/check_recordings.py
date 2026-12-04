@@ -6,7 +6,7 @@ import json
 import math
 import platform
 import sys
-from dataclasses import fields, is_dataclass
+from dataclasses import is_dataclass
 from importlib.metadata import version
 from pathlib import Path
 
@@ -23,14 +23,13 @@ def typename(name):
     return name
 
 
-def canonical(obj):
+def canonical(obj, store=None):
     if is_dataclass(obj) and hasattr(obj, "__msgtype__"):
         return {
             "$type": typename(obj.__msgtype__),
             **{
-                f.name: canonical(getattr(obj, f.name))
-                for f in fields(obj)
-                if f.name != "__msgtype__"
+                name: canonical(getattr(obj, name), store)
+                for name, _ in store.fielddefs[obj.__msgtype__][1]
             },
         }
     if hasattr(obj, "_type") and hasattr(obj, "__slots__"):
@@ -41,7 +40,7 @@ def canonical(obj):
     if isinstance(obj, np.generic):
         return canonical(obj.item())
     if isinstance(obj, (list, tuple, bytes, bytearray, np.ndarray)):
-        return [canonical(x) for x in obj]
+        return [canonical(x, store) for x in obj]
     if isinstance(obj, float) and not math.isfinite(obj):
         return {"$float": str(obj)}
     if isinstance(obj, (str, int, float, bool)):
@@ -53,12 +52,12 @@ def difference(expected, observed, path="$"):
     if isinstance(expected, dict) and isinstance(observed, dict):
         if expected.get("$type") != observed.get("$type"):
             return path + ".$type", expected.get("$type"), observed.get("$type")
-        if set(expected) != set(observed):
-            return path + ".fields", sorted(expected), sorted(observed)
-        for key in sorted(expected):
+        for key in sorted(expected.keys() & observed.keys()):
             found = difference(expected[key], observed[key], path + "." + key)
             if found:
                 return found
+        if expected.keys() != observed.keys():
+            return path + ".fields", sorted(expected), sorted(observed)
         return None
     if isinstance(expected, list) and isinstance(observed, list):
         if len(expected) != len(observed):
@@ -104,9 +103,15 @@ def runtime_identity():
     }
 
 
-def inspect(paths, scope="shared"):
+def inspect(paths, scope="shared", reference_store="embedded"):
     runtime = runtime_identity()
     factory = DecoderFactory()
+    registry = (
+        None
+        if reference_store == "embedded"
+        else get_typestore(Stores(reference_store))
+    )
+    reference_digests = {}
     references = {}
     schema_marks = {}
     summaries = []
@@ -158,7 +163,17 @@ def inspect(paths, scope="shared"):
                             raise ValueError(
                                 "a ROS 2 message definition and CDR encoding are required"
                             )
-                        if schema_key not in references:
+                        name = typename(type_name)
+                        if registry is not None:
+                            oracle = registry
+                            if name not in reference_digests:
+                                definition_text, _ = registry.generate_msgdef(
+                                    name, ros_version=2
+                                )
+                                reference_digests[name] = hashlib.sha256(
+                                    definition_text.encode()
+                                ).hexdigest()
+                        elif schema_key not in references:
                             oracle = get_typestore(Stores.EMPTY)
                             oracle.register(
                                 get_types_from_msg(
@@ -166,10 +181,10 @@ def inspect(paths, scope="shared"):
                                 )
                             )
                             references[schema_key] = oracle
+                        else:
+                            oracle = references[schema_key]
                         wanted = canonical(
-                            references[schema_key].deserialize_cdr(
-                                raw.data, typename(type_name)
-                            )
+                            oracle.deserialize_cdr(raw.data, name), oracle
                         )
                         decode = factory.decoder_for(ch.message_encoding, schema)
                         if decode is None:
@@ -229,6 +244,8 @@ def inspect(paths, scope="shared"):
         "status": verdict,
         "measured_runtime_stable": stable_runtime,
         "factory_scope": scope,
+        "reference_store": reference_store,
+        "registry_definitions_sha256": reference_digests,
         "files": summaries,
         "mismatches": mismatch_count,
         "unknown_observations_or_files": unknown_count,
@@ -251,9 +268,15 @@ if __name__ == "__main__":
         default="shared",
         help="Use 'file' as the isolated-reader control",
     )
+    parser.add_argument(
+        "--reference-store",
+        default="embedded",
+        choices=["embedded", *(s.value for s in Stores if s.value.startswith("ros2_"))],
+        help="Compare to the recording definition (default) or an explicitly selected ROS 2 distribution",
+    )
     args = parser.parse_args()
     if len(args.recordings) < 2:
         parser.error("at least two recordings are required")
-    receipt = inspect(args.recordings, args.factory_scope)
+    receipt = inspect(args.recordings, args.factory_scope, args.reference_store)
     print(json.dumps(receipt, indent=2, ensure_ascii=False))
     sys.exit({"PASS": 0, "FAIL": 1, "UNKNOWN": 2}[receipt["status"]])
