@@ -1,0 +1,71 @@
+name: Score unmentioned consumer acceptance
+on:
+  push:
+    branches: [experiment/ros2-consumer-scope-20261204]
+    paths: [experiments/unmentioned-consumer-acceptance/scoring/manifest.json, experiments/unmentioned-consumer-acceptance/scoring/replay.py, .github/workflows/unmentioned-consumer-score.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  score:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - task: spy
+            base: 4998a257373f36e91edef7324572ed8df10f39d1
+            owner: 39cbab56a7af77df630703d097dd1e843031288e
+          - task: window
+            base: b4e68d645a9815056678fa1795423eb18c6a2d44
+            owner: ed4f9f3ea5908db93f191a2a69c3adf3c35c09da
+          - task: last
+            base: c834d6e4a0c4280b7b7750cb0de8dd8acb3d4c2c
+            owner: cca32949f12d473fd823e37a5530c30d2faa1332
+    env:
+      TASK: ${{ matrix.task }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: more-itertools/more-itertools
+          ref: ${{ matrix.base }}
+          path: parent
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: more-itertools/more-itertools
+          ref: ${{ matrix.owner }}
+          path: owner
+          persist-credentials: false
+      - name: Prepare the two native tools and verify the frozen policy
+        run: |
+          set -euo pipefail
+          cd experiments/unmentioned-consumer-acceptance
+          tail -n +4 freeze.txt | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          python -m venv /tmp/mathgraph-score
+          /tmp/mathgraph-score/bin/pip -q install --no-deps .
+          python -m venv /tmp/apatch-score
+          /tmp/apatch-score/bin/pip -q install 'apatch==0.8.55' 'trustchain==3.3.0'
+      - name: Verify the exact editor artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          /tmp/mathgraph-score/bin/python experiments/unmentioned-consumer-acceptance/scoring/replay.py "$TASK" parent owner "$RUNNER_TEMP/proposal.json" "$RUNNER_TEMP/score" /tmp/apatch-score/bin/apatch --fetch
+      - name: Score identical patches on native gates and hidden consumer values
+        run: |
+          /tmp/mathgraph-score/bin/python experiments/unmentioned-consumer-acceptance/scoring/replay.py "$TASK" parent owner "$RUNNER_TEMP/proposal.json" "$RUNNER_TEMP/score" /tmp/apatch-score/bin/apatch
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unmentioned-score-${{ matrix.task }}
+          path: ${{ runner.temp }}/score/*.json
+          if-no-files-found: error

@@ -1,0 +1,22 @@
+{
+  "repo": "metalogiclabs/mathgraph",
+  "run": 47268650509,
+  "head": "99497f1b971eb3cb2b8e83c3b90ee36b67dcaac6",
+  "artifacts": [
+    {
+      "name": "unmentioned-proposal-window",
+      "id": 15810755407,
+      "digest": "sha256:cc1cca48888982cdd24ef4731c44b477f92cf41b77ed3311f3fca13fa0f22f72"
+    },
+    {
+      "name": "unmentioned-proposal-last",
+      "id": 15809453735,
+      "digest": "sha256:b6ce02f997c7fc47754cf376da6f094848f0db163167b11a9fc215c69dc7a142"
+    },
+    {
+      "name": "unmentioned-proposal-spy",
+      "id": 15809253818,
+      "digest": "sha256:9f6af4362ec7d8b65b7f18f8f60643b426c827c9dea84540e0bdbf60e427698d"
+    }
+  ]
+}

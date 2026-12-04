@@ -1,0 +1,5 @@
+# Supplemental historical compatibility experiment
+
+This retrospective experiment was motivated by a known parameter rename and reversal on the upstream windowed development branch. It is independent of the sealed Codex acceptance trial. Use every first-parent revision after b4e68d645a9815056678fa1795423eb18c6a2d44 through 53294a2cd4368a7c0fc20a8d5030c81e9e023028 inclusive. Use the original baseline tests and unchanged registered-caller gate for each revision.
+
+For the selected public function, derive old legal keyword calls from literal positional examples in its original docstring and its original Python signature. Execute the examples on the parent, retain a derived call only if it reproduces the original successful output, and replay it on each revision. Use the same cases in native MathGraph and a direct ordinary comparator. Also compare one independently calculated sliding-window result when called by the old public keyword. Report failures, unknowns and the first restored revision. These are revisions of one historical change, not independent defects. No new model session.
