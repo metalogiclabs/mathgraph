@@ -1,0 +1,45 @@
+name: Transfer public call forms to boltons releases
+on:
+  push:
+    branches: [experiment/ros2-consumer-scope-20261204]
+    paths:
+      - 'experiments/unmentioned-consumer-acceptance/transfer/score.py'
+      - '.github/workflows/unmentioned-public-call-transfer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: mahmoud/boltons
+          ref: d31d821d56c8f7756af9c30a864077f2e5855321
+          fetch-depth: 0
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Score all eligible changes across the predetermined release pairs
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          STUDY=experiments/unmentioned-consumer-acceptance
+          python -m venv /tmp/mathgraph-score
+          /tmp/mathgraph-score/bin/pip -q install --no-deps .
+          /tmp/mathgraph-score/bin/pip -q install 'pytest==8.3.5'
+          echo "1f72472f071d6c01a984452bc7b189a3ca896e8dfc7c92181a7156a7b67272e9  $STUDY/signature-transfer/call_forms.py" | sha256sum -c -
+          /tmp/mathgraph-score/bin/python "$STUDY/transfer/score.py" upstream "$RUNNER_TEMP/transfer"
+          sha256sum "$RUNNER_TEMP/transfer/transfer.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: boltons-public-call-results
+          path: ${{ runner.temp }}/transfer/*.json
+          if-no-files-found: error
