@@ -1,0 +1,5 @@
+{
+  "spy": {"base":"4998a257373f36e91edef7324572ed8df10f39d1","owner":"39cbab56a7af77df630703d097dd1e843031288e","name":"spy","request":"Optimize spy so the preview and replay iterator can share buffering through itertools.tee. Preserve its public behavior and signature. Make one focused library change."},
+  "window": {"base":"b4e68d645a9815056678fa1795423eb18c6a2d44","owner":"ed4f9f3ea5908db93f191a2a69c3adf3c35c09da","name":"windowed","request":"Optimize windowed by replacing its per-element Python countdown with bulk iteration using itertools and a bounded window. Preserve the public interface, padding and stepping behavior. Make one focused library change."},
+  "last": {"base":"c834d6e4a0c4280b7b7750cb0de8dd8acb3d4c2c","owner":"cca32949f12d473fd823e37a5530c30d2faa1332","name":"last","request":"Fix last for iterables that explicitly set __reversed__ to None. Return the final item for a nonempty iterable and retain the existing empty-input behavior. Make one focused library change."}
+}
