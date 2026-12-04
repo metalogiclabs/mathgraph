@@ -42,7 +42,7 @@ jobs:
           runner_files=/tmp/first-edit-instrument
           mkdir -p "$runner_files" "$CODEX_HOME"
           for input in capture.py hook_trust.py common.zip "$PACKET.zip"; do
-            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/experiments/four-first-repairs/$input?ref=$GITHUB_SHA" > "$runner_files/$input"
+            gh api --jq '.content' "repos/$GITHUB_REPOSITORY/contents/experiments/four-first-repairs/$input?ref=$GITHUB_SHA" | base64 --decode > "$runner_files/$input"
           done
           npm install -g @openai/codex@0.172.0-alpha.2
           python -m venv /tmp/first-edit-python
@@ -72,7 +72,10 @@ jobs:
         if: always() && steps.editor.outcome != 'skipped'
         env:
           MODEL_STEP: ${{ steps.editor.outcome }}
-        run: /tmp/first-edit-python/bin/python -B /tmp/first-edit-instrument/capture.py finish "$RUNNER_TEMP/receipt.json"
+        run: |
+          set -euo pipefail
+          /tmp/first-edit-python/bin/python -B /tmp/first-edit-instrument/capture.py finish "$RUNNER_TEMP/receipt.json"
+          python -c 'import base64,gzip,sys; from pathlib import Path; print("FROZEN_RECEIPT_GZIP="+base64.b64encode(gzip.compress(Path(sys.argv[1]).read_bytes(),mtime=0)).decode())' "$RUNNER_TEMP/receipt.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always() && steps.editor.outcome != 'skipped'
         with:
