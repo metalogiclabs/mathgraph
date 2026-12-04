@@ -83,19 +83,17 @@ def check(root, checker, claim, timeout):
             cwd=root,
             capture_output=True,
             check=False,
-            text=True,
-            errors="replace",
             timeout=timeout,
         )
         if result.stderr and result.stderr.strip():
-            diagnostic = {"checker_stderr_tail": result.stderr.strip()[-600:]}
+            diagnostic = {"checker_stderr_tail": cases.stderr_tail(result.stderr)}
         if result.returncode not in (0, 1):
             return {
                 "status": "UNKNOWN",
                 "reason": f"checker exit {result.returncode}",
                 **diagnostic,
             }
-        values = json.loads(result.stdout)
+        values = cases.parse(result.stdout)
         if not isinstance(values, dict) or set(values) not in (
             {"expected", "observed"},
             {"expected", "observed", "case"},
@@ -354,7 +352,7 @@ def inspect_edit(state, event, *, replay=False, only=None):
                 "adoption": config["id"],
                 "pending": waiting,
                 "retry_unknown": any(
-                    v["status"] == "UNKNOWN" for v in outcomes.values()
+                    cases.needs_retry(v) for v in outcomes.values()
                 ),
             }
             # A targeted replay cannot suppress still-unexamined claims at this snapshot.
@@ -426,6 +424,8 @@ def trace(state, claim=None, withdraw=()):
 
 def replay_status(receipt):
     if not receipt or receipt.get("status") == "UNKNOWN" or not receipt.get("results"):
+        return 2
+    if any(cases.needs_retry(row) for row in receipt["results"].values()):
         return 2
     statuses = {r["status"] for r in receipt["results"].values()}
     if statuses == {"PASS"}:

@@ -182,3 +182,43 @@ def test_invalid_casebooks_cannot_replace_adoption(project, claims):
     book.write_text(json.dumps({"version": 1, "claims": claims}))
     with pytest.raises(ValueError):
         hook.adopt(root, state, checker, 3, casebook=book)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"expected":"east","observed":"west","observed":"east"}',
+        b'{"case":{"id":1,"id":2},"expected":1,"observed":1}',
+        b'{"case":NaN,"expected":1,"observed":1}',
+        b'{"expected":"\\ufffd","observed":"\xff"}',
+    ],
+)
+def test_primary_witness_rejects_ambiguous_or_unreadable_evidence(tmp_path, raw):
+    checker = tmp_path / "checker"
+    checker.write_text("#!" + sys.executable + "\nimport sys\nsys.stdout.buffer.write(" + repr(raw) + ")\n")
+    checker.chmod(0o755)
+    assert hook.check(tmp_path, checker, "claim", 3)["status"] == "UNKNOWN"
+
+
+def test_casebook_invalid_output_bytes_do_not_match_replacement_character(tmp_path):
+    checker = tmp_path / "checker"
+    checker.write_text("#!" + sys.executable + "\nimport sys\nsys.stdout.buffer.write(b'{\"observed\":{\"a\":\"\\xff\"}}')\n")
+    checker.chmod(0o755)
+    result = casebook.observe(tmp_path, checker, "claim", {"a": {"input": 1, "expected": "\ufffd"}}, 3)
+    assert result["status"] == "UNKNOWN"
+
+
+def test_known_failure_keeps_incomplete_casebook_pending(project):
+    root, state, _checker, _book, data = project
+    event = hook.event_for_command(state, "monitor", "PostToolUse")
+    data.write_text('["wrong"]')
+    first = hook.inspect_edit(state, event)
+    row = first["results"]["position"]
+    assert (row["checker_status"], row["casebook"]["status"]) == ("FAIL", "UNKNOWN")
+    assert hook.replay_status(first) == 2
+    repeated = hook.inspect_edit(state, event)
+    assert repeated["results"] == first["results"]
+    data.write_text('["wrong", "b", "c", "d"]')
+    assert hook.replay_status(hook.inspect_edit(state, event)) == 1
+    data.write_text('["a", "b", "c", "d"]')
+    assert hook.replay_status(hook.inspect_edit(state, event)) == 0
