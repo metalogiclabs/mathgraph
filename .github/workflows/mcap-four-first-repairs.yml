@@ -1,0 +1,81 @@
+name: Four matched first production edits
+on:
+  push:
+    branches: [experiment/mcap-four-first-repairs-20261204]
+    paths: [experiments/four-first-repairs/launch.txt]
+permissions:
+  contents: read
+jobs:
+  edit:
+    if: github.repository == 'metalogiclabs/mathgraph' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - packet: q1
+            digest: c4a360fc190a0ab266dea41931a7209937bfddbb6dfa871dde652fb824fc5c05
+          - packet: q2
+            digest: 224ed1fc1d02ff05ecdbc544511f96d5ba3a66b0b53e60b88857877da8bf3814
+          - packet: q3
+            digest: cb8b897de9e722e480ac0cd13b7c77a93be1c53352138fe264c055cca9e235a7
+          - packet: q4
+            digest: 21d90b990c46969b1ea23e936434d00b4bf3e192277245606d983f5e390785a2
+    env:
+      CODEX_HOME: /tmp/first-edit-profile
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12.16'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Load only this runner's input
+        env:
+          PACKET: ${{ matrix.packet }}
+          SOURCE_DIGEST: ${{ matrix.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          runner_files=/tmp/first-edit-instrument
+          mkdir -p "$runner_files" "$CODEX_HOME"
+          for input in capture.py hook_trust.py common.zip "$PACKET.zip"; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/experiments/four-first-repairs/$input?ref=$GITHUB_SHA" > "$runner_files/$input"
+          done
+          npm install -g @openai/codex@0.172.0-alpha.2
+          python -m venv /tmp/first-edit-python
+          /tmp/first-edit-python/bin/pip install -q pytest==9.2.0 lz4==4.4.5 zstandard==0.25.0
+          echo /tmp/first-edit-python/bin >> "$GITHUB_PATH"
+          printf '%s\n' 'web_search = "disabled"' > "$CODEX_HOME/config.toml"
+          /tmp/first-edit-python/bin/python -B "$runner_files/capture.py" prepare "$runner_files/$PACKET.zip" "$runner_files/common.zip" "$SOURCE_DIGEST"
+          /tmp/first-edit-python/bin/python -c 'import site; from pathlib import Path; (Path(site.getsitepackages()[0])/"supplied-source.pth").write_text("/tmp/first-production-edit/subject/python/mcap\n/tmp/first-production-edit/subject/python/mcap-ros2-support\n")'
+          /tmp/first-edit-python/bin/python -c 'import mcap,mcap_ros2; from pathlib import Path; assert all(Path(m.__file__).resolve().is_relative_to(Path("/tmp/first-production-edit/subject/python")) for m in (mcap,mcap_ros2))'
+          /tmp/first-edit-python/bin/python -m pytest -q --import-mode=importlib /tmp/first-production-edit/subject/python/mcap/tests
+          /tmp/first-edit-python/bin/python -m pytest -q --import-mode=importlib /tmp/first-production-edit/subject/python/mcap-ros2-support/tests
+      - name: Record first and final source states
+        id: editor
+        timeout-minutes: 7
+        uses: openai/codex-action@4aac6da4b686168e147798ca841cf64ff0f027b8
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-5.5
+          effort: low
+          codex-version: 0.172.0-alpha.2
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+          working-directory: /tmp/first-production-edit/subject
+          codex-home: /tmp/first-edit-profile
+          prompt-file: /tmp/first-production-edit/capture/prompt.txt
+      - name: Seal captured states
+        if: always() && steps.editor.outcome != 'skipped'
+        env:
+          MODEL_STEP: ${{ steps.editor.outcome }}
+        run: /tmp/first-edit-python/bin/python -B /tmp/first-edit-instrument/capture.py finish "$RUNNER_TEMP/receipt.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.editor.outcome != 'skipped'
+        with:
+          name: editor-${{ matrix.packet }}
+          path: ${{ runner.temp }}/receipt.json
+          if-no-files-found: error
