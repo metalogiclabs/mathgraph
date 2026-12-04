@@ -1,0 +1,78 @@
+name: ROS consumer hosted first repair
+on:
+  push:
+    branches: [experiment/ros2-consumer-scope-20261204]
+    paths: [experiments/ros2-first-consumer-edit/launch.txt]
+permissions:
+  contents: read
+jobs:
+  edit:
+    if: github.repository == 'metalogiclabs/mathgraph' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [ordinary, apatch, mathgraph]
+    env:
+      APATCH_BIN: /tmp/apatch/bin/apatch
+      CODEX_HOME: /tmp/ros-codex-profile
+      TRIAL_AREA: /tmp/ros-first-edit
+      PYTHONDONTWRITEBYTECODE: '1'
+      ARM: ${{ matrix.arm }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: HorizonRobotics/RoboOrchardLab
+          ref: c2e558a297b611c2fe43e12ccbe034416e25e599
+          path: lab
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: HorizonRobotics/RoboOrchardCore
+          ref: 1b6df5bd5659e2deaa679b8354b68f324af3da9c
+          path: core
+          persist-credentials: false
+      - name: Install pinned project and gate dependencies
+        run: bash experiments/ros2-first-consumer-edit/install.sh /tmp
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install pinned editor and capture initial feedback
+        run: |
+          set -euo pipefail
+          npm install -g @openai/codex@0.172.0-alpha.2
+          mkdir -p "$CODEX_HOME"
+          echo /tmp/checks/bin >> "$GITHUB_PATH"
+          /tmp/checks/bin/python experiments/ros2-first-consumer-edit/record.py prepare lab core "$ARM"
+      - name: Capture first production edit
+        id: editor
+        timeout-minutes: 7
+        uses: openai/codex-action@4aac6da4b686168e147798ca841cf64ff0f027b8
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-5.5
+          effort: low
+          codex-version: 0.172.0-alpha.2
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+          working-directory: /tmp/ros-first-edit/subject
+          codex-home: /tmp/ros-codex-profile
+          prompt-file: /tmp/ros-first-edit/capture/prompt.txt
+      - name: Archive first and final production states
+        if: always() && steps.editor.outcome != 'skipped'
+        env:
+          MODEL_STEP: ${{ steps.editor.outcome }}
+        run: /tmp/checks/bin/python experiments/ros2-first-consumer-edit/record.py finish "$ARM"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.editor.outcome != 'skipped'
+        with:
+          name: ros-first-edit-${{ matrix.arm }}
+          path: first-edit-${{ matrix.arm }}.json
+          if-no-files-found: error

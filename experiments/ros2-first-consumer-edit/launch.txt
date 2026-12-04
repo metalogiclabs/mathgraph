@@ -1,0 +1,1 @@
+Launch one ordinary, one live blocking APatch and one MathGraph Codex session against study 7145b644316b62c22da5ba52de3382f06c88b96a. Score off runner with the committed judge digest.
