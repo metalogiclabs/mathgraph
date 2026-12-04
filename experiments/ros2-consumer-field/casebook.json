@@ -1,0 +1,396 @@
+{
+  "version": 1,
+  "claims": {
+    "file-schema": {
+      "single-recording": {
+        "input": {
+          "first": null,
+          "second": "twist",
+          "fresh": false
+        },
+        "expected": [
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              2.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              -2.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              2.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              -2.0
+            ]
+          }
+        ]
+      },
+      "same-definition": {
+        "input": {
+          "first": "chatter",
+          "second": "talker",
+          "fresh": false
+        },
+        "expected": [
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 0"
+          },
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 1"
+          },
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 2"
+          },
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 3"
+          },
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 4"
+          },
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 5"
+          },
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 6"
+          },
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 7"
+          },
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 8"
+          },
+          {
+            "type": "std_msgs/msg/String",
+            "data": "Hello, world! 9"
+          }
+        ]
+      },
+      "distinct-schema-ids": {
+        "input": {
+          "first": "chatter",
+          "second": "twist-id2",
+          "fresh": false
+        },
+        "expected": [
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              2.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              -2.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              2.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              -2.0
+            ]
+          }
+        ]
+      },
+      "real-recordings-reused-id": {
+        "input": {
+          "first": "chatter",
+          "second": "twist",
+          "fresh": false
+        },
+        "expected": [
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              2.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              -2.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              2.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              -2.0
+            ]
+          }
+        ]
+      },
+      "real-recordings-fresh-factory": {
+        "input": {
+          "first": "chatter",
+          "second": "twist",
+          "fresh": true
+        },
+        "expected": [
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              2.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              -2.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              2.0
+            ]
+          },
+          {
+            "type": "geometry_msgs/msg/Twist",
+            "linear": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "angular": [
+              0.0,
+              0.0,
+              -2.0
+            ]
+          }
+        ]
+      },
+      "unchanged-temperature-definition": {
+        "input": {
+          "first": "bench-a",
+          "second": "bench-a",
+          "fresh": false
+        },
+        "expected": [
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 81.0,
+            "ambient_c": 22.0
+          },
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 82.0,
+            "ambient_c": 23.0
+          },
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 83.0,
+            "ambient_c": 24.0
+          }
+        ]
+      },
+      "same-type-revised-definition": {
+        "input": {
+          "first": "bench-a",
+          "second": "bench-b",
+          "fresh": false
+        },
+        "expected": [
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 82.0,
+            "ambient_c": 23.0
+          },
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 83.0,
+            "ambient_c": 24.0
+          },
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 84.0,
+            "ambient_c": 25.0
+          }
+        ]
+      },
+      "same-type-reverse-order": {
+        "input": {
+          "first": "bench-b",
+          "second": "bench-a",
+          "fresh": false
+        },
+        "expected": [
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 81.0,
+            "ambient_c": 22.0
+          },
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 82.0,
+            "ambient_c": 23.0
+          },
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 83.0,
+            "ambient_c": 24.0
+          }
+        ]
+      },
+      "temperature-fresh-factory": {
+        "input": {
+          "first": "bench-a",
+          "second": "bench-b",
+          "fresh": true
+        },
+        "expected": [
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 82.0,
+            "ambient_c": 23.0
+          },
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 83.0,
+            "ambient_c": 24.0
+          },
+          {
+            "type": "bench_msgs/msg/Temperatures",
+            "bearing_c": 84.0,
+            "ambient_c": 25.0
+          }
+        ]
+      }
+    }
+  }
+}
