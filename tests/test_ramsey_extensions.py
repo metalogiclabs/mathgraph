@@ -55,3 +55,19 @@ def test_graph6_rejects_truncation_and_padding():
     assert decode_graph6(b'A_')==(2,1)
     for raw in (b'',b'A',b'Aa',b'~'):
         with pytest.raises(ValueError):decode_graph6(raw)
+
+
+def test_permutations_and_color_complements_preserve_support_semantics():
+    from scripts.explore_ramsey_support_orbits import map_support
+    from mathgraph.ramsey_extensions import complement
+    rng=random.Random(179)
+    for _ in range(32):
+        rows=graph(6,rng.getrandbits(15))
+        permutation=list(range(6));rng.shuffle(permutation)
+        mapping=dict(enumerate(permutation));relabeled=[0]*6
+        for u in range(6):
+            for v in range(6):
+                if rows[u]>>v&1:relabeled[mapping[u]]|=1<<mapping[v]
+        source=extension_clauses(rows,3,3)
+        assert map_support(source,mapping)==set(extension_clauses(tuple(relabeled),3,3))
+        assert map_support(source,mapping,True)==set(extension_clauses(complement(tuple(relabeled)),3,3))
