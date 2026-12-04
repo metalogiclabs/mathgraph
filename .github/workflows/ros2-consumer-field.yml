@@ -5,6 +5,7 @@ on:
     paths:
       - 'experiments/ros2-consumer-field/**'
       - 'experiments/ros2-recording-transfer/**'
+      - 'experiments/ros2-independent-transfer/**'
       - '.github/workflows/ros2-consumer-field.yml'
   workflow_dispatch:
 permissions:
@@ -54,6 +55,19 @@ jobs:
           "$RUNNER_TEMP/field/tools/bin/python" experiments/ros2-recording-transfer/qualify.py \
             "$RUNNER_TEMP/field/subject/.mathgraph/independent" "$RUNNER_TEMP/field/subject" "$RUNNER_TEMP/frozen.py" \
             experiments/ros2-consumer-field/check_recordings.py "$RUNNER_TEMP/recording-transfer"
+      - name: Compare independently sourced ROS fixtures to SQLite and original interfaces
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin c8ee5ce4faa5135bab7a59fcdc3222e0b042c589
+          git show c8ee5ce4faa5135bab7a59fcdc3222e0b042c589:experiments/ros2-consumer-field/check_recordings.py > "$RUNNER_TEMP/registered.py"
+          bash experiments/ros2-independent-transfer/run.sh "$RUNNER_TEMP/field" "$RUNNER_TEMP/registered.py" "$RUNNER_TEMP/independent"
+      - name: Preserve external ROS fixtures qualification
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: independent-${{ matrix.arch }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/independent/*.json
       - name: Preserve recording transfer receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -87,6 +101,12 @@ jobs:
         with:
           pattern: transfer-*
           path: receipts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: independent-*
+          path: receipts
+      - name: Compare all blind and follow-up fixture results across architectures
+        run: python3 experiments/ros2-independent-transfer/compare.py receipts/independent-x86_64 receipts/independent-aarch64 > independent-summary.json
       - name: Compare recording-transfer observations on both architectures
         run: python3 experiments/ros2-recording-transfer/compare.py receipts/transfer-x86_64 receipts/transfer-aarch64 > transfer-summary.json
       - name: Compare individual observations on both architectures
@@ -100,3 +120,4 @@ jobs:
           path: |
             field-summary.json
             transfer-summary.json
+            independent-summary.json

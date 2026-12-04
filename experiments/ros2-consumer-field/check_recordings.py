@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 from mcap.reader import make_reader
 from mcap_ros2.decoder import DecoderFactory
-from rosbags.typesys import Stores, get_types_from_msg, get_typestore
+from rosbags.typesys import Stores, TypesysError, get_types_from_msg, get_typestore
 
 
 def typename(name):
@@ -23,13 +23,13 @@ def typename(name):
     return name
 
 
-def canonical(obj, store=None):
+def canonical(obj, declared_fields=None):
     if is_dataclass(obj) and hasattr(obj, "__msgtype__"):
         return {
             "$type": typename(obj.__msgtype__),
             **{
-                name: canonical(getattr(obj, name), store)
-                for name, _ in store.fielddefs[obj.__msgtype__][1]
+                name: canonical(getattr(obj, name), declared_fields)
+                for name in declared_fields[obj.__msgtype__]
             },
         }
     if hasattr(obj, "_type") and hasattr(obj, "__slots__"):
@@ -40,7 +40,7 @@ def canonical(obj, store=None):
     if isinstance(obj, np.generic):
         return canonical(obj.item())
     if isinstance(obj, (list, tuple, bytes, bytearray, np.ndarray)):
-        return [canonical(x, store) for x in obj]
+        return [canonical(x, declared_fields) for x in obj]
     if isinstance(obj, float) and not math.isfinite(obj):
         return {"$float": str(obj)}
     if isinstance(obj, (str, int, float, bool)):
@@ -103,7 +103,42 @@ def runtime_identity():
     }
 
 
-def inspect(paths, scope="shared", reference_store="embedded"):
+def field_names(parsed):
+    return {
+        name: tuple(field for field, _ in layout)
+        for name, (_, layout) in parsed.items()
+    }
+
+
+def custom_reference(specs):
+    store = get_typestore(Stores.EMPTY)
+    fields = field_names(store.fielddefs)
+    definitions, hashes = {}, {}
+    for spec in specs:
+        name, delim, filename = spec.partition("=")
+        if (
+            not delim
+            or not filename
+            or len(name.split("/")) != 3
+            or name.split("/")[1] != "msg"
+        ):
+            raise ValueError("expected PACKAGE/msg/Type=path/to/Type.msg")
+        data = Path(filename).read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if name in hashes and hashes[name] != digest:
+            raise ValueError(f"conflicting definitions for {name}")
+        hashes[name] = digest
+        parsed = get_types_from_msg(data.decode(), name)
+        for key, entry in parsed.items():
+            if key in definitions and definitions[key] != entry:
+                raise ValueError(f"conflicting definitions for {key}")
+            definitions[key] = entry
+        fields.update(field_names(parsed))
+    store.register(definitions)
+    return store, fields, hashes
+
+
+def inspect(paths, scope="shared", reference_store="embedded", reference_msgs=()):
     runtime = runtime_identity()
     factory = DecoderFactory()
     registry = (
@@ -112,6 +147,17 @@ def inspect(paths, scope="shared", reference_store="embedded"):
         else get_typestore(Stores(reference_store))
     )
     reference_digests = {}
+    custom = None
+    reference_error = None
+    if reference_msgs:
+        try:
+            if registry is not None:
+                raise ValueError(
+                    "select either a named registry or explicit definitions"
+                )
+            custom, custom_fields, reference_digests = custom_reference(reference_msgs)
+        except (OSError, ValueError, UnicodeError, TypesysError) as error:
+            reference_error = str(error)
     references = {}
     schema_marks = {}
     summaries = []
@@ -164,27 +210,33 @@ def inspect(paths, scope="shared", reference_store="embedded"):
                                 "a ROS 2 message definition and CDR encoding are required"
                             )
                         name = typename(type_name)
-                        if registry is not None:
-                            oracle = registry
-                            if name not in reference_digests:
-                                definition_text, _ = registry.generate_msgdef(
-                                    name, ros_version=2
-                                )
-                                reference_digests[name] = hashlib.sha256(
-                                    definition_text.encode()
-                                ).hexdigest()
-                        elif schema_key not in references:
-                            oracle = get_typestore(Stores.EMPTY)
-                            oracle.register(
-                                get_types_from_msg(
-                                    definition.decode("utf-8"), typename(type_name)
-                                )
-                            )
-                            references[schema_key] = oracle
+                        if reference_error is not None:
+                            raise ValueError(reference_error)
+                        if custom is not None:
+                            oracle, declared = custom, custom_fields
                         else:
-                            oracle = references[schema_key]
+                            key = name if registry is not None else schema_key
+                            if key not in references:
+                                if registry is not None:
+                                    oracle = registry
+                                    msg, _ = registry.generate_msgdef(
+                                        name, ros_version=2
+                                    )
+                                    reference_digests[name] = hashlib.sha256(
+                                        msg.encode()
+                                    ).hexdigest()
+                                else:
+                                    oracle = get_typestore(Stores.EMPTY)
+                                    msg = definition.decode("utf-8")
+                                parsed = get_types_from_msg(msg, name)
+                                declared = field_names(oracle.fielddefs)
+                                declared.update(field_names(parsed))
+                                if registry is None:
+                                    oracle.register(parsed)
+                                references[key] = (oracle, declared)
+                            oracle, declared = references[key]
                         wanted = canonical(
-                            oracle.deserialize_cdr(raw.data, name), oracle
+                            oracle.deserialize_cdr(raw.data, name), declared
                         )
                         decode = factory.decoder_for(ch.message_encoding, schema)
                         if decode is None:
@@ -244,7 +296,7 @@ def inspect(paths, scope="shared", reference_store="embedded"):
         "status": verdict,
         "measured_runtime_stable": stable_runtime,
         "factory_scope": scope,
-        "reference_store": reference_store,
+        "reference_store": "explicit_msg_files" if reference_msgs else reference_store,
         "registry_definitions_sha256": reference_digests,
         "files": summaries,
         "mismatches": mismatch_count,
@@ -268,15 +320,25 @@ if __name__ == "__main__":
         default="shared",
         help="Use 'file' as the isolated-reader control",
     )
-    parser.add_argument(
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument(
         "--reference-store",
         default="embedded",
         choices=["embedded", *(s.value for s in Stores if s.value.startswith("ros2_"))],
         help="Compare to the recording definition (default) or an explicitly selected ROS 2 distribution",
     )
+    sources.add_argument(
+        "--reference-msg",
+        action="append",
+        default=[],
+        metavar="TYPE=FILE",
+        help="Use a local .msg definition as the reference; repeat for additional types and dependencies",
+    )
     args = parser.parse_args()
     if len(args.recordings) < 2:
         parser.error("at least two recordings are required")
-    receipt = inspect(args.recordings, args.factory_scope, args.reference_store)
+    receipt = inspect(
+        args.recordings, args.factory_scope, args.reference_store, args.reference_msg
+    )
     print(json.dumps(receipt, indent=2, ensure_ascii=False))
     sys.exit({"PASS": 0, "FAIL": 1, "UNKNOWN": 2}[receipt["status"]])

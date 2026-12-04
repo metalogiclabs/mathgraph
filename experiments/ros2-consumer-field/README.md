@@ -13,6 +13,14 @@ Exit 0 means every encountered message matched on the measured inputs. Exit 1 re
 python check_recordings.py --reference-store ros2_iron first.mcap second.mcap
 ```
 
+For a custom message, supply its separately versioned .msg source. Repeat the option for additional types and dependencies. The receipt hashes the files used as the reference.
+
+```bash
+python check_recordings.py --reference-msg robot_msgs/msg/Status=interfaces/Status.msg first.mcap second.mcap
+```
+
+The [225-message transfer](../ros2-independent-transfer/results.md) exercises this path on the ROS project's paired SQLite and MCAP files.
+
 The default checks consistency with the recording's embedded definition. Choose an external distribution only when it defines the message contract you intend to test. A private message absent from that registry remains unverified. For a known example, see the [original transfer protocol](../ros2-recording-transfer/protocol.md) and [results](../ros2-recording-transfer/results.md).
 
 The checker handles self-describing ROS 2 `ros2msg` schemas with CDR data and fields both implementations can represent. Unsupported messages and unreadable, missing or empty files are reported as incomplete. A confirmed mismatch remains visible if other messages could not be checked. Recordings with external message definitions, application conversions and downstream transformations require a witness at the corresponding API boundary. Treat the reader, file inputs and local Python installation as trusted for execution.
