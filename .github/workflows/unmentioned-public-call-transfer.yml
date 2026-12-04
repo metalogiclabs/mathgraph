@@ -3,7 +3,8 @@ on:
   push:
     branches: [experiment/ros2-consumer-scope-20261204]
     paths:
-      - 'experiments/unmentioned-consumer-acceptance/transfer/score.py'
+      - 'experiments/unmentioned-consumer-acceptance/transfer/*.py'
+      - 'experiments/unmentioned-consumer-acceptance/transfer/finite-outputs.patch'
       - '.github/workflows/unmentioned-public-call-transfer.yml'
   workflow_dispatch:
 permissions:
@@ -38,8 +39,15 @@ jobs:
           echo "1f72472f071d6c01a984452bc7b189a3ca896e8dfc7c92181a7156a7b67272e9  $STUDY/signature-transfer/call_forms.py" | sha256sum -c -
           /tmp/mathgraph-score/bin/python "$STUDY/transfer/score.py" upstream "$RUNNER_TEMP/transfer"
           sha256sum "$RUNNER_TEMP/transfer/transfer.json"
+          /tmp/mathgraph-score/bin/python "$STUDY/transfer/replay_numeric.py" upstream "$RUNNER_TEMP/numeric"
+          sha256sum "$RUNNER_TEMP/numeric/transfer.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: boltons-public-call-results
           path: ${{ runner.temp }}/transfer/*.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: boltons-finite-float-results
+          path: ${{ runner.temp }}/numeric/*.json
           if-no-files-found: error
