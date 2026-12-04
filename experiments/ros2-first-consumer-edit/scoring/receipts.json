@@ -1,0 +1,25 @@
+{
+  "repository": "metalogiclabs/mathgraph",
+  "run": 47266673920,
+  "head": "c778cd263aa970e0dc0893fa2024a02c188c8de7",
+  "artifacts": [
+    {
+      "id": 15809731494,
+      "name": "ros-first-edit-mathgraph",
+      "digest": "sha256:0d853a5038461063b28b209df99939dbbf42dd4f0108eaa356bc3c561e81f667",
+      "size": 2761
+    },
+    {
+      "id": 15809551182,
+      "name": "ros-first-edit-apatch",
+      "digest": "sha256:5549911d8ae244017a8b8cbebaccd6f767d144e084a491d4b293ab8bea001c6f",
+      "size": 2196
+    },
+    {
+      "id": 15809411541,
+      "name": "ros-first-edit-ordinary",
+      "digest": "sha256:3fceb760aa9b1b3d6f8afa00601afff531f48d78f26b2011503cb8a0626000d7",
+      "size": 2176
+    }
+  ]
+}
