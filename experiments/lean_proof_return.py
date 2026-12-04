@@ -133,17 +133,17 @@ def main(root, out):
     # Retain the compiled imports that were actually used to check the theorem at issuance.
     # Later the live .lake directory deliberately contains the opposite checkout's objects.
     import shlex
-    from retained_lean_checker import binding, object_parts, source_inputs, file_set
+    from retained_lean_checker import binding, object_parts, source_inputs, file_set, build_files, source_replay
     capsule = out.parent/"bound-build"
     inputs, proof_folder = capsule/"imports", capsule/"proof"
     inputs.mkdir(parents=True)
     proof_folder.mkdir()
-    for live, retained in [(root/OBJECT_ROOT, inputs), (positive, proof_folder)]:
-        for original in object_parts(live):
+    for live, retained, inventory in [(root/OBJECT_ROOT, inputs, build_files), (positive, proof_folder, object_parts)]:
+        for original in inventory(live):
             destination = retained/original.relative_to(live)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(original, destination)
-        assert file_set(live, object_parts(live)) == file_set(retained, object_parts(retained))
+        assert file_set(live, inventory(live)) == file_set(retained, inventory(retained))
     for name in PINS:
         shutil.copyfile(positive/name,proof_folder/name)
     tool_paths = {name:str(path) for name,path in binaries.items()}
@@ -151,7 +151,21 @@ def main(root, out):
     bound = binding(root, capsule, tool_paths)
     save(out/"bound-scope.json", bound)
     save(out/"bound-sources.json", source_inputs(root))
-    save(out/"bound-imports.json", file_set(inputs, object_parts(inputs)))
+    save(out/"bound-imports.json", file_set(inputs, build_files(inputs)))
+    # Run a controlled omission before enrollment and retain the actual Lean diagnostic.
+    library_only = out.parent/"olean-imports"
+    for src in object_parts(inputs):
+        dst=library_only/src.relative_to(inputs)
+        dst.parent.mkdir(parents=True,exist_ok=True)
+        os.link(src,dst)
+    for tag, collection in (("objects-only",library_only),("full-library",inputs)):
+        preflight = source_replay(proof_folder,collection,tool_paths,"Absence")
+        evidence={"status":preflight.returncode,"diagnostic":(preflight.stdout+"\n"+preflight.stderr).strip()[-1200:],
+                  "files":len(build_files(collection))}
+        save(out/("preflight-"+tag+".json"),evidence)
+        print("PREFLIGHT",tag,json.dumps(evidence),flush=True)
+        if tag=="full-library":
+            assert preflight.returncode==0,evidence
     # Withhold even an exact source return when a member of the retained build is missing.
     sample = next(path for path in object_parts(inputs) if path.name.endswith(".olean"))
     withdrawn = sample.with_name(sample.name+".withdrawn")
@@ -183,7 +197,9 @@ def main(root, out):
         return subprocess.run(args,cwd=root,text=True,capture_output=True,
             input=None if payload is None else json.dumps(payload),timeout=400)
     adopted = invoke(cli+["adopt","--state",str(state),"--root",str(root),"--checker",str(wrapper),"--timeout","300"])
-    assert adopted.returncode==0,(adopted.stdout[-700:],adopted.stderr[-1200:])
+    if adopted.returncode:
+        print("CHECKER DIAGNOSTICS",telemetry.read_text()[-1600:] if telemetry.exists() else "no checker telemetry",flush=True)
+    assert adopted.returncode==0,(adopted.stdout[-700:],adopted.stderr[-1800:])
     installed = invoke(cli+["install","--state",str(state),"--agent","codex","--defer","--require-pass"])
     assert installed.returncode==0,(installed.stdout,installed.stderr)
     command = shlex.split(json.loads(installed.stdout)["handler"]["hooks"][0]["command"])

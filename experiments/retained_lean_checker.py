@@ -27,6 +27,11 @@ def object_parts(directory):
     return sorted(p for p in directory.rglob("*.olean*")
                   if p.is_file() and p.name.endswith((".olean", ".olean.server", ".olean.private")))
 
+
+def build_files(directory):
+    """Keep the full Lean library tree, including IR needed during elaboration."""
+    return sorted(p for p in directory.rglob("*") if p.is_file())
+
 def file_set(directory, files):
     if not files:
         raise ValueError("empty input set")
@@ -71,7 +76,7 @@ def source_replay(proofs, imports, tools, target):
 def binding(root, capsule, tools):
     return {"claim":CLAIM, "case":CASE, "expected":"absent",
             "source":fingerprint(source_inputs(root)),
-            "compiled_imports":fingerprint(file_set(capsule/"imports", object_parts(capsule/"imports"))),
+            "compiled_imports":fingerprint(file_set(capsule/"imports", build_files(capsule/"imports"))),
             "proof":file_set(capsule/"proof",object_parts(capsule/"proof")+sorted((capsule/"proof").glob("*.lean"))),
             "runtime":{n:file_hash(Path(p)) for n,p in tools.items()},
             "release_sha256":RELEASE_PIN, "policy":"retained-build-source-replay-v2"}
