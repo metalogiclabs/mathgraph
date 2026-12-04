@@ -497,7 +497,6 @@ from mathgraph.benchmarking import (
     BenchmarkCase,
     BenchmarkExpectedStatus,
     BenchmarkObservedStatus,
-    BenchmarkResult,
     BenchmarkRun,
     BenchmarkSuite,
     etp_matrix_benchmark_suite_metadata,
@@ -561,7 +560,6 @@ from mathgraph.terminal_contract import (
 from mathgraph.metabolic_diagnostics import (
     MetabolicDiagnostics,
     compute_derived_amplification_factor,
-    compute_residual_compression_gain,
     evaluate_better_shaped_unknown,
 )
 from mathgraph.synthetic_cycle_data import build_synthetic_metabolic_frontier
@@ -1048,7 +1046,6 @@ from mathgraph.episode_runner_v2 import (
 )
 from mathgraph.multi_episode_harness import (
     EpisodeSummaryRow,
-    MultiEpisodeConfig,
     MultiEpisodeReport,
     run_multi_episode_harness,
 )
@@ -2247,51 +2244,6 @@ from mathgraph.sair_breakthrough_runner import (
     SAIRBreakthroughRunResult,
     run_sair_breakthrough_loop,
 )
-from mathgraph.sair_motif_hygiene import (
-    SAIRMechanismAtom,
-    SAIRCleanTrace,
-    SAIRMotifHygieneConfig,
-    SAIRMotifHygieneReport,
-    clean_breakthrough_trace_rows,
-    extract_clean_mechanism_atoms,
-    filter_to_accepted_finite_countermodel_rows,
-    normalize_constructor_name,
-)
-from mathgraph.sair_clean_motif_mining import (
-    SAIRMotif,
-    SAIRMotifMiningConfig,
-    SAIRMotifMiningReport,
-    deduplicate_subsumed_motifs,
-    mine_clean_constructor_motifs,
-    score_clean_motifs,
-)
-from mathgraph.sair_scheduler_evaluation import (
-    SAIRSchedulerEvalConfig,
-    SAIRSchedulerEvalReport,
-    SAIRSchedulerPolicyResult,
-    evaluate_scheduler_policies,
-)
-from mathgraph.sair_reason_atlas_admission import (
-    SAIRReasonAtlasAdmissionConfig,
-    SAIRReasonAtlasAdmissionReport,
-    admit_clean_motifs_to_reason_atlas,
-    admit_clean_schemas_to_reason_atlas,
-    clean_motif_to_reason_atlas_entry,
-    clean_root_schema_to_reason_atlas_entry,
-    export_sair_reason_atlas_admission_report,
-    load_sair_reason_atlas_priors,
-)
-from mathgraph.sair_scale_evaluation import (
-    SAIRScaleEvalConfig,
-    SAIRScaleEvalReport,
-    compare_baseline_vs_reason_atlas,
-    compute_attempt_efficiency_gain,
-    compute_basin_coverage_gain,
-    compute_compounding_gain,
-    compute_repeatability_stats,
-    compute_residual_compression_gain,
-    run_sair_scale_evaluation,
-)
 from mathgraph.reason_atlas_htilt import (
     ReasonAtlasHTiltConfig,
     ReasonAtlasHTiltReport,
@@ -2299,11 +2251,6 @@ from mathgraph.reason_atlas_htilt import (
     apply_htilt_scores_to_reason_atlas,
     estimate_htilt_for_reason_atlas,
     export_htilt_augmented_queue,
-)
-from mathgraph.sair_htilt_scale_evaluation import (
-    SAIRHTiltScaleEvalConfig,
-    SAIRHTiltScaleEvalReport,
-    run_sair_htilt_scale_evaluation,
 )
 from mathgraph.viability_operators import (
     ViabilityOperatorConfig,
@@ -2321,13 +2268,6 @@ from mathgraph.htilt_calibration import (
     calibrate_htilt_operator,
     compare_htilt_operators,
     select_best_v_operator,
-)
-from mathgraph.sair_v_operator_evaluation import (
-    SAIRVOperatorEvalConfig,
-    SAIRVOperatorEvalReport,
-    SAIRVOperatorPolicyResult,
-    SAIRVOperatorSeedResult,
-    evaluate_v_operators_multi_seed,
 )
 from mathgraph.lawbook_attention import (
     LawbookAttentionResult,
@@ -2352,12 +2292,6 @@ from mathgraph.compounding_lawbook_engine import (
     CompoundingLawbookEngineReport,
     run_compounding_lawbook_engine,
 )
-from mathgraph.sair_real_compounding_benchmark import (
-    BenchmarkMode,
-    BenchmarkResult,
-    SAIRRealCompoundingBenchmarkReport,
-    run_sair_real_compounding_benchmark,
-)
 from mathgraph.lawbook_admission import (
     AdmissionDecision,
     AdmissionEvidence,
@@ -2369,19 +2303,6 @@ from mathgraph.lawbook_admission import (
 from mathgraph.lawbook_promotion import (
     promote_benchmark_outputs,
     promote_run_artifacts,
-)
-from mathgraph.multi_episode_compounding import (
-    EpisodeConfig,
-    EpisodeResult,
-    MULTI_EPISODE_MODES,
-    MultiEpisodeCompoundingResult,
-    MultiEpisodeCompoundingRunner,
-    MultiEpisodeConfig,
-)
-from mathgraph.real_sair_artifact_pack import (
-    RealSairArtifactPackConfig,
-    RealSairArtifactPackResult,
-    RealSairArtifactPackRunner,
 )
 from mathgraph.invariants import (
     ClaimStatus,
@@ -2552,154 +2473,263 @@ from mathgraph.policy_engine import ConstructorPolicy, build_policy_routes, buil
 from mathgraph.proof_congruence import ExplainTrace, ProofCongruenceClosure, ProofStep, explain_bounded_congruence
 from mathgraph.true_proof_templates import TrueProofTemplate, build_true_proof_template_inventory, classify_true_pair
 from mathgraph.lean_artifacts import generate_false_countermodel_lean_skeleton, generate_true_congruence_lean_skeleton, write_lean_artifacts
-from mathgraph.autonomous_finite_recovery import (
-    FiniteRecoveryConfig,
-    FiniteRecoveryResult,
-    build_finite_recovery_core,
-    evaluate_false_pairs as evaluate_autonomous_false_pairs,
-    greedy_route as autonomous_greedy_route,
-    pair_recovery_matrix as autonomous_pair_recovery_matrix,
-    residual_marginal_repair as autonomous_residual_marginal_repair,
-    route_metrics as autonomous_route_metrics,
-)
-from mathgraph.microbasin_distillation import (
-    DistillationConfig,
-    MicrobasinDistillationResult,
-    MicrobasinKeyConfig,
-    add_microbasin_keys,
-    attribute_lawbook_gains,
-    distill_minimal_recipes,
-    join_pair_recovery_features,
-    load_distillation_inputs,
-    run_microbasin_distillation,
-    summarize_microbasins,
-    summarize_residual_obstruction_targets,
-)
-from mathgraph.exact_constructor_attribution import (
-    attribute_policy_recoveries,
-    build_exact_constructor_attribution_frame,
-    first_recovering_constructor_for_pair,
-    top_lawbook_gain_constructor_families,
-    top_lawbook_gain_constructors,
-)
-from mathgraph.persistent_exact_microbasin_lawbook import (
-    PersistentMicrobasinEntry,
-    add_microbasin_keys as add_persistent_microbasin_keys,
-    build_microbasin_key as build_persistent_microbasin_key,
-    build_persistent_lawbook,
-    detect_recovery_columns,
-    evaluate_persistent_replay,
-    normalize_recovery_frame,
-    replay_persistent_lawbook,
-)
-from mathgraph.causal_route_selection import (
-    CausalRoutePolicy,
-    CausalRouteScore,
-    RouteEvidence,
-    apply_causal_route_policy,
-    build_route_evidence,
-    evaluate_causal_policy,
-    score_causal_routes,
-    select_causal_routes,
-)
-from mathgraph.active_residual_discovery import (
-    ActiveDiscoverySummary,
-    ConstructorProposal,
-    ProposalEvaluation,
-    ResidualBasin,
-    build_residual_basins,
-    evaluate_constructor_proposals,
-    load_discovery_inputs,
-    propose_constructor_recipes,
-    summarize_active_discovery,
-)
-from mathgraph.proposal_constructor_synthesis import (
-    ConstructorSynthesisResult,
-    SynthesizedConstructor,
-    SynthesizedRecovery,
-    evaluate_synthesized_constructors,
-    summarize_synthesis,
-    synthesize_constructors_for_proposal,
-    synthesize_constructors_for_proposals,
-)
-from mathgraph.residual_conditioned_synthesis import (
-    CompletionAttempt,
-    PartialTableConstraint,
-    ResidualConditionedConstructor,
-    ResidualConditionedRecovery,
-    ResidualPairSpec,
-    WitnessCandidate,
-    build_residual_pair_specs,
-    complete_partial_table,
-    evaluate_residual_conditioned_constructors,
-    force_target_violation_constraints,
-    generate_witness_candidates,
-    summarize_residual_conditioned_synthesis,
-    synthesize_for_residual_pairs,
-)
-from mathgraph.source_law_repair import (
-    RepairCellPressure,
-    RepairMove,
-    RepairTrace,
-    SourceLawRepairResult,
-    SourceViolation,
-    compute_repair_cell_pressure,
-    find_source_violations,
-    propose_repair_moves,
-    repair_conditioned_constructors,
-    run_source_law_repair,
-    summarize_source_law_repair,
-    target_violation_preserved,
-    touched_cells_for_assignment,
-)
-from mathgraph.repaired_countermodel_certificates import (
-    RepairedCertificateAdmissionResult,
-    RepairedCertificateFamilySummary,
-    RepairedCertificateManifest,
-    RepairedCountermodelCertificate,
-    build_repaired_countermodel_certificates,
-    deduplicate_repaired_certificates,
-    load_source_law_repair_outputs,
-    summarize_repaired_certificate_families,
-    validate_repaired_certificate_boundary,
-    write_repaired_certificate_lawbook,
-)
-from mathgraph.end_to_end_breakthrough_validation import (
-    BreakthroughEvidenceGate,
-    BreakthroughStageResult,
-    BreakthroughValidationConfig,
-    BreakthroughValidationSummary,
-    classify_breakthrough,
-    compute_breakthrough_metrics,
-    load_stage_artifacts,
-    run_breakthrough_validation,
-    validate_breakthrough_safety,
-    write_breakthrough_report,
-)
-from mathgraph.sair_stage2_end_to_end import (
-    SairStage2ArtifactManifest,
-    SairStage2EndToEndConfig,
-    SairStage2EpisodeResult,
-    SairStage2EvidenceSummary,
-    SairStage2TrustBoundaryAudit,
-    classify_sair_stage2,
-    run_sair_stage2_end_to_end,
-)
-from mathgraph.sair_stage2_scorecard_diagnostics import (
-    breakthrough_gate_passed,
-    diagnose_scorecard,
-    load_evidence_pack,
-    trust_boundary_counts,
-    write_scorecard_diagnostics,
-)
-from mathgraph.sair_stage2_policy_selector import (
-    apply_policy_to_scorecard,
-    learn_canonical_policy,
-    load_policy,
-    write_policy_artifacts,
-)
-from mathgraph.sair_stage2_breakthrough_search import (
-    SairStage2BreakthroughSearchConfig,
-    run_sair_stage2_breakthrough_search,
-)
 from mathgraph.version import __version__, get_version_info
+
+
+# The base kernel has no scientific dependencies. Load SAIR exports on first use.
+_scientific_exports = {
+    name: module
+    for module, names in {
+        "mathgraph.sair_motif_hygiene": (
+            "SAIRMechanismAtom",
+            "SAIRCleanTrace",
+            "SAIRMotifHygieneConfig",
+            "SAIRMotifHygieneReport",
+            "clean_breakthrough_trace_rows",
+            "extract_clean_mechanism_atoms",
+            "filter_to_accepted_finite_countermodel_rows",
+            "normalize_constructor_name",
+        ),
+        "mathgraph.sair_clean_motif_mining": (
+            "SAIRMotif",
+            "SAIRMotifMiningConfig",
+            "SAIRMotifMiningReport",
+            "deduplicate_subsumed_motifs",
+            "mine_clean_constructor_motifs",
+            "score_clean_motifs",
+        ),
+        "mathgraph.sair_scheduler_evaluation": (
+            "SAIRSchedulerEvalConfig",
+            "SAIRSchedulerEvalReport",
+            "SAIRSchedulerPolicyResult",
+            "evaluate_scheduler_policies",
+        ),
+        "mathgraph.sair_reason_atlas_admission": (
+            "SAIRReasonAtlasAdmissionConfig",
+            "SAIRReasonAtlasAdmissionReport",
+            "admit_clean_motifs_to_reason_atlas",
+            "admit_clean_schemas_to_reason_atlas",
+            "clean_motif_to_reason_atlas_entry",
+            "clean_root_schema_to_reason_atlas_entry",
+            "export_sair_reason_atlas_admission_report",
+            "load_sair_reason_atlas_priors",
+        ),
+        "mathgraph.sair_scale_evaluation": (
+            "SAIRScaleEvalConfig",
+            "SAIRScaleEvalReport",
+            "compare_baseline_vs_reason_atlas",
+            "compute_attempt_efficiency_gain",
+            "compute_basin_coverage_gain",
+            "compute_compounding_gain",
+            "compute_repeatability_stats",
+            "compute_residual_compression_gain",
+            "run_sair_scale_evaluation",
+        ),
+        "mathgraph.sair_htilt_scale_evaluation": (
+            "SAIRHTiltScaleEvalConfig",
+            "SAIRHTiltScaleEvalReport",
+            "run_sair_htilt_scale_evaluation",
+        ),
+        "mathgraph.sair_v_operator_evaluation": (
+            "SAIRVOperatorEvalConfig",
+            "SAIRVOperatorEvalReport",
+            "SAIRVOperatorPolicyResult",
+            "SAIRVOperatorSeedResult",
+            "evaluate_v_operators_multi_seed",
+        ),
+        "mathgraph.sair_real_compounding_benchmark": (
+            "BenchmarkMode",
+            "BenchmarkResult",
+            "SAIRRealCompoundingBenchmarkReport",
+            "run_sair_real_compounding_benchmark",
+        ),
+        "mathgraph.multi_episode_compounding": (
+            "EpisodeConfig",
+            "EpisodeResult",
+            "MULTI_EPISODE_MODES",
+            "MultiEpisodeCompoundingResult",
+            "MultiEpisodeCompoundingRunner",
+            "MultiEpisodeConfig",
+        ),
+        "mathgraph.real_sair_artifact_pack": (
+            "RealSairArtifactPackConfig",
+            "RealSairArtifactPackResult",
+            "RealSairArtifactPackRunner",
+        ),
+        "mathgraph.autonomous_finite_recovery": (
+            "FiniteRecoveryConfig",
+            "FiniteRecoveryResult",
+            "build_finite_recovery_core",
+            "evaluate_autonomous_false_pairs",
+            "autonomous_greedy_route",
+            "autonomous_pair_recovery_matrix",
+            "autonomous_residual_marginal_repair",
+            "autonomous_route_metrics",
+        ),
+        "mathgraph.microbasin_distillation": (
+            "DistillationConfig",
+            "MicrobasinDistillationResult",
+            "MicrobasinKeyConfig",
+            "add_microbasin_keys",
+            "attribute_lawbook_gains",
+            "distill_minimal_recipes",
+            "join_pair_recovery_features",
+            "load_distillation_inputs",
+            "run_microbasin_distillation",
+            "summarize_microbasins",
+            "summarize_residual_obstruction_targets",
+        ),
+        "mathgraph.exact_constructor_attribution": (
+            "attribute_policy_recoveries",
+            "build_exact_constructor_attribution_frame",
+            "first_recovering_constructor_for_pair",
+            "top_lawbook_gain_constructor_families",
+            "top_lawbook_gain_constructors",
+        ),
+        "mathgraph.persistent_exact_microbasin_lawbook": (
+            "PersistentMicrobasinEntry",
+            "add_persistent_microbasin_keys",
+            "build_persistent_microbasin_key",
+            "build_persistent_lawbook",
+            "detect_recovery_columns",
+            "evaluate_persistent_replay",
+            "normalize_recovery_frame",
+            "replay_persistent_lawbook",
+        ),
+        "mathgraph.causal_route_selection": (
+            "CausalRoutePolicy",
+            "CausalRouteScore",
+            "RouteEvidence",
+            "apply_causal_route_policy",
+            "build_route_evidence",
+            "evaluate_causal_policy",
+            "score_causal_routes",
+            "select_causal_routes",
+        ),
+        "mathgraph.active_residual_discovery": (
+            "ActiveDiscoverySummary",
+            "ConstructorProposal",
+            "ProposalEvaluation",
+            "ResidualBasin",
+            "build_residual_basins",
+            "evaluate_constructor_proposals",
+            "load_discovery_inputs",
+            "propose_constructor_recipes",
+            "summarize_active_discovery",
+        ),
+        "mathgraph.proposal_constructor_synthesis": (
+            "ConstructorSynthesisResult",
+            "SynthesizedConstructor",
+            "SynthesizedRecovery",
+            "evaluate_synthesized_constructors",
+            "summarize_synthesis",
+            "synthesize_constructors_for_proposal",
+            "synthesize_constructors_for_proposals",
+        ),
+        "mathgraph.residual_conditioned_synthesis": (
+            "CompletionAttempt",
+            "PartialTableConstraint",
+            "ResidualConditionedConstructor",
+            "ResidualConditionedRecovery",
+            "ResidualPairSpec",
+            "WitnessCandidate",
+            "build_residual_pair_specs",
+            "complete_partial_table",
+            "evaluate_residual_conditioned_constructors",
+            "force_target_violation_constraints",
+            "generate_witness_candidates",
+            "summarize_residual_conditioned_synthesis",
+            "synthesize_for_residual_pairs",
+        ),
+        "mathgraph.source_law_repair": (
+            "RepairCellPressure",
+            "RepairMove",
+            "RepairTrace",
+            "SourceLawRepairResult",
+            "SourceViolation",
+            "compute_repair_cell_pressure",
+            "find_source_violations",
+            "propose_repair_moves",
+            "repair_conditioned_constructors",
+            "run_source_law_repair",
+            "summarize_source_law_repair",
+            "target_violation_preserved",
+            "touched_cells_for_assignment",
+        ),
+        "mathgraph.repaired_countermodel_certificates": (
+            "RepairedCertificateAdmissionResult",
+            "RepairedCertificateFamilySummary",
+            "RepairedCertificateManifest",
+            "RepairedCountermodelCertificate",
+            "build_repaired_countermodel_certificates",
+            "deduplicate_repaired_certificates",
+            "load_source_law_repair_outputs",
+            "summarize_repaired_certificate_families",
+            "validate_repaired_certificate_boundary",
+            "write_repaired_certificate_lawbook",
+        ),
+        "mathgraph.end_to_end_breakthrough_validation": (
+            "BreakthroughEvidenceGate",
+            "BreakthroughStageResult",
+            "BreakthroughValidationConfig",
+            "BreakthroughValidationSummary",
+            "classify_breakthrough",
+            "compute_breakthrough_metrics",
+            "load_stage_artifacts",
+            "run_breakthrough_validation",
+            "validate_breakthrough_safety",
+            "write_breakthrough_report",
+        ),
+        "mathgraph.sair_stage2_end_to_end": (
+            "SairStage2ArtifactManifest",
+            "SairStage2EndToEndConfig",
+            "SairStage2EpisodeResult",
+            "SairStage2EvidenceSummary",
+            "SairStage2TrustBoundaryAudit",
+            "classify_sair_stage2",
+            "run_sair_stage2_end_to_end",
+        ),
+        "mathgraph.sair_stage2_scorecard_diagnostics": (
+            "breakthrough_gate_passed",
+            "diagnose_scorecard",
+            "load_evidence_pack",
+            "trust_boundary_counts",
+            "write_scorecard_diagnostics",
+        ),
+        "mathgraph.sair_stage2_policy_selector": (
+            "apply_policy_to_scorecard",
+            "learn_canonical_policy",
+            "load_policy",
+            "write_policy_artifacts",
+        ),
+        "mathgraph.sair_stage2_breakthrough_search": (
+            "SairStage2BreakthroughSearchConfig",
+            "run_sair_stage2_breakthrough_search",
+        ),
+    }.items()
+    for name in names
+}
+_scientific_aliases = {
+    "evaluate_autonomous_false_pairs": "evaluate_false_pairs",
+    "autonomous_greedy_route": "greedy_route",
+    "autonomous_pair_recovery_matrix": "pair_recovery_matrix",
+    "autonomous_residual_marginal_repair": "residual_marginal_repair",
+    "autonomous_route_metrics": "route_metrics",
+    "add_persistent_microbasin_keys": "add_microbasin_keys",
+    "build_persistent_microbasin_key": "build_microbasin_key",
+}
+
+
+def __getattr__(name):
+    if name not in _scientific_exports:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from importlib import import_module
+
+    module = import_module(_scientific_exports[name])
+    value = getattr(module, _scientific_aliases.get(name, name))
+    globals()[name] = value
+    return value
+
+
+def __dir__():
+    return sorted(set(globals()) | _scientific_exports.keys())
