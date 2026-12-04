@@ -7,6 +7,7 @@ import contextlib
 import difflib
 import fcntl
 import hashlib
+import importlib.machinery as machinery
 import json
 import os
 import re
@@ -25,6 +26,7 @@ from .claim_impact import (
     RECHECK,
     UNKNOWN,
     classify_routes,
+    read_manifest,
     read_routes,
 )
 
@@ -71,8 +73,85 @@ def fingerprint(path):
         return None
 
 
-def snapshot(root, paths):
-    return {name: fingerprint(root / name) for name in paths}
+def directory_snapshot(directory):
+    """Inventory regular files in a declared source directory, including new working files."""
+    members = {}
+    try:
+        if directory.resolve() != directory or not directory.is_dir():
+            return None
+        pending = [directory]
+        while pending:
+            for path in pending.pop().iterdir():
+                if path.name == ".git" or path.is_symlink():
+                    return None
+                if path.is_dir():
+                    pending.append(path)
+                else:
+                    mark = fingerprint(path)
+                    if mark is None:
+                        return None
+                    members[path.relative_to(directory).as_posix()] = mark
+    except (OSError, RuntimeError):
+        return None
+    return members
+
+
+def import_snapshot(root, spec):
+    """Resolve a top-level source import in the declared CPython filesystem search order."""
+    name = spec["module"]
+    if machinery.BuiltinImporter.find_spec(name) or machinery.FrozenImporter.find_spec(
+        name
+    ):
+        return None
+    try:
+        for location in spec["roots"]:
+            directory = root / location
+            if directory.resolve() != directory:
+                return None
+            try:
+                directory.stat()
+            except FileNotFoundError:
+                continue
+            if not directory.is_dir() or not os.access(directory, os.R_OK | os.X_OK):
+                return None
+            # A fresh FileFinder avoids stale directory timestamps and never imports project code.
+            finder = machinery.FileFinder(
+                directory.as_posix(),
+                (machinery.ExtensionFileLoader, machinery.EXTENSION_SUFFIXES),
+                (machinery.SourceFileLoader, machinery.SOURCE_SUFFIXES),
+                (machinery.SourcelessFileLoader, machinery.BYTECODE_SUFFIXES),
+            )
+            selected = finder.find_spec(name)
+            if (
+                selected is None or selected.origin is None
+            ):  # a namespace can yield to a later module
+                continue
+            path = directory / (name + ".py")
+            if selected.origin != str(path) or not isinstance(
+                selected.loader, machinery.SourceFileLoader
+            ):
+                return None
+            mark = fingerprint(path)
+            return (
+                {"origin": path.relative_to(root).as_posix(), "file": mark}
+                if mark
+                else None
+            )
+    except (OSError, RuntimeError):
+        return None
+    return None
+
+
+def snapshot(root, paths, imports=None):
+    marks = {}
+    for name in paths:
+        if imports and name in imports:
+            marks[name] = import_snapshot(root, imports[name])
+        elif name.endswith("/"):
+            marks[name] = directory_snapshot(root / name)
+        else:
+            marks[name] = fingerprint(root / name)
+    return marks
 
 
 def check(root, checker, claim, timeout):
@@ -118,6 +197,8 @@ def check(root, checker, claim, timeout):
 def source_text(root, name, mark):
     if not mark:
         return None
+    if isinstance(mark, dict) and isinstance(mark.get("origin"), str):
+        name, mark = mark["origin"], mark["file"]
     path = root / name
     if path.resolve() != path or not path.is_file():
         return None
@@ -136,6 +217,14 @@ def casebook_intact(config):
     return book is None or fingerprint(Path(book["path"])) == book["mark"]
 
 
+def controller_intact(config):
+    return (
+        fingerprint(Path(config["root"]) / MANIFEST) == config["manifest_mark"]
+        and fingerprint(Path(config["checker"])) == config["checker_mark"]
+        and casebook_intact(config)
+    )
+
+
 def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
     root = root.resolve(strict=True)
     checker = checker.resolve(strict=True)
@@ -147,9 +236,13 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
     with locked(state):
         manifest_mark = fingerprint(manifest)
         text = manifest.read_text()
-        labels, routes = read_routes(text)
+        labels, routes, imports = read_manifest(text)
         paths = sorted({p for r in routes for p in r.evidence})
-        before = snapshot(root, paths)
+        before = snapshot(root, paths, imports)
+        if any(not before[p] or before[p]["origin"] != p for p in imports):
+            raise ValueError(
+                "an enrolled Python import must resolve to its declared source input"
+            )
         checker_mark = fingerprint(checker)
         if (
             not labels
@@ -158,7 +251,7 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
             or None in before.values()
         ):
             raise ValueError(
-                "adoption requires named claims and regular evidence files"
+                "adoption requires named claims and readable evidence files or source directories"
             )
         impact = classify_routes(labels, routes, paths, set(), set())
         if any(row["status"] == UNKNOWN for row in impact):
@@ -186,7 +279,7 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
         if any(row["status"] != "PASS" for row in baseline.values()):
             raise ValueError("baseline did not pass: " + dump(baseline))
         if (
-            before != snapshot(root, paths)
+            before != snapshot(root, paths, imports)
             or manifest_mark != fingerprint(manifest)
             or checker_mark != fingerprint(checker)
             or (book and fingerprint(path) != mark)
@@ -205,6 +298,8 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
         }
         if book:
             config["casebook"] = book
+        if imports:
+            config["python_imports"] = imports
         if excerpts:
             config["source_text"] = excerpts
         config["id"] = digest(dump(config).encode())
@@ -236,7 +331,6 @@ def inspect_edit(state, event, *, replay=False, only=None):
         previous = read_json(memo) if memo.exists() else {}
         same_adoption = previous.get("adoption") == config["id"]
         checker = Path(config["checker"])
-        manifest = root / MANIFEST
         labels, routes = read_routes(config["manifest"])
         if only is not None and only not in labels:
             raise ValueError("unknown claim: " + only)
@@ -254,21 +348,15 @@ def inspect_edit(state, event, *, replay=False, only=None):
             )
             return receipt
 
-        def controller_changed():
-            return (
-                fingerprint(checker) != config["checker_mark"]
-                or fingerprint(manifest) != config["manifest_mark"]
-                or not casebook_intact(config)
-            )
-
-        if controller_changed():
+        if not controller_intact(config):
             return uncertain(
                 "adopted casebook changed"
                 if not casebook_intact(config)
                 else "checker or declaration changed since adoption"
             )
         before = config["inputs"]
-        current = snapshot(root, before)
+        imports = config.get("python_imports", {})
+        current = snapshot(root, before, imports)
         signature = digest(dump(current).encode())
         if (
             same_adoption
@@ -280,13 +368,30 @@ def inspect_edit(state, event, *, replay=False, only=None):
         pending = set(previous.get("pending", [])) if same_adoption else set()
         changed = {name for name in current if current[name] != before[name]}
         impact = classify_routes(labels, routes, list(before), set(), changed)
+        unavailable = {
+            p
+            for p in changed
+            if (p.endswith("/") or p in imports) and current[p] is None
+        }
+        unsupported = set()
+        if unavailable:
+            remaining = classify_routes(
+                labels, routes, list(before), unavailable, set()
+            )
+            unsupported = {row["id"] for row in remaining if row["status"] == UNKNOWN}
         outcomes, alternatives, reasons = {}, {}, {}
         for row in impact:
             cid = row["id"]
             if only is not None and cid != only:
                 continue
             if replay or cid in pending or row["status"] in (RECHECK, UNKNOWN):
-                outcome = check(root, checker, cid, config["timeout"])
+                if cid in unsupported:
+                    outcome = {
+                        "status": "UNKNOWN",
+                        "reason": "no complete route with available source inputs",
+                    }
+                else:
+                    outcome = check(root, checker, cid, config["timeout"])
                 baseline = config["baseline"][cid]
                 fixed = ("expected", "case")
                 if "expected" in outcome and any(
@@ -303,7 +408,7 @@ def inspect_edit(state, event, *, replay=False, only=None):
                         "proposed_observation": outcome,
                     }
                 examples = config.get("casebook", {}).get("claims", {}).get(cid)
-                if examples:
+                if examples and cid not in unsupported:
                     observed = cases.observe(
                         root, checker, cid, examples, config["timeout"]
                     )
@@ -327,12 +432,13 @@ def inspect_edit(state, event, *, replay=False, only=None):
                             old.splitlines(),
                             new.splitlines(),
                             fromfile="adopted/" + name,
-                            tofile="edited/" + name,
+                            tofile="edited/"
+                            + (current[name]["origin"] if name in imports else name),
                             n=1,
                             lineterm="",
                         )
                         deltas[name] = "\n".join(diff)[:1600]
-        if snapshot(root, before) != current or controller_changed():
+        if snapshot(root, before, imports) != current or not controller_intact(config):
             return uncertain("inputs changed while checks were running")
         receipt = {
             "adoption": config["id"],
@@ -342,6 +448,31 @@ def inspect_edit(state, event, *, replay=False, only=None):
             "surviving_routes": alternatives,
             "recheck_reasons": reasons,
         }
+        directory_changes = {}
+        for name in sorted(changed):
+            if name.endswith("/") and current[name] is not None:
+                old, new = before[name], current[name]
+                directory_changes[name] = sorted(
+                    p for p in old.keys() | new.keys() if old.get(p) != new.get(p)
+                )
+        if directory_changes:
+            receipt["changed_directory_members"] = directory_changes
+        if any(p.endswith("/") for p in unavailable):
+            receipt["unavailable_source_directories"] = sorted(
+                p for p in unavailable if p.endswith("/")
+            )
+        selected = {
+            p: {
+                "module": imports[p]["module"],
+                "roots": imports[p]["roots"],
+                "adopted": before[p]["origin"],
+                "current": current[p]["origin"] if current[p] else None,
+            }
+            for p in sorted(imports)
+            if p in changed or outcomes
+        }
+        if selected:
+            receipt["selected_python_imports"] = selected
         if deltas:
             receipt["changed_source_excerpts"] = deltas
         if replay or outcomes or alternatives:
@@ -389,7 +520,7 @@ def trace(state, claim=None, withdraw=()):
         before = config["inputs"]
         if set(withdraw) - set(before):
             raise ValueError("hypothetical withdrawal must name a declared input")
-        current = snapshot(root, before)
+        current = snapshot(root, before, config.get("python_imports"))
         changed = {k for k, v in before.items() if current[k] != v}
         rows = classify_routes(
             labels, routes, list(before), set(), changed | set(withdraw)
@@ -410,13 +541,8 @@ def trace(state, claim=None, withdraw=()):
                 ):
                     decisive.append(path)
             selected[0]["single_inputs_losing_last_route"] = decisive
-        intact = (
-            fingerprint(root / MANIFEST) == config["manifest_mark"]
-            and fingerprint(Path(config["checker"])) == config["checker_mark"]
-            and casebook_intact(config)
-        )
         return {
-            "status": "TRACED" if intact else "UNKNOWN",
+            "status": "TRACED" if controller_intact(config) else "UNKNOWN",
             "adoption": config["id"],
             "current_changes": sorted(changed),
             "hypothetical_withdrawals": sorted(set(withdraw)),
@@ -433,7 +559,7 @@ def replay_status(receipt):
     return 1 if statuses.issubset({"PASS", "FAIL"}) else 2
 
 
-def install(state, agent="codex", require_pass=False, guard_tools=()):
+def install(state, agent="codex", require_pass=False, guard_tools=(), *, defer=False):
     """Register the handler in the adopted project; retain existing hook definitions."""
     with locked(state):
         config = read_json(state / "adoption.json")
@@ -491,6 +617,9 @@ def install(state, agent="codex", require_pass=False, guard_tools=()):
         hooks = document if agent == "devin" else document.setdefault("hooks", {})
         if agent != "codex":
             definition["hooks"][0].pop("statusMessage", None)
+        synchronous = definition["hooks"][0]["command"]
+        if defer:
+            definition["hooks"][0]["command"] += " --defer"
         entries = {"PostToolUse": definition}
         if require_pass:
             command = shlex.join(
@@ -547,6 +676,34 @@ def install(state, agent="codex", require_pass=False, guard_tools=()):
             handlers = hooks.setdefault(event, [])
             if not isinstance(handlers, list):
                 raise TypeError("invalid " + event + " registry")
+            if event == "PostToolUse":
+                for existing in list(handlers):
+                    previous = (
+                        existing.get("hooks") if isinstance(existing, dict) else None
+                    )
+                    if (
+                        existing == entry
+                        or not isinstance(previous, list)
+                        or len(previous) != 1
+                        or not isinstance(previous[0], dict)
+                    ):
+                        continue
+                    command = previous[0].get("command")
+                    if command not in (synchronous, synchronous + " --defer"):
+                        continue
+                    equivalent = {
+                        **entry,
+                        "hooks": [
+                            {
+                                **entry["hooks"][0],
+                                "command": command,
+                                "timeout": previous[0].get("timeout"),
+                            }
+                        ],
+                    }
+                    if existing == equivalent:
+                        handlers.remove(existing)
+                        dirty = True
             if entry not in handlers:
                 handlers.append(entry)
                 dirty = True
@@ -635,21 +792,28 @@ def main():
     )
     installation.add_argument("--require-pass", action="store_true")
     installation.add_argument(
+        "--defer",
+        action="store_true",
+        help="return PENDING while a worker checks the latest edit",
+    )
+    installation.add_argument(
         "--guard-tool", action="append", default=[], metavar="LITERAL_NAME"
     )
     guard = sub.add_parser("guard")
     guard.add_argument("--agent", choices=("codex", "claude", "devin"), required=True)
+    post = sub.add_parser("post")
+    post.add_argument("--defer", action="store_true")
     commands = [
         enrollment,
         installation,
-        sub.add_parser("post"),
+        post,
         sub.add_parser("stop"),
         guard,
     ]
-    for mode in ("check", "gate", "fix", "trace", "audit", "monitor"):
+    for mode in ("check", "gate", "fix", "trace", "audit", "monitor", "status"):
         cmd = sub.add_parser(mode)
         commands.append(cmd)
-        if mode in ("check", "gate", "fix", "audit", "monitor"):
+        if mode in ("check", "gate", "fix", "audit", "monitor", "status"):
             cmd.add_argument("--session", default="manual")
         if mode in ("fix", "trace"):
             cmd.add_argument("--claim", required=(mode == "fix"))
@@ -678,9 +842,29 @@ def main():
         )
         return
     if args.mode == "install":
-        print(dump(install(state, args.agent, args.require_pass, args.guard_tool)))
+        print(
+            dump(
+                install(
+                    state,
+                    args.agent,
+                    args.require_pass,
+                    args.guard_tool,
+                    defer=args.defer,
+                )
+            )
+        )
         return
     try:
+        if args.mode == "status":
+            from . import deferred
+
+            result = deferred.inspect(
+                state,
+                event_for_command(state, args.session, "PostToolUse"),
+                submit=False,
+            )
+            print(dump(result))
+            return replay_status(result)
         if args.mode == "audit":
             with locked(state):
                 rows = history.read_session(state, args.session)
@@ -725,7 +909,12 @@ def main():
         ]
         if event.get("hook_event_name") != expected_event:
             raise ValueError("unexpected hook event")
-        result = inspect_edit(state, event, replay=args.mode in ("stop", "guard"))
+        if args.mode == "post" and args.defer:
+            from . import deferred
+
+            result = deferred.inspect(state, event, submit=True)
+        else:
+            result = inspect_edit(state, event, replay=args.mode in ("stop", "guard"))
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         result = {
             "status": "UNKNOWN",

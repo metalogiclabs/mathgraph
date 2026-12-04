@@ -10,6 +10,7 @@ on:
       - mathgraph_check/assurance_history.py
       - mathgraph_check/casebook.py
       - mathgraph_check/codex_hook.py
+      - mathgraph_check/deferred.py
       - mathgraph_check/claim_impact.py
       - mathgraph_check/warrant_resolution.py
       - tests/test_mathgraph_casebook.py
