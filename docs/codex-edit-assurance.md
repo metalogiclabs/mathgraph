@@ -36,6 +36,25 @@ The checker receives the claim ID and runs in the project root. It prints one UT
 
 Use `--explain-input binding.py` at adoption to include excerpts of that declared source in failure feedback. This stores its passing UTF-8 text (up to 128 KiB per file) in local state and can send excerpts to the editing model. The diff shows where the checked snapshots differ. Fresh replay determines whether a proposed repair works.
 
+## Discover calls from a Python reference
+
+On a trusted reference checkout, select a public Python function with examples in its docstring. Discovery runs old valid calls in a separate Python process and writes a self-contained executable witness. The candidate and its tests take no part in choosing the calls.
+
+```sh
+mathgraph-assure discover --root /path/to/reference --source-root src \
+  --function package.module:public_function --claim public-calls \
+  --out /path/to/new-witness
+(cd /path/to/candidate && /path/to/new-witness)
+```
+
+Run the witness from each project root. It returns 0 on a match, 1 on an observed difference, and 2 on an unreadable result. The output includes the arguments, expected observations and candidate observations. Review whether each difference violates the intended public contract. An intentional correction can also change a return value.
+
+For a project with an older runtime, use `--python /path/to/subject/python` during discovery and run the generated witness with that Python at replay. The executable uses `python3` on the replay environment's PATH. The output path must be new. The command never replaces a previously reviewed witness.
+
+To use the witness with the editor hooks or CI, add the same claim ID and its actual dependencies to the project's manifest and adopt the executable against the passing reference. For individually named failures in feedback, save `/path/to/new-witness --casebook` to a casebook file and pass it to `adopt --casebook`.
+
+The generator uses literal examples, positional-to-keyword calls and valid omissions of trailing arguments. It retains up to 32 cases, each observed twice, from at most 64 distinct inputs. Values include finite floats, ordered string-keyed dictionaries, lists, tuples and iterators of at most 100 items, subject to a 1,024-value observation bound. A reference with no supported repeatable call returns UNKNOWN. The witness observes returns, exceptions and iterator contents for the named function. Callbacks, side effects, object identity and automatic selection of downstream callers require separate evidence.
+
 ## Keep independent examples with the claim
 
 A witness checking three positions can pass even when the fourth is wrong. A casebook lets the maintainer record additional inputs and expected outputs under stable names. Derive the answers from the public contract, a trusted reference, or independently reviewed examples. For sequence indexing, enumerate every valid public position for each selected sequence length.

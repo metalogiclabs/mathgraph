@@ -619,6 +619,14 @@ def event_for_command(state, session, kind):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
+    discovery = sub.add_parser("discover", help="derive a witness from trusted Python reference examples")
+    discovery.add_argument("--root", type=Path, default=Path.cwd())
+    discovery.add_argument("--source-root", default=".")
+    discovery.add_argument("--function", required=True, metavar="MODULE:NAME")
+    discovery.add_argument("--claim")
+    discovery.add_argument("--out", type=Path, required=True)
+    discovery.add_argument("--python", default=sys.executable)
+    discovery.add_argument("--timeout", type=int, default=30)
     enrollment = sub.add_parser("adopt")
     enrollment.add_argument("--root", type=Path, default=Path.cwd())
     enrollment.add_argument("--checker", type=Path, required=True)
@@ -660,6 +668,15 @@ def main():
     for cmd in commands:
         cmd.add_argument("--state", type=Path, required=True)
     args = parser.parse_args()
+    if args.mode == "discover":
+        from .call_discovery import discover
+
+        try:
+            result = discover(args)
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            result = {"status": "UNKNOWN", "reason": str(error)[:600]}
+        print(dump(result))
+        return 0 if result["status"] == "GENERATED" else 2
     state = args.state.resolve()
     if args.mode == "adopt":
         if args.timeout <= 0:
