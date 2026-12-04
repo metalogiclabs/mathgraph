@@ -157,11 +157,12 @@ def solve_checked(clauses: tuple[tuple[int, ...], ...], n: int, bound: int,
         if checked.returncode == 0 and b"s VERIFIED" in checked.stdout:
             result.update(status="UNSAT_CHECKED", proof_sha256=digest(proof), cnf_sha256=digest(cnf_path))
             core_lines = (directory / "core.cnf").read_text().splitlines()
-            core = {tuple(int(v) for v in line.split()[:-1]) for line in core_lines if line and line[0] not in "pc"}
+            # drat-trim may reorder literals within an original input clause.
+            core = {frozenset(int(v) for v in line.split()[:-1]) for line in core_lines if line and line[0] not in "pc"}
             if bound == 0:
-                support = [c for c in clauses if c in core]
+                support = [c for c in clauses if frozenset(c) in core]
             else:
-                support = [c for i, c in enumerate(clauses) if tuple(c) + (n + 1 + i,) in core]
+                support = [c for i, c in enumerate(clauses) if frozenset(tuple(c) + (n + 1 + i,)) in core]
             result["support"] = support
         else:
             result["reason"] = "proof_rejected"
