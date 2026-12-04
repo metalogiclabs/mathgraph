@@ -659,7 +659,26 @@ def main():
             cmd.add_argument("--interval", type=float, default=1.0)
     for cmd in commands:
         cmd.add_argument("--state", type=Path, required=True)
+    witness = sub.add_parser("counterexample", help="find or replay a SQLite result-set difference")
+    witness.add_argument("--database", type=Path, required=True)
+    witness.add_argument("--reference", type=Path, metavar="SQL_FILE")
+    witness.add_argument("--candidate", type=Path, metavar="SQL_FILE")
+    witness.add_argument("--receipt", type=Path, help="write a new JSON receipt")
+    witness.add_argument("--replay", type=Path, metavar="RECEIPT")
     args = parser.parse_args()
+    if args.mode == "counterexample":
+        from .sqlite_counterexample import command
+
+        if args.replay and (args.reference or args.candidate or args.receipt):
+            parser.error("--replay takes only --database")
+        if not args.replay and not (args.reference and args.candidate):
+            parser.error("supply both --reference and --candidate")
+        try:
+            result = command(args)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            result = {"status": "UNKNOWN", "reason": str(exc)}
+        print(dump(result))
+        return 2 if result["status"] == "UNKNOWN" else 0
     state = args.state.resolve()
     if args.mode == "adopt":
         if args.timeout <= 0:
