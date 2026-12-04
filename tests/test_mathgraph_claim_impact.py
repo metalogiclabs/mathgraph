@@ -81,6 +81,50 @@ class ImpactTests(unittest.TestCase):
         self.assertIn("common", compare(self.base, linked)["changed_inputs"])
         self.assertIn("common", compare(linked, linked)["missing_base_inputs"])
 
+    def test_directory_inputs_across_git_trees_and_overlapping_literal(self):
+        src = Path("src [x]")
+        src.mkdir()
+        (src / "entry").write_text("unchanged")
+        self.config["routes"][0]["inputs"] = ["src [x]/", "src [x]/entry"]
+        Path(MANIFEST).write_text(json.dumps(self.config))
+        adopted = commit("adopt directory and literal")
+        Path("src [x]-extra").write_text("unrelated")
+        self.assertFalse(compare(adopted, commit("outside"))["changed_inputs"])
+        nested = src / "nested"
+        nested.mkdir()
+        value = nested / "value"
+        value.write_text("new")
+        add = commit("add new source")
+        report = compare(adopted, add)
+        self.assertEqual(set(report["changed_inputs"]), {"src [x]/"})
+        self.assertEqual(next(r["status"] for r in report["claims"] if r["id"] == "first"), RECHECK)
+        value.rename(nested / "renamed")
+        moved = commit("rename new source")
+        self.assertIn("src [x]/", compare(add, moved)["changed_inputs"])
+        (nested / "renamed").unlink()
+        recovered = commit("restore original subtree")
+        self.assertFalse(compare(adopted, recovered)["changed_inputs"])
+        (nested / "link").symlink_to("../entry")
+        unsuitable = commit("link is not regular source evidence")
+        self.assertIn("src [x]/", compare(unsuitable, unsuitable)["missing_base_inputs"])
+
+    def test_committed_import_roots_conservatively_trigger_on_shadowing(self):
+        Path("base").mkdir()
+        Path("base/units.py").write_text("value=42")
+        self.config["version"] = 2
+        self.config["python_imports"] = {"base/units.py": {"module": "units", "roots": ["override", "base"]}}
+        self.config["routes"][0]["inputs"] = ["base/units.py"]
+        Path(MANIFEST).write_text(json.dumps(self.config))
+        base = commit("adopt import")
+        Path("override").mkdir()
+        Path("override/units.py").write_text("value=41")
+        report = compare(base, commit("new import wins"))
+        self.assertEqual(report["changed_import_roots"], {"base/units.py": ["override"]})
+        self.assertEqual(next(r["status"] for r in report["claims"] if r["id"] == "first"), RECHECK)
+        for roots in (["base", "base"], ["../outside", "base"], ["unrelated"], ["base/"], []):
+            self.config["python_imports"]["base/units.py"]["roots"] = roots
+            with self.assertRaises(ValueError): read_routes(json.dumps(self.config))
+
     def test_unknown_premise_and_invalid_declaration(self):
         self.config["routes"][0]["premises"] = ["undeclared"]
         Path(MANIFEST).write_text(json.dumps(self.config))
