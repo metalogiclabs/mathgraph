@@ -66,10 +66,27 @@ def build(n,r,s,minimum_degree=None,degree_filter=True):
             cnf.extend(PBEnc.atmost(lits=weighted,weights=weights,bound=budget,vpool=pool,encoding=PBType.bdd).clauses)
         if minimum_degree is not None:
             for v in range(1,n):cnf.append([edges[(0,v)] if v<=minimum_degree else -edges[(0,v)]])
+            # For A=N(0), B=V\(A union {0}), book-freedom gives
+            # sum_A degree - sum_B degree <= r*d_0-|B|*(|B|-s).
+            # Derive this from 2*edges(A)<=d_0*(r-1) and
+            # 2*edges(B)>=|B|*(|B|-s), cancelling cross edges.
+            b=n-1-minimum_degree
+            rhs=r*minimum_degree-b*(b-s)
+            literals=[];weights=[]
+            for v in range(1,n):
+                for d in degree_domains[v]:
+                    coefficient=d if v<=minimum_degree else -d
+                    if coefficient>0:literals.append(pool.id(('degree',v,d)));weights.append(coefficient)
+                    elif coefficient<0:
+                        literals.append(-pool.id(('degree',v,d)));weights.append(-coefficient);rhs-=coefficient
+            if rhs<0:cnf.append([])
+            elif literals:cnf.extend(PBEnc.atmost(lits=literals,weights=weights,bound=rhs,vpool=pool,encoding=PBType.bdd).clauses)
     return cnf,edges,{'degree_domains':degree_domains,'goodman_costs': [goodman_cost(n,r,s,d) for d in range(n)]}
 
 
 def main():
+    from hashlib import sha256
+    source_sha256=sha256(Path(__file__).read_bytes()).hexdigest()
     p=argparse.ArgumentParser();p.add_argument('--n',type=int,required=True);p.add_argument('--red',type=int,required=True);p.add_argument('--blue',type=int,required=True)
     p.add_argument('--minimum-degree',type=int);p.add_argument('--out',type=Path,required=True);p.add_argument('--solver',required=True);p.add_argument('--seconds',type=int,default=180)
     p.add_argument('--proof-mib',type=int,default=128)
@@ -92,7 +109,7 @@ def main():
         assert not check_book(rows,a.red,a.blue)
         status='SAT_WITNESS_CHECKED'
     elif proc.returncode==20:status='UNSAT_REQUIRES_PROOF_CHECK'
-    result=dict(n=a.n,red=a.red,blue=a.blue,minimum_degree=a.minimum_degree,status=status,solver_exit=proc.returncode,elapsed_s=time.perf_counter()-started,rows=rows,metadata=metadata)
+    result=dict(n=a.n,red=a.red,blue=a.blue,minimum_degree=a.minimum_degree,status=status,solver_exit=proc.returncode,elapsed_s=time.perf_counter()-started,rows=rows,metadata=metadata,source_sha256=source_sha256)
     (a.out/'result.json').write_text(json.dumps(result,indent=2));print(json.dumps({k:result[k] for k in ['minimum_degree','status','elapsed_s']}),flush=True)
 
 

@@ -29,3 +29,22 @@ def test_published_target_degree_domain_is_derived_not_assumed():
     allowed=[d for d,c in enumerate(cs) if c+(n-1)*min(cs)<=0]
     assert allowed==list(range(14,21))
     assert [d for d in allowed if cs[d]<=0]==[17,18]
+
+
+def test_minimum_vertex_relabeling_and_local_balance_do_not_exclude_valid_graphs():
+    for r,s in [(1,1),(1,2),(2,2),(2,3),(3,3)]:
+        cases={d:build(5,r,s,minimum_degree=d) for d in range(5)}
+        solvers={d:Solver(name='cadical195',bootstrap_with=case[0]) for d,case in cases.items()}
+        try:
+            for bits in range(1024):
+                rows=rows_from_bits(5,bits)
+                if check_book(rows,r,s):continue
+                v=min(range(5),key=lambda u:rows[u].bit_count());degree=rows[v].bit_count()
+                neighbors=[u for u in range(5) if rows[v]>>u&1]
+                remaining=[u for u in range(5) if u!=v and u not in neighbors]
+                order=[v]+neighbors+remaining
+                edges=cases[degree][1]
+                assumptions=[var if rows[order[u]]>>order[w]&1 else -var for (u,w),var in edges.items()]
+                assert solvers[degree].solve(assumptions=assumptions)
+        finally:
+            for solver in solvers.values():solver.delete()
