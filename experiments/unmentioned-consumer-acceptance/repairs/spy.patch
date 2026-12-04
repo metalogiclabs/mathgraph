@@ -1,0 +1,18 @@
+diff --git a/more_itertools/more.py b/more_itertools/more.py
+index 64fab26..5917f40 100755
+--- a/more_itertools/more.py
++++ b/more_itertools/more.py
+@@ -1118,10 +1118,10 @@ def spy(iterable, n=1):
+         [1, 2, 3, 4, 5]
+ 
+     """
+-    it = iter(iterable)
+-    head = take(n, it)
++    p, q = tee(iterable)
++    head = take(n, p)
+ 
+-    return head.copy(), chain(head, it)
++    return head, q
+ 
+ 
+ def interleave(*iterables):

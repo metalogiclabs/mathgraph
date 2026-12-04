@@ -1,0 +1,47 @@
+diff --git a/more_itertools/more.py b/more_itertools/more.py
+index eb473fe..41d8a27 100755
+--- a/more_itertools/more.py
++++ b/more_itertools/more.py
+@@ -845,22 +845,29 @@ def windowed(seq, n, fillvalue=None, step=1):
+     if step < 1:
+         raise ValueError('step must be >= 1')
+ 
+-    window = deque(maxlen=n)
+-    i = n
+-    for _ in map(window.append, seq):
+-        i -= 1
+-        if not i:
+-            i = step
+-            yield tuple(window)
++    iterable = iter(seq)
++    window = deque(islice(iterable, n), maxlen=n)
+ 
+     size = len(window)
+-    if size == 0:
+-        return
+-    elif size < n:
+-        yield tuple(chain(window, repeat(fillvalue, n - size)))
+-    elif 0 < i < min(step, n):
+-        window += (fillvalue,) * i
++    if size == n:
+         yield tuple(window)
++    elif size > 0:
++        yield tuple(chain(window, repeat(fillvalue, n - size)))
++        return
++    else:
++        return
++
++    for chunk in iter(lambda: tuple(islice(iterable, step)), ()):
++        size = len(chunk)
++        window.extend(chunk)
++
++        if size == step:
++            yield tuple(window)
++        else:
++            remainder = step - size
++            if remainder < n:
++                window.extend(repeat(fillvalue, remainder))
++                yield tuple(window)
+ 
+ 
+ def substrings(iterable):
