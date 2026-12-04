@@ -133,3 +133,39 @@ python tests/claude_native_roundtrip.py --receipt claude.json
 ```
 
 Both tests make real edits and inspect the next requests received by scripted loopback providers. The second edit is conditioned on the failed observation reaching the request. These tests measure native delivery. Model-selected repair and the authenticated Devin session are separate qualifications.
+
+## Find a SQLite counterexample
+
+When two SELECT queries agree on today's database, a reviewer can ask whether
+they still agree if another eligible row ties for first place. Install the
+SQLite extra in the checkout (SQLite 3.37+), then supply the two SQL files:
+
+```bash
+python -m pip install '.[sqlite]'
+mathgraph-assure counterexample --database sample.sqlite \
+  --reference reference.sql --candidate candidate.sql --receipt difference.json
+mathgraph-assure counterexample --database sample.sqlite --replay difference.json
+```
+
+The command compares **sets of output rows**. It ignores order and duplicate
+counts. It matches direct numeric MIN/MAX columns to an ORDER BY/LIMIT query,
+preserves that query's filters and joins, and promotes up to eight eligible
+rows to the existing extreme, one at a time. Each edit runs on a private SQLite
+backup with foreign keys enabled. Tables with triggers or generated columns,
+key columns, and ranking expressions with unresolved provenance are skipped.
+The reader accepts a bounded set of functions. Each SELECT has a 100,000-row
+limit and a ten-second SQLite execution budget.
+
+| Status | Meaning |
+| --- | --- |
+| BASELINE_DIFFERENCE | The original snapshot already distinguishes the queries. Zero edits are needed. |
+| COUNTEREXAMPLE | The queries agreed before the edit and produced different sets after one cell changed. |
+| UNKNOWN | The route was unsupported, exceeded a limit, or found no witness within its budget. See the reason. |
+| REPLAYED | On the supplied snapshot, a fresh run reproduced the complete saved difference receipt. |
+
+Each difference records both SQL strings, the SQLite version, snapshot digest,
+distinct-row counts, complete set digests, and up to eight exclusive rows per
+side. A one-cell receipt additionally records the table, rowid, column, and old
+and new values. The receipt path must be new. The command exits 0 for a
+difference or verified replay and 2 for UNKNOWN. Use the question and the
+application's data invariants to decide which outputs are admissible.

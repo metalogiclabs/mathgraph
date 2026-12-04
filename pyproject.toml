@@ -14,10 +14,11 @@ dependencies = []
 mathgraph-assure = "mathgraph_check.codex_hook:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "jsonschema>=4.26.0"]
+sqlite = ["sqlglot==26.33.0"]
+dev = ["sqlglot==26.33.0", "pytest>=8.0", "jsonschema>=4.26.0"]
 sair = ["numpy>=1.24", "pandas>=2.0"]
 plots = ["matplotlib>=3.7"]
-all = ["numpy>=1.24", "pandas>=2.0", "matplotlib>=3.7", "pytest>=8.0"]
+all = ["sqlglot==26.33.0", "numpy>=1.24", "pandas>=2.0", "matplotlib>=3.7", "pytest>=8.0"]
 
 [tool.setuptools.packages.find]
 include = ["mathgraph*", "adapters*"]
