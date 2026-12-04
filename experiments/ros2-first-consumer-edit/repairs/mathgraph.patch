@@ -1,0 +1,12 @@
+--- a/application.py
++++ b/application.py
+@@ -15,5 +15,8 @@
+     for path in recordings:
+         with path.open("rb") as stream:
+-            rows.append(list(McapReader.make_reader(stream).iter_messages(options)))
++            recording_options = options.model_copy(deep=True)
++            rows.append(
++                list(McapReader.make_reader(stream).iter_messages(recording_options))
++            )
+     return rows
+ 
