@@ -1,0 +1,38 @@
+name: L4YAML retained proof qualification
+on:
+  push:
+    branches: [experiment/l4yaml-kernel-proof-return-20261204]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof-return:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: metalogiclabs/L4YAML
+          ref: 9de4a496f2f776439136011ff16cc0bcbf95ee2d
+          path: subject
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the verified Lean release
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
+          echo "2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
+          rm "$RUNNER_TEMP/lean.tar.zst"
+          echo "$RUNNER_TEMP/lean-4.36.0-linux/bin" >> "$GITHUB_PATH"
+      - name: Issue the proof and test source changes and restoration
+        run: python3 experiments/lean_proof_return.py subject "$RUNNER_TEMP/proof-return"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: retained-proof-and-receipts
+          path: ${{ runner.temp }}/proof-return
+          if-no-files-found: error
