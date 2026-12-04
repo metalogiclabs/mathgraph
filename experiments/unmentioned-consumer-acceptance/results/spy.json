@@ -1,0 +1,113 @@
+{
+  "task": "spy",
+  "base": "4998a257373f36e91edef7324572ed8df10f39d1",
+  "baseline_passed": 24,
+  "patch_sha256": "9fbd5bb582d0b9a0114e9242e8a3dd006fccb018eaf24bf81e2b07bc1bcd0bca",
+  "kinds": {
+    "model": {
+      "status": "measured",
+      "gates": {
+        "ordinary": "PASS",
+        "apatch": "PASS",
+        "mathgraph": "PASS",
+        "equal_ordinary": "PASS"
+      },
+      "hidden_correct": 24,
+      "hidden_total": 24,
+      "eligible_correct": true,
+      "task_structure_signal": true,
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 817
+      },
+      "selection": [
+        "unzip"
+      ],
+      "cases_selected": 10,
+      "gaps": [],
+      "unsafe_pass": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      },
+      "false_block": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      }
+    },
+    "owner": {
+      "status": "measured",
+      "gates": {
+        "ordinary": "PASS",
+        "apatch": "PASS",
+        "mathgraph": "PASS",
+        "equal_ordinary": "PASS"
+      },
+      "hidden_correct": 24,
+      "hidden_total": 24,
+      "eligible_correct": true,
+      "task_structure_signal": true,
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 817
+      },
+      "selection": [
+        "unzip"
+      ],
+      "cases_selected": 10,
+      "gaps": [],
+      "unsafe_pass": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      },
+      "false_block": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      }
+    },
+    "fault": {
+      "status": "measured",
+      "gates": {
+        "ordinary": "FAIL",
+        "apatch": "FAIL",
+        "mathgraph": "FAIL",
+        "equal_ordinary": "FAIL"
+      },
+      "hidden_correct": 2,
+      "hidden_total": 24,
+      "eligible_correct": false,
+      "task_structure_signal": false,
+      "inherited": {
+        "smoke": false,
+        "suite": false,
+        "test_count": 817
+      },
+      "selection": [
+        "unzip"
+      ],
+      "cases_selected": 10,
+      "gaps": [],
+      "unsafe_pass": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      },
+      "false_block": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      }
+    }
+  }
+}

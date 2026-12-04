@@ -1,0 +1,348 @@
+{
+  "doc-line-3-case-1": {
+    "input": {
+      "args": [
+        [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        3
+      ],
+      "kwargs": {}
+    },
+    "expected": {
+      "returned": {
+        "iteration": [
+          {
+            "tuple": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "tuple": [
+              2,
+              3,
+              4
+            ]
+          },
+          {
+            "tuple": [
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "doc-line-3-case-2": {
+    "input": {
+      "args": [
+        [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      ],
+      "kwargs": {
+        "n": 3
+      }
+    },
+    "expected": {
+      "returned": {
+        "iteration": [
+          {
+            "tuple": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "tuple": [
+              2,
+              3,
+              4
+            ]
+          },
+          {
+            "tuple": [
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "doc-line-3-case-3": {
+    "input": {
+      "args": [],
+      "kwargs": {
+        "seq": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "n": 3
+      }
+    },
+    "expected": {
+      "returned": {
+        "iteration": [
+          {
+            "tuple": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "tuple": [
+              2,
+              3,
+              4
+            ]
+          },
+          {
+            "tuple": [
+              3,
+              4,
+              5
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "doc-line-10-case-4": {
+    "input": {
+      "args": [
+        [
+          1,
+          2,
+          3
+        ],
+        4
+      ],
+      "kwargs": {}
+    },
+    "expected": {
+      "returned": {
+        "iteration": [
+          {
+            "tuple": [
+              1,
+              2,
+              3,
+              null
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "doc-line-10-case-5": {
+    "input": {
+      "args": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "kwargs": {
+        "n": 4
+      }
+    },
+    "expected": {
+      "returned": {
+        "iteration": [
+          {
+            "tuple": [
+              1,
+              2,
+              3,
+              null
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "doc-line-10-case-6": {
+    "input": {
+      "args": [],
+      "kwargs": {
+        "seq": [
+          1,
+          2,
+          3
+        ],
+        "n": 4
+      }
+    },
+    "expected": {
+      "returned": {
+        "iteration": [
+          {
+            "tuple": [
+              1,
+              2,
+              3,
+              null
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "doc-line-15-case-7": {
+    "input": {
+      "args": [
+        [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        3
+      ],
+      "kwargs": {
+        "fillvalue": "!",
+        "step": 2
+      }
+    },
+    "expected": {
+      "returned": {
+        "iteration": [
+          {
+            "tuple": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "tuple": [
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "tuple": [
+              5,
+              6,
+              "!"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "doc-line-15-case-8": {
+    "input": {
+      "args": [
+        [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ]
+      ],
+      "kwargs": {
+        "fillvalue": "!",
+        "step": 2,
+        "n": 3
+      }
+    },
+    "expected": {
+      "returned": {
+        "iteration": [
+          {
+            "tuple": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "tuple": [
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "tuple": [
+              5,
+              6,
+              "!"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "doc-line-15-case-9": {
+    "input": {
+      "args": [],
+      "kwargs": {
+        "fillvalue": "!",
+        "step": 2,
+        "seq": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "n": 3
+      }
+    },
+    "expected": {
+      "returned": {
+        "iteration": [
+          {
+            "tuple": [
+              1,
+              2,
+              3
+            ]
+          },
+          {
+            "tuple": [
+              3,
+              4,
+              5
+            ]
+          },
+          {
+            "tuple": [
+              5,
+              6,
+              "!"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

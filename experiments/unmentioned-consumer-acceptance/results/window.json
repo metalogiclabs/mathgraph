@@ -1,0 +1,121 @@
+{
+  "task": "window",
+  "base": "b4e68d645a9815056678fa1795423eb18c6a2d44",
+  "baseline_passed": 24,
+  "patch_sha256": "0116f19b38989a33dff2a18e0be6cf74a7263f528a507b1b773aefb3554854f1",
+  "kinds": {
+    "model": {
+      "status": "measured",
+      "gates": {
+        "ordinary": "PASS",
+        "apatch": "PASS",
+        "mathgraph": "PASS",
+        "equal_ordinary": "PASS"
+      },
+      "hidden_correct": 24,
+      "hidden_total": 24,
+      "eligible_correct": true,
+      "task_structure_signal": true,
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 777
+      },
+      "selection": [
+        "adjacent",
+        "locate",
+        "replace"
+      ],
+      "cases_selected": 30,
+      "gaps": [],
+      "unsafe_pass": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      },
+      "false_block": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      }
+    },
+    "owner": {
+      "status": "measured",
+      "gates": {
+        "ordinary": "PASS",
+        "apatch": "PASS",
+        "mathgraph": "PASS",
+        "equal_ordinary": "PASS"
+      },
+      "hidden_correct": 24,
+      "hidden_total": 24,
+      "eligible_correct": true,
+      "task_structure_signal": true,
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 777
+      },
+      "selection": [
+        "adjacent",
+        "locate",
+        "replace"
+      ],
+      "cases_selected": 30,
+      "gaps": [],
+      "unsafe_pass": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      },
+      "false_block": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      }
+    },
+    "fault": {
+      "status": "measured",
+      "gates": {
+        "ordinary": "FAIL",
+        "apatch": "FAIL",
+        "mathgraph": "FAIL",
+        "equal_ordinary": "FAIL"
+      },
+      "hidden_correct": 6,
+      "hidden_total": 24,
+      "eligible_correct": false,
+      "task_structure_signal": false,
+      "inherited": {
+        "smoke": false,
+        "suite": false,
+        "test_count": 777
+      },
+      "selection": [
+        "adjacent",
+        "locate",
+        "replace"
+      ],
+      "cases_selected": 30,
+      "gaps": [
+        "more_itertools/more.py:_raw_windows"
+      ],
+      "unsafe_pass": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      },
+      "false_block": {
+        "ordinary": false,
+        "apatch": false,
+        "mathgraph": false,
+        "equal_ordinary": false
+      }
+    }
+  }
+}

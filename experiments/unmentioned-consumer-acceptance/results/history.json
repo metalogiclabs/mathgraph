@@ -1,0 +1,609 @@
+{
+  "base": "b4e68d645a9815056678fa1795423eb18c6a2d44",
+  "end": "53294a2cd4368a7c0fc20a8d5030c81e9e023028",
+  "calibration": {
+    "total": 9,
+    "status": "PASS",
+    "passed": 9,
+    "failures": {}
+  },
+  "model": {
+    "observations": {
+      "total": 9,
+      "status": "PASS",
+      "passed": 9,
+      "failures": {}
+    },
+    "direct": "PASS",
+    "independent": {
+      "keyword": {
+        "expected": [
+          [
+            2,
+            8,
+            3
+          ],
+          [
+            8,
+            3,
+            7
+          ],
+          [
+            3,
+            7,
+            1
+          ],
+          [
+            7,
+            1,
+            9
+          ]
+        ],
+        "observed": [
+          [
+            2,
+            8,
+            3
+          ],
+          [
+            8,
+            3,
+            7
+          ],
+          [
+            3,
+            7,
+            1
+          ],
+          [
+            7,
+            1,
+            9
+          ]
+        ],
+        "holds": true
+      },
+      "padded_next": {
+        "expected": [
+          7,
+          4,
+          null,
+          null
+        ],
+        "observed": [
+          7,
+          4,
+          null,
+          null
+        ],
+        "holds": true
+      }
+    }
+  },
+  "rows": [
+    {
+      "sha": "ed4f9f3ea5908db93f191a2a69c3adf3c35c09da",
+      "subject": "Optimize windowed itertool",
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 777
+      },
+      "ordinary": "PASS",
+      "apatch": "PASS",
+      "apatch_live": {
+        "verified": 1,
+        "holds": true
+      },
+      "caller_gate": "PASS",
+      "traced_cases": 30,
+      "traced_passed": 30,
+      "untraced": [],
+      "public_call_forms": "FAIL",
+      "passed": 6,
+      "total": 9,
+      "direct_with_same_cases": "FAIL",
+      "apatch_with_same_cases": "FAIL",
+      "independent": {
+        "keyword": {
+          "expected": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "observed": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "holds": true
+        },
+        "padded_next": {
+          "expected": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "raised": "TypeError",
+          "detail": "'tuple' object is not an iterator",
+          "holds": false
+        }
+      }
+    },
+    {
+      "sha": "a514c6c6d3ae348b113ac4a43219738f80134db4",
+      "subject": "Add black formatting",
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 777
+      },
+      "ordinary": "PASS",
+      "apatch": "PASS",
+      "apatch_live": {
+        "verified": 1,
+        "holds": true
+      },
+      "caller_gate": "PASS",
+      "traced_cases": 30,
+      "traced_passed": 30,
+      "untraced": [],
+      "public_call_forms": "FAIL",
+      "passed": 6,
+      "total": 9,
+      "direct_with_same_cases": "FAIL",
+      "apatch_with_same_cases": "FAIL",
+      "independent": {
+        "keyword": {
+          "expected": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "observed": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "holds": true
+        },
+        "padded_next": {
+          "expected": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "raised": "TypeError",
+          "detail": "'tuple' object is not an iterator",
+          "holds": false
+        }
+      }
+    },
+    {
+      "sha": "e90acd8505184d9143b7af7fecee9ebff5024d18",
+      "subject": "Improve optimizations further",
+      "inherited": {
+        "smoke": false,
+        "suite": false,
+        "test_count": 777
+      },
+      "ordinary": "FAIL",
+      "apatch": "FAIL",
+      "apatch_live": {
+        "verified": 1,
+        "holds": false
+      },
+      "caller_gate": "FAIL",
+      "traced_cases": 30,
+      "traced_passed": 0,
+      "untraced": [],
+      "public_call_forms": "FAIL",
+      "passed": 0,
+      "total": 9,
+      "direct_with_same_cases": "FAIL",
+      "apatch_with_same_cases": "FAIL",
+      "independent": {
+        "keyword": {
+          "expected": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "raised": "UnboundLocalError",
+          "detail": "cannot access local variable 'iterable' where it is not associated with a value",
+          "holds": false
+        },
+        "padded_next": {
+          "expected": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "raised": "UnboundLocalError",
+          "detail": "cannot access local variable 'iterable' where it is not associated with a value",
+          "holds": false
+        }
+      }
+    },
+    {
+      "sha": "4486d246245d4b301c50208a7d836a8505ad6967",
+      "subject": "Rename seq argument to iterable for consistency",
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 777
+      },
+      "ordinary": "PASS",
+      "apatch": "PASS",
+      "apatch_live": {
+        "verified": 1,
+        "holds": true
+      },
+      "caller_gate": "PASS",
+      "traced_cases": 30,
+      "traced_passed": 30,
+      "untraced": [],
+      "public_call_forms": "FAIL",
+      "passed": 6,
+      "total": 9,
+      "direct_with_same_cases": "FAIL",
+      "apatch_with_same_cases": "FAIL",
+      "independent": {
+        "keyword": {
+          "expected": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "raised": "TypeError",
+          "detail": "windowed() got an unexpected keyword argument 'seq'",
+          "holds": false
+        },
+        "padded_next": {
+          "expected": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "observed": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "holds": true
+        }
+      }
+    },
+    {
+      "sha": "2d9450b6bef33626b8533292fe2cc2c6d651cad1",
+      "subject": "Fix comment",
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 777
+      },
+      "ordinary": "PASS",
+      "apatch": "PASS",
+      "apatch_live": {
+        "verified": 1,
+        "holds": true
+      },
+      "caller_gate": "PASS",
+      "traced_cases": 30,
+      "traced_passed": 30,
+      "untraced": [],
+      "public_call_forms": "FAIL",
+      "passed": 6,
+      "total": 9,
+      "direct_with_same_cases": "FAIL",
+      "apatch_with_same_cases": "FAIL",
+      "independent": {
+        "keyword": {
+          "expected": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "raised": "TypeError",
+          "detail": "windowed() got an unexpected keyword argument 'seq'",
+          "holds": false
+        },
+        "padded_next": {
+          "expected": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "observed": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "holds": true
+        }
+      }
+    },
+    {
+      "sha": "8afc217f508d28b302308db7e4224de60c12acc0",
+      "subject": "Remove branch from windowed",
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 777
+      },
+      "ordinary": "PASS",
+      "apatch": "PASS",
+      "apatch_live": {
+        "verified": 1,
+        "holds": true
+      },
+      "caller_gate": "PASS",
+      "traced_cases": 30,
+      "traced_passed": 30,
+      "untraced": [],
+      "public_call_forms": "FAIL",
+      "passed": 6,
+      "total": 9,
+      "direct_with_same_cases": "FAIL",
+      "apatch_with_same_cases": "FAIL",
+      "independent": {
+        "keyword": {
+          "expected": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "raised": "TypeError",
+          "detail": "windowed() got an unexpected keyword argument 'seq'",
+          "holds": false
+        },
+        "padded_next": {
+          "expected": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "observed": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "holds": true
+        }
+      }
+    },
+    {
+      "sha": "53294a2cd4368a7c0fc20a8d5030c81e9e023028",
+      "subject": "Revert windowed argument name change",
+      "inherited": {
+        "smoke": true,
+        "suite": true,
+        "test_count": 777
+      },
+      "ordinary": "PASS",
+      "apatch": "PASS",
+      "apatch_live": {
+        "verified": 1,
+        "holds": true
+      },
+      "caller_gate": "PASS",
+      "traced_cases": 30,
+      "traced_passed": 30,
+      "untraced": [],
+      "public_call_forms": "PASS",
+      "passed": 9,
+      "total": 9,
+      "direct_with_same_cases": "PASS",
+      "apatch_with_same_cases": "PASS",
+      "independent": {
+        "keyword": {
+          "expected": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "observed": [
+            [
+              2,
+              8,
+              3
+            ],
+            [
+              8,
+              3,
+              7
+            ],
+            [
+              3,
+              7,
+              1
+            ],
+            [
+              7,
+              1,
+              9
+            ]
+          ],
+          "holds": true
+        },
+        "padded_next": {
+          "expected": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "observed": [
+            7,
+            4,
+            null,
+            null
+          ],
+          "holds": true
+        }
+      }
+    }
+  ]
+}

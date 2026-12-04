@@ -1,0 +1,76 @@
+{
+  "head": "d31d821d56c8f7756af9c30a864077f2e5855321",
+  "generator_sha256": "cd7332dd057b76953daf6db888c104473a18de42fb6e4e367576ada31f83c147",
+  "pins": {
+    "25.0.0": "c23dbdadb6fecdf505eb4231559561913b84c13f",
+    "26.0.0": "fb464991b718ca7bfabc14555c2947f25e7c79c9",
+    "26.1.0": "1d525271754ed7aea7f2347ed16ddbcedb1097a3",
+    "26.2.0": "4332b35a278d694f30c99881faa61cde695c7a96"
+  },
+  "pairs": [
+    {
+      "pair": "25.0.0-to-26.0.0",
+      "added": [],
+      "module_tests": {
+        "status": "PASS",
+        "tests": 44,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "changed": {
+        "partition": {
+          "status": "PASS",
+          "cases": 2
+        },
+        "remap": {
+          "status": "UNKNOWN",
+          "cases": 0,
+          "reason": "no retained literal example"
+        },
+        "research": {
+          "status": "UNKNOWN",
+          "cases": 0,
+          "reason": "no retained literal example"
+        },
+        "split_iter": {
+          "status": "PASS",
+          "cases": 6
+        }
+      }
+    },
+    {
+      "pair": "26.0.0-to-26.1.0",
+      "added": [],
+      "module_tests": {
+        "status": "PASS",
+        "tests": 44,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "changed": {}
+    },
+    {
+      "pair": "26.1.0-to-26.2.0",
+      "added": [],
+      "module_tests": {
+        "status": "PASS",
+        "tests": 50,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "changed": {
+        "backoff_iter": {
+          "status": "PASS",
+          "cases": 9
+        },
+        "xfrange": {
+          "status": "PASS",
+          "cases": 3
+        }
+      }
+    }
+  ]
+}
