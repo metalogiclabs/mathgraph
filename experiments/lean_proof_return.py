@@ -70,7 +70,7 @@ def main(root, out):
         pat=re.escape("'"+decl+"'")+r" depends on axioms: \[([^\]]*)\]"
         matches=re.findall(pat,res["output"])
         assert res["exit"]==0 and len(matches)==1 and set(matches[0].split(", ")) <= {"propext","Classical.choice","Quot.sound"},res
-    def kernel(label,folder,target):
+    def replay(label,folder,target):
         from retained_lean_checker import source_replay
         start=time.monotonic()
         result=source_replay(folder,root/OBJECT_ROOT,binaries,target)
@@ -120,7 +120,7 @@ def main(root, out):
         change=[k for k in current if current[k]!=issued[k]]
         status="MISS"
         if not change:
-            res=kernel(label+"-kernel",positive,"Absence")
+            res=replay(label+"-source-replay",positive,"Absence")
             status="PASS" if res["exit"]==0 and scope()==issued else "UNKNOWN"
         r={"status":status,"different":change,"request":identity(current),"issuance":identity(issued),
            "seconds":round(time.monotonic()-start,4)}
@@ -133,7 +133,7 @@ def main(root, out):
     # Retain the compiled imports that were actually used to check the theorem at issuance.
     # Later the live .lake directory deliberately contains the opposite checkout's objects.
     import shlex
-    from retained_lean_checker import binding, object_parts, source_inputs, file_set, fingerprint
+    from retained_lean_checker import binding, object_parts, source_inputs, file_set
     capsule = out.parent/"bound-build"
     inputs, proof_folder = capsule/"imports", capsule/"proof"
     inputs.mkdir(parents=True)
@@ -152,6 +152,18 @@ def main(root, out):
     save(out/"bound-scope.json", bound)
     save(out/"bound-sources.json", source_inputs(root))
     save(out/"bound-imports.json", file_set(inputs, object_parts(inputs)))
+    # Withhold even an exact source return when a member of the retained build is missing.
+    sample = next(path for path in object_parts(inputs) if path.name.endswith(".olean"))
+    withdrawn = sample.with_name(sample.name+".withdrawn")
+    sample.rename(withdrawn)
+    try:
+        withheld = binding(root,capsule,tool_paths)
+        assert withheld["compiled_imports"]!=bound["compiled_imports"]
+        assert withheld["source"]==bound["source"]
+        save(out/"retained-withdrawal.json",{"changed":["compiled_imports"],"path":str(sample.relative_to(inputs))})
+    finally:
+        withdrawn.rename(sample)
+    assert binding(root,capsule,tool_paths)==bound
     telemetry = out/"checker-routes.jsonl"
     wrapper = out.parent/"registered-grammar-checker"
     impl = Path(__file__).with_name("retained_lean_checker.py").read_text()
@@ -210,15 +222,15 @@ def main(root, out):
     finally: toolchain_file.write_bytes(original_pin)
     bodies(historical)
     # Existing objects still describe the repaired grammar at this intermediate point.
-    assert kernel("stale-objects-only",positive,"Absence")["exit"]==0
+    assert replay("stale-objects-only",positive,"Absence")["exit"]==0
     assert guarded("changed-source-before-build")["status"]=="MISS"
     build("build-historical")
     assert guarded("changed-source-after-build")["status"]=="MISS"
-    failed=kernel("historical-kernel",positive,"Absence")
+    failed=replay("historical-source-replay",positive,"Absence")
     assert failed["exit"]!=0,failed
     assert compile("opposite-core",opposite,CORE)["exit"]==0
     check_axioms(compile("opposite-presence",opposite,"Presence"),PRESENCE)
-    assert kernel("opposite-kernel",opposite,"Presence")["exit"]==0
+    assert replay("opposite-source-replay",opposite,"Presence")["exit"]==0
     historical_feedback=edited("historical-editor","FAIL","native-fallback")
     historical_objects=scope()["local_imports"]
     bodies(repaired)
@@ -228,7 +240,7 @@ def main(root, out):
     build("build-return")
     result=guarded("returned-source-after-build")
     # If build identities fail to return, withhold reuse and retain the miss in the receipt.
-    assert kernel("returned-raw-replay",positive,"Absence")["exit"]==0
+    assert replay("returned-raw-replay",positive,"Absence")["exit"]==0
     # A missing certificate is an unavailable reuse route.
     obj=positive/"Absence.olean"
     retired=positive/"saved-proof.bin"
@@ -238,12 +250,12 @@ def main(root, out):
     summary={"historical_editor":historical_feedback,"restored_editor":restored_feedback,
              "method":"fresh source elaboration and axiom audit against retained imports",
              "historical_live_objects_unchanged_during_restored_pass":True,"source_only":records["changed-source-before-build"],"matching":records["matched"],
-             "stale_objects_kernel_exit":records["stale-objects-only"]["exit"],
-             "historical_kernel_exit":failed["exit"],"historical_kernel_diagnostic":failed["output"][-650:],
+             "stale_objects_source_replay_exit":records["stale-objects-only"]["exit"],
+             "historical_source_replay_exit":failed["exit"],"historical_source_replay_diagnostic":failed["output"][-650:],
              "opposite_native_exit":records["opposite-presence"]["exit"],
              "return_before_build":records["returned-source-before-build"],"return_after_build":result,
              "missing_proof":records["missing-proof"],"changed_toolchain_pin":records["changed-toolchain-pin"],
-             "returned_module_replay_seconds":records["returned-raw-replay"]["seconds"],"issue_compiler_seconds":round(records["issue-core"]["seconds"]+records["issue-absence"]["seconds"],4),
+             "returned_source_replay_seconds":records["returned-raw-replay"]["seconds"],"issue_compiler_seconds":round(records["issue-core"]["seconds"]+records["issue-absence"]["seconds"],4),
              "issue_build_seconds":records["build-issue"]["seconds"],"return_build_seconds":records["build-return"]["seconds"]}
     save(out/"summary.json",summary)
     print("PROOF_RETURN="+json.dumps(summary,sort_keys=True),flush=True)
