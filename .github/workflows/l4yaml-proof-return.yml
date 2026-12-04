@@ -29,7 +29,11 @@ jobs:
           rm "$RUNNER_TEMP/lean.tar.zst"
           echo "$RUNNER_TEMP/lean-4.36.0-linux/bin" >> "$GITHUB_PATH"
       - name: Issue the proof and test source changes and restoration
-        run: python3 experiments/lean_proof_return.py subject "$RUNNER_TEMP/proof-return"
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/mathgraph-venv"
+          "$RUNNER_TEMP/mathgraph-venv/bin/pip" install --no-deps .
+          "$RUNNER_TEMP/mathgraph-venv/bin/python" experiments/lean_proof_return.py subject "$RUNNER_TEMP/proof-return"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

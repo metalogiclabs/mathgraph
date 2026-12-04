@@ -71,7 +71,15 @@ def main(root, out):
         matches=re.findall(pat,res["output"])
         assert res["exit"]==0 and len(matches)==1 and set(matches[0].split(", ")) <= {"propext","Classical.choice","Quot.sound"},res
     def kernel(label,folder,target):
-        return run(label,folder,[binaries["leanchecker"],"--verbose",CORE,target],env(folder))
+        from retained_lean_checker import source_replay
+        start=time.monotonic()
+        result=source_replay(folder,root/OBJECT_ROOT,binaries,target)
+        record={"exit":result.returncode,"seconds":round(time.monotonic()-start,4),
+                "output":(result.stdout+"\n"+result.stderr).strip()[-1800:],"method":"fresh Lean elaboration and axiom audit"}
+        records[label]=record
+        save(out/(label+".json"),record)
+        print("SOURCE-REPLAY",label,record["exit"],record["seconds"],flush=True)
+        return record
     def parts(folder):
         return {p.name:sha(p) for p in sorted(folder.glob("*.olean*"))}
     def scope():
@@ -121,6 +129,79 @@ def main(root, out):
         print("GUARD",label,status,change,r["seconds"],flush=True)
         return r
     assert guarded("matched")["status"]=="PASS"
+
+    # Retain the compiled imports that were actually used to check the theorem at issuance.
+    # Later the live .lake directory deliberately contains the opposite checkout's objects.
+    import shlex
+    from retained_lean_checker import binding, object_parts, source_inputs, file_set, fingerprint
+    capsule = out.parent/"bound-build"
+    inputs, proof_folder = capsule/"imports", capsule/"proof"
+    inputs.mkdir(parents=True)
+    proof_folder.mkdir()
+    for live, retained in [(root/OBJECT_ROOT, inputs), (positive, proof_folder)]:
+        for original in object_parts(live):
+            destination = retained/original.relative_to(live)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(original, destination)
+        assert file_set(live, object_parts(live)) == file_set(retained, object_parts(retained))
+    for name in PINS:
+        shutil.copyfile(positive/name,proof_folder/name)
+    tool_paths = {name:str(path) for name,path in binaries.items()}
+    tool_paths["libleanshared.so"] = str(tool_root/"lib/lean/libleanshared.so")
+    bound = binding(root, capsule, tool_paths)
+    save(out/"bound-scope.json", bound)
+    save(out/"bound-sources.json", source_inputs(root))
+    save(out/"bound-imports.json", file_set(inputs, object_parts(inputs)))
+    telemetry = out/"checker-routes.jsonl"
+    wrapper = out.parent/"registered-grammar-checker"
+    impl = Path(__file__).with_name("retained_lean_checker.py").read_text()
+    wrapper.write_text("#!"+sys.executable+"\n"+impl+
+        "\nif __name__ == '__main__':\n    sys.exit(execute("+", ".join(map(repr,
+        (bound,str(capsule),tool_paths,str(telemetry))))+"))\n")
+    wrapper.chmod(0o755)
+    cid = "bare-second-document"
+    manifest = root/".mathgraph/claim-dependencies.json"
+    save(manifest, {"version":1, "claims":{cid:"No complete annotated trace for the enrolled input"},
+        "routes":[{"conclusion":cid,"inputs":["L4YAML/","L4YAML.lean","lean-toolchain",
+            "lakefile.lean","lake-manifest.json",".mathgraph/pilots/document-boundary/native/",
+            ".mathgraph/pilots/document-boundary/check"]}]})
+    state = out.parent/"editor-state"
+    cli = [sys.executable,"-I","-m","mathgraph_check.codex_hook"]
+    def invoke(args, *, payload=None):
+        return subprocess.run(args,cwd=root,text=True,capture_output=True,
+            input=None if payload is None else json.dumps(payload),timeout=400)
+    adopted = invoke(cli+["adopt","--state",str(state),"--root",str(root),"--checker",str(wrapper),"--timeout","300"])
+    assert adopted.returncode==0,(adopted.stdout[-700:],adopted.stderr[-1200:])
+    installed = invoke(cli+["install","--state",str(state),"--agent","codex","--defer","--require-pass"])
+    assert installed.returncode==0,(installed.stdout,installed.stderr)
+    command = shlex.split(json.loads(installed.stdout)["handler"]["hooks"][0]["command"])
+    session = "retained-proof-return"
+    event = {"session_id":session,"hook_event_name":"PostToolUse","cwd":str(root),"tool_name":"apply_patch"}
+    def edited(label, expected, mode):
+        started = time.monotonic()
+        callback = invoke(command,payload=event)
+        notified = round(time.monotonic()-started,4)
+        assert callback.returncode==0,(callback.stdout,callback.stderr)
+        note=json.loads(callback.stdout)["hookSpecificOutput"]["additionalContext"]
+        assert "PENDING" in note,note
+        deadline = started+325
+        while time.monotonic()<deadline:
+            reply = invoke(cli+["status","--state",str(state),"--session",session])
+            receipt = json.loads(reply.stdout)
+            result = receipt.get("results",{}).get(cid,{})
+            if result.get("status") in ("PASS","FAIL","UNKNOWN"):
+                break
+            time.sleep(0.5)
+        else:
+            raise AssertionError("deferred verdict timed out for "+label)
+        routes = [json.loads(line) for line in telemetry.read_text().splitlines()]
+        data={"notification_seconds":notified,"end_to_end_seconds":round(time.monotonic()-started,4),
+              "receipt":receipt,"notification":note,"route":routes[-1]}
+        save(out/(label+".json"),data)
+        assert result["status"]==expected and routes[-1]["mode"]==mode,data
+        assert result.get("expected")=="absent" and result.get("observed")==("absent" if expected=="PASS" else "present"),result
+        return {k:v for k,v in data.items() if k not in ("receipt","notification")} | {"status":result["status"]}
+
     toolchain_file=root/"lean-toolchain"
     original_pin=toolchain_file.read_bytes()
     try:
@@ -134,11 +215,16 @@ def main(root, out):
     build("build-historical")
     assert guarded("changed-source-after-build")["status"]=="MISS"
     failed=kernel("historical-kernel",positive,"Absence")
+    assert failed["exit"]!=0,failed
     assert compile("opposite-core",opposite,CORE)["exit"]==0
     check_axioms(compile("opposite-presence",opposite,"Presence"),PRESENCE)
     assert kernel("opposite-kernel",opposite,"Presence")["exit"]==0
+    historical_feedback=edited("historical-editor","FAIL","native-fallback")
+    historical_objects=scope()["local_imports"]
     bodies(repaired)
     assert guarded("returned-source-before-build")["status"]=="MISS"
+    restored_feedback=edited("restored-editor","PASS","retained-source-replay")
+    assert scope()["local_imports"]==historical_objects and historical_objects!=issued["local_imports"]
     build("build-return")
     result=guarded("returned-source-after-build")
     # If build identities fail to return, withhold reuse and retain the miss in the receipt.
@@ -149,7 +235,9 @@ def main(root, out):
     obj.rename(retired)
     try: assert guarded("missing-proof")["status"]=="MISS"
     finally: retired.rename(obj)
-    summary={"source_only":records["changed-source-before-build"],"matching":records["matched"],
+    summary={"historical_editor":historical_feedback,"restored_editor":restored_feedback,
+             "method":"fresh source elaboration and axiom audit against retained imports",
+             "historical_live_objects_unchanged_during_restored_pass":True,"source_only":records["changed-source-before-build"],"matching":records["matched"],
              "stale_objects_kernel_exit":records["stale-objects-only"]["exit"],
              "historical_kernel_exit":failed["exit"],"historical_kernel_diagnostic":failed["output"][-650:],
              "opposite_native_exit":records["opposite-presence"]["exit"],
