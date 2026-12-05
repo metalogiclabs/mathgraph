@@ -2,7 +2,7 @@ name: SciPy original reporter reference workflow
 on:
   push:
     branches: [research/scipy-mwu-illico-reference]
-    paths: ['.github/workflows/scipy-mwu-illico.yml']
+    paths: ['.github/workflows/scipy-mwu-illico.yml', 'evidence/illico_reference_replay.py']
 permissions:
   contents: read
 jobs:
