@@ -32,7 +32,22 @@ def reference(d, baseline):
         frames.append(mod.scipy_mannwhitneyu(q,"label",baseline,True,"two-sided"))
     return pd.concat(frames)
 def by_gene(df,target):
-    return df.xs(target,level="target").reindex(data.var_names)
+    # The SciPy reference names the group level "target"; illico's public
+    # result names it "pert". Both identify the same biological group.
+    assert isinstance(df.index,pd.MultiIndex), type(df.index)
+    names=list(df.index.names)
+    assert names in (["target","feature"],["pert","feature"]), names
+    group_level=names[0]
+    assert set(df.index.get_level_values(group_level))=={target}, (names,target)
+    assert df.index.is_unique, "duplicate group/feature pairs"
+    sub=df.xs(target,level=group_level)
+    assert sub.index.name=="feature", sub.index.name
+    assert sub.index.is_unique and len(sub)==data.n_vars
+    assert set(sub.index)==set(data.var_names), "feature identity mismatch"
+    aligned=sub.reindex(data.var_names)
+    assert aligned.index.equals(data.var_names), "feature order mismatch"
+    assert aligned[["statistic","p_value"]].notna().all().all(), "missing numerical results"
+    return aligned
 def adj(p):
     return false_discovery_control(np.asarray(p,dtype=np.float64))
 summary=[]
