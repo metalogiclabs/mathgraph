@@ -1,0 +1,51 @@
+name: SciPy original reporter reference workflow
+on:
+  push:
+    branches: [research/scipy-mwu-illico-reference]
+    paths: ['.github/workflows/scipy-mwu-illico.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        scipy: ['1.17.0', '1.18.1']
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      NUMBA_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: remydubois/illico
+          ref: cedb5c86e106402af2de51cb63a1beca4c0cf17c
+          path: illico-src
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Install pinned release and unmodified reporter project
+        run: |
+          set -euxo pipefail
+          mkdir -p receipts data
+          test "$(git -C illico-src rev-parse HEAD)" = cedb5c86e106402af2de51cb63a1beca4c0cf17c
+          python -m pip install "scipy==${{ matrix.scipy }}" ./illico-src scanpy memray pytest
+          python -m pip freeze > receipts/environment.txt
+          python -c 'import scipy; assert scipy.__version__ == "${{ matrix.scipy }}", scipy.__version__'
+          curl -fLsS --retry 3 --max-time 900 https://exampledata.scverse.org/pertpy/kang_2018.h5ad -o data/kang_2018.h5ad
+          echo 'e6a5adac64dcdeb36eaba27db49b63e0c64bb0ed4a64c6705971506b41c39830  data/kang_2018.h5ad' | sha256sum -c
+      - name: Replay original reference and downstream implementation
+        run: |
+          set -euxo pipefail
+          python evidence/illico_reference_replay.py | tee receipts/replay.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: illico-reference-${{ matrix.scipy }}
+          path: receipts/
