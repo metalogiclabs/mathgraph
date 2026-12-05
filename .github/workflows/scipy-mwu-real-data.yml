@@ -1,0 +1,146 @@
+name: SciPy MWU public dataset and range qualification
+on:
+  push:
+    branches: [research/scipy-mwu-real-data-20261206]
+    paths: ['.github/workflows/scipy-mwu-real-data.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      JAX_PLATFORMS: cpu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: scipy/scipy
+          ref: 819afffd81d3c1a7355c3ddf043e1f53e597c88c
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Build exact upstream
+        working-directory: upstream
+        run: |
+          set -euxo pipefail
+          test "$(git rev-parse HEAD)" = 819afffd81d3c1a7355c3ddf043e1f53e597c88c
+          test "$(git hash-object scipy/stats/_mannwhitneyu.py)" = 82353bcd2ad5f79a12bebbc891880803957031c9
+          sudo apt-get update
+          sudo apt-get install -y gfortran libopenblas-dev liblapack-dev pkg-config ninja-build
+          python -m pip install --upgrade pip
+          python -m pip install --group test-core
+          python -m pip install . -v
+      - name: Fetch pinned public datasets
+        run: |
+          set -euxo pipefail
+          mkdir -p receipts data
+          curl -fLsS --retry 3 https://raw.githubusercontent.com/statsmodels/statsmodels/3d82cd2d41496c6a66ec02dff8591483c957fea6/statsmodels/datasets/randhie/randhie.csv -o data/randhie.csv
+          curl -fLsS --retry 3 https://raw.githubusercontent.com/mwaskom/seaborn-data/71e2436a092d714350de0fc409ca8a8714e7e78f/diamonds.csv -o data/diamonds.csv
+          curl -fLsS --retry 3 https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv -o data/flights.csv
+          sha256sum data/*.csv | tee receipts/dataset-sha256.txt
+          python -m pip freeze > receipts/environment.txt
+      - name: Prepare preregistered comparison grid
+        run: |
+          cat > public_data_replay.py <<'PY'
+          import csv, itertools, json, math, sys
+          from pathlib import Path
+          import numpy as np
+          import scipy
+          from scipy.stats import mannwhitneyu
+          phase=sys.argv[1]
+          # All natural categorical group pairs; no sample-size or cutoff tuning.
+          # Observational rows are not asserted to be independent biological replicates.
+          spec={
+              'randhie': (['idp','hlthg','hlthf','hlthp'], ['mdvis','lncoins','lpi','fmde','physlm','disea']),
+              'diamonds': (['cut','color','clarity'], ['carat','price','depth','table','x','y','z']),
+              'flights': (['carrier','origin'], ['dep_delay','arr_delay','air_time','distance'])
+          }
+          def exact_u(a,b):
+              y=np.sort(b)
+              return int(np.searchsorted(y,a,'left').sum(dtype=np.int64)+np.searchsorted(y,a,'right').sum(dtype=np.int64))/2
+          def p_ref(a,b,u):
+              n,m=len(a),len(b); N=n+m
+              t=np.unique(np.concatenate([a,b]),return_counts=True)[1].astype(np.float64)
+              var=n*m/12*((N+1)-np.sum(t**3-t)/(N*(N-1)))
+              if var==0:return 1.0
+              return min(1.,math.erfc(max(0.,abs(u-n*m/2)-.5)/math.sqrt(2*var)))
+          def compare(a,b,info,method='asymptotic'):
+              u=exact_u(a,b)
+              row={**info,'n':len(a),'m':len(b),'u_exact':u,'u_rounded':float(np.float32(u)), 'p_reference_asymptotic':p_ref(a,b,u),'orders':[]}
+              for order,x in [('original',a),('reverse',a[::-1].copy()),('shuffle',np.random.default_rng(20261206).permutation(a))]:
+                  try:
+                      res=mannwhitneyu(x,b,method=method)
+                      stat=float(res.statistic); p=float(res.pvalue)
+                      row['orders'].append({'order':order,'u':stat,'p':p,'range_violation':not 0<=stat<=len(a)*len(b),'u_mismatch':stat!=float(np.float32(u))})
+                  except Exception as e: row['orders'].append({'order':order,'exception':repr(e)})
+              out=[r for r in row['orders'] if 'u' in r]
+              row['order_dependent_u']=len(set(r['u'] for r in out))>1
+              row['order_dependent_p']=len(set(r['p'] for r in out))>1
+              row['threshold_flip']=len(set(r['p']<0.05 for r in out))>1
+              return row
+          rows=[]
+          for dataset,(groups,features) in spec.items():
+              with open('data/'+dataset+'.csv',newline='') as f:
+                  data=list(csv.DictReader(f))
+              print(dataset,'records',len(data),flush=True)
+              for group in groups:
+                  for feature in features:
+                      buckets={}
+                      for record in data:
+                          g=record[group]
+                          if not g or g=='NA':continue
+                          try:v=float(record[feature])
+                          except (TypeError,ValueError):continue
+                          if math.isfinite(v):buckets.setdefault(g,[]).append(v)
+                      buckets={k:np.asarray(v,np.float32) for k,v in buckets.items() if len(v)>=10}
+                      for g,h in itertools.combinations(sorted(buckets),2):
+                          a,b=buckets[g],buckets[h]
+                          rows.append(compare(a,b,{'dataset':dataset,'group':group,'feature':feature,'a':g,'b':h}))
+          synthetic=[]
+          for n in (20000,50000,100000):
+              for m in (1,10,100):
+                  a=np.roll(np.arange(n,dtype=np.float32)[::-1],3)
+                  b=np.arange(n,n+m,dtype=np.float32)
+                  synthetic.append(compare(a,b,{'dataset':'synthetic-range-control','group':'separated','feature':'value','a':'low','b':'high'}))
+          Path('receipts/'+phase+'.json').write_text(json.dumps({'scipy':scipy.__version__,'numpy':np.__version__,'phase':phase,'public':rows,'synthetic':synthetic},indent=2,allow_nan=False))
+          for dataset in spec:
+              r=[x for x in rows if x['dataset']==dataset]
+              checks=[v for x in r for v in x['orders']]
+              summary={'dataset':dataset,'comparisons':len(r),'checks':len(checks),'u_mismatch':sum(x.get('u_mismatch',False) for x in checks),'out_of_range':sum(x.get('range_violation',False) for x in checks),'exceptions':sum('exception' in x for x in checks),'u_order_dependent':sum(x['order_dependent_u'] for x in r),'p_order_dependent':sum(x['order_dependent_p'] for x in r),'threshold_flip':sum(x['threshold_flip'] for x in r)}
+              print(phase,json.dumps(summary),flush=True)
+              for x in r:
+                  if x['threshold_flip'] or any(v.get('range_violation') for v in x['orders']):print('STRONG',json.dumps(x),flush=True)
+          for x in synthetic:print(phase,'RANGE_CONTROL',json.dumps(x),flush=True)
+          if phase=='fixed':
+              assert all(v.get('u')==0 and not v.get('range_violation') for x in synthetic for v in x['orders'])
+          PY
+      - name: Native public data negative and positive controls
+        run: |
+          set -euxo pipefail
+          SRC=upstream/scipy/stats/_mannwhitneyu.py
+          INST=$(python -c 'import scipy.stats._mannwhitneyu as m; print(m.__file__)')
+          cmp "$SRC" "$INST"
+          sha256sum "$SRC" "$INST" | tee receipts/source-before.txt
+          python public_data_replay.py original | tee receipts/original.log
+          python apply_candidate.py "$SRC"
+          git -C upstream diff -- scipy/stats/_mannwhitneyu.py > receipts/candidate.patch
+          cp "$SRC" "$INST"
+          cmp "$SRC" "$INST"
+          sha256sum "$SRC" "$INST" | tee receipts/source-after.txt
+          python public_data_replay.py fixed | tee receipts/fixed.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scipy-mwu-public-data-receipts
+          path: |
+            receipts/
+            public_data_replay.py
