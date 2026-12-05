@@ -1,0 +1,150 @@
+name: SciPy MWU current-main CPU qualification
+on:
+  push:
+    branches: [research/scipy-mwu-backends-20261205]
+    paths: ['.github/workflows/scipy-mwu-backends.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      JAX_PLATFORMS: cpu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: scipy/scipy
+          ref: 8eb5fdd42669e363b8c66ca89ef75a8235c13fe5
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Build exact upstream
+        working-directory: upstream
+        run: |
+          set -euxo pipefail
+          test "$(git rev-parse HEAD)" = 8eb5fdd42669e363b8c66ca89ef75a8235c13fe5
+          test "$(git hash-object scipy/stats/_mannwhitneyu.py)" = 82353bcd2ad5f79a12bebbc891880803957031c9
+          sudo apt-get update
+          sudo apt-get install -y gfortran libopenblas-dev liblapack-dev pkg-config ninja-build
+          python -m pip install --upgrade pip
+          python -m pip install --group test-core
+          python -m pip install . -v
+      - name: Install CPU backends
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install jax array-api-strict 'dask[array]'
+      - name: Prepare independent backend oracle
+        run: |
+          mkdir -p receipts
+          cat > backend_replay.py <<'PY'
+          import sys, time, warnings
+          import numpy as np
+          import scipy
+          from scipy.stats import mannwhitneyu
+          backend, phase = sys.argv[1:3]
+          if backend == 'numpy':
+              xp = np
+          elif backend == 'torch':
+              import torch as xp
+              xp.set_num_threads(1)
+          elif backend.startswith('jax'):
+              import jax
+              jax.config.update('jax_enable_x64', backend == 'jax64')
+              import jax.numpy as xp
+          elif backend == 'strict':
+              import array_api_strict as xp
+          elif backend == 'dask':
+              import dask.array as xp
+          else:
+              raise ValueError(backend)
+          def oracle(x,y):
+              y = np.sort(y)
+              return int(np.searchsorted(y,x,'left').sum(dtype=np.int64) + np.searchsorted(y,x,'right').sum(dtype=np.int64))/2
+          rng = np.random.default_rng(20261205)
+          ok = total = 0
+          errors = []
+          t0 = time.monotonic()
+          def check(x,y,method,alt):
+              global ok,total
+              total += 1
+              u = oracle(x,y)
+              try:
+                  res = mannwhitneyu(xp.asarray(x),xp.asarray(y),method=method,alternative=alt)
+                  actual = float(res.statistic)
+                  assert actual == float(np.float32(u)), (actual,u)
+                  assert np.asarray(res.statistic).dtype == np.float32, np.asarray(res.statistic).dtype
+                  p = float(res.pvalue)
+                  assert 0 <= p <= 1, p
+                  if method == 'exact' and len(y) == 1:
+                      expected = (u+1)/(len(x)+1) if alt=='less' else (len(x)-u+1)/(len(x)+1)
+                      assert np.isclose(p,expected,rtol=3e-6,atol=0), (p,expected)
+                  ok += 1
+              except Exception as e:
+                  errors.append((len(x),len(y),method,alt,repr(e)))
+          for n in (10,1000,50000):
+              for v in (-0.5,n-0.5,n*.95+.5):
+                  x = np.arange(n,dtype=np.float32)
+                  y = np.array([v],dtype=np.float32)
+                  for a in (np.roll(x,3),np.roll(x[::-1],3)):
+                      for alt in ('less','greater'):
+                          check(a,y,'exact',alt)
+                          check(a,y,'asymptotic',alt)
+          for n,m in ((19,31),(1000,1000),(50000,50000),(131072,131073),(524288,524288)):
+              for tied in (False,True):
+                  if tied:
+                      x=rng.integers(-10,11,n).astype(np.float32)
+                      y=rng.integers(-10,11,m).astype(np.float32)
+                  else:
+                      x=np.arange(n,dtype=np.float32)
+                      y=np.arange(m,dtype=np.float32)+n-3
+                  for a in (x,x[::-1].copy(),rng.permutation(x)):
+                      check(a,y,'asymptotic','less')
+          print('SCIPY',scipy.__version__,'BACKEND',backend,'PHASE',phase,'CORRECT',ok,'TOTAL',total,'SECONDS',time.monotonic()-t0,flush=True)
+          print('FAILURES',errors,flush=True)
+          if phase=='fixed':
+              assert ok==total
+          PY
+      - name: Native negative and positive controls
+        run: |
+          set -euxo pipefail
+          python -m pip freeze | tee receipts/environment.txt
+          SRC=upstream/scipy/stats/_mannwhitneyu.py
+          INST=$(python -c 'import scipy.stats._mannwhitneyu as m; print(m.__file__)')
+          cmp "$SRC" "$INST"
+          sha256sum "$SRC" "$INST" | tee receipts/source-before.txt
+          python native_replay.py merged | tee receipts/native-original.txt
+          for backend in numpy torch jax32 jax64 strict dask; do
+            SCIPY_ARRAY_API=1 python backend_replay.py "$backend" original 2>&1 | tee "receipts/${backend}-original.txt"
+          done
+          python apply_candidate.py "$SRC"
+          git -C upstream diff -- scipy/stats/_mannwhitneyu.py | tee receipts/candidate.patch
+          cp "$SRC" "$INST"
+          cmp "$SRC" "$INST"
+          sha256sum "$SRC" "$INST" | tee receipts/source-after.txt
+          python native_replay.py fixed | tee receipts/native-fixed.txt
+          status=0
+          for backend in numpy torch jax32 jax64 strict dask; do
+            SCIPY_ARRAY_API=1 python backend_replay.py "$backend" fixed 2>&1 | tee "receipts/${backend}-fixed.txt" || status=1
+          done
+          python -m pytest -q --pyargs scipy.stats.tests.test_hypotests -k MannWhitneyU | tee receipts/existing-default.txt || status=1
+          for backend in numpy torch jax.numpy array_api_strict dask.array; do
+            SCIPY_ARRAY_API="[\"$backend\"]" python -m pytest -q --pyargs scipy.stats.tests.test_hypotests -k MannWhitneyU | tee "receipts/existing-${backend}.txt" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scipy-mwu-current-main-receipts
+          path: |
+            receipts/
+            backend_replay.py
