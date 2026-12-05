@@ -1,0 +1,59 @@
+name: SciPy Mann-Whitney exact revision qualification
+on:
+  push:
+    branches: [research/scipy-mwu-26237]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: scipy/scipy
+          ref: 6f9fede65849b39db0dc2526a640e44b2fa08e2c
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - name: Native source build
+        working-directory: upstream
+        run: |
+          set -euxo pipefail
+          test "$(git rev-parse HEAD)" = 6f9fede65849b39db0dc2526a640e44b2fa08e2c
+          sudo apt-get update
+          sudo apt-get install -y gfortran libopenblas-dev liblapack-dev pkg-config ninja-build
+          python -m pip install --upgrade pip
+          python -m pip install --group test-core
+          python -m pip install . -v
+      - name: Native negative and positive controls
+        run: |
+          set -euxo pipefail
+          mkdir -p receipts
+          python -m pip freeze | tee receipts/environment.txt
+          SRC=upstream/scipy/stats/_mannwhitneyu.py
+          INST=$(python -c 'import scipy.stats._mannwhitneyu as m; print(m.__file__)')
+          cmp "$SRC" "$INST"
+          sha256sum "$SRC" "$INST" | tee receipts/source-before.txt
+          python native_replay.py merged | tee receipts/merged.txt
+          python apply_candidate.py "$SRC"
+          git -C upstream diff -- scipy/stats/_mannwhitneyu.py | tee receipts/candidate.patch
+          cp "$SRC" "$INST"
+          cmp "$SRC" "$INST"
+          sha256sum "$SRC" "$INST" | tee receipts/source-after.txt
+          python native_replay.py fixed | tee receipts/fixed.txt
+          python -m pytest -q --pyargs scipy.stats.tests.test_hypotests -k MannWhitneyU | tee receipts/existing-tests.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scipy-mwu-receipts
+          path: receipts/
