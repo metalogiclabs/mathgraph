@@ -1,0 +1,66 @@
+name: SciPy MWU standalone EV F9 reproducer
+on:
+  push:
+    branches: [research/scipy-mwu-real-data-20261206]
+    paths: ['.github/workflows/scipy-mwu-ev-f9-repro.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      JAX_PLATFORMS: cpu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: scipy/scipy
+          ref: 819afffd81d3c1a7355c3ddf043e1f53e597c88c
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Build exact upstream
+        working-directory: upstream
+        run: |
+          set -euxo pipefail
+          test "$(git rev-parse HEAD)" = 819afffd81d3c1a7355c3ddf043e1f53e597c88c
+          test "$(git hash-object scipy/stats/_mannwhitneyu.py)" = 82353bcd2ad5f79a12bebbc891880803957031c9
+          sudo apt-get update
+          sudo apt-get install -y gfortran libopenblas-dev liblapack-dev pkg-config ninja-build
+          python -m pip install --upgrade pip
+          python -m pip install --group test-core
+          python -m pip install . -v
+      - name: Standalone reproduction before and after
+        run: |
+          set -euxo pipefail
+          mkdir -p receipts
+          SRC=upstream/scipy/stats/_mannwhitneyu.py
+          INST=$(python -c 'import scipy.stats._mannwhitneyu as m; print(m.__file__)')
+          cmp "$SRC" "$INST"
+          python -m pip freeze > receipts/environment.txt
+          python -c 'import scipy; print(scipy.__version__)' | tee receipts/version.txt
+          sha256sum "$SRC" "$INST" | tee receipts/source-before.txt
+          python evidence/scipy_mwu_ev_f9_repro.py | tee receipts/before.txt
+          printf '%s\n' -2.0 0.0 0.0 | diff - receipts/before.txt
+          python apply_candidate.py "$SRC"
+          cp "$SRC" "$INST"
+          cmp "$SRC" "$INST"
+          sha256sum "$SRC" "$INST" | tee receipts/source-after.txt
+          python evidence/scipy_mwu_ev_f9_repro.py | tee receipts/after.txt
+          printf '%s\n' 0.0 0.0 0.0 | diff - receipts/after.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scipy-mwu-standalone-reproducer
+          path: |
+            receipts/
+            evidence/scipy_mwu_ev_f9_repro.py
