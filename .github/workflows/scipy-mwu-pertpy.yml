@@ -1,0 +1,160 @@
+name: SciPy MWU Pertpy downstream scientific workflow
+on:
+  push:
+    branches: [research/scipy-mwu-pertpy-downstream]
+    paths: ['.github/workflows/scipy-mwu-pertpy.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      JAX_PLATFORMS: cpu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: scipy/scipy
+          ref: 819afffd81d3c1a7355c3ddf043e1f53e597c88c
+          path: upstream
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.13'
+      - name: Build exact upstream
+        working-directory: upstream
+        run: |
+          set -euxo pipefail
+          test "$(git rev-parse HEAD)" = 819afffd81d3c1a7355c3ddf043e1f53e597c88c
+          test "$(git hash-object scipy/stats/_mannwhitneyu.py)" = 82353bcd2ad5f79a12bebbc891880803957031c9
+          sudo apt-get update
+          sudo apt-get install -y gfortran libopenblas-dev liblapack-dev pkg-config ninja-build
+          python -m pip install --upgrade pip
+          python -m pip install --group test-core
+          python -m pip install . -v
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: scverse/pertpy
+          ref: c0465139a0c636cbe8b0bc64bc3d78c3df4a6c53
+          path: pertpy-old
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: scverse/pertpy
+          ref: fef55666ceb0ebeef9299dca836ff16e70ec2fa1
+          path: pertpy-new
+          persist-credentials: false
+      - name: Install downstream and download its documented dataset
+        run: |
+          set -euxo pipefail
+          mkdir -p receipts data
+          python -m pip install -e './pertpy-old[de]' statsmodels
+          python -c 'import scipy; assert "819afff" in scipy.__version__, scipy.__version__'
+          curl -fLsS --retry 3 --max-time 900 https://exampledata.scverse.org/pertpy/kang_2018.h5ad -o data/kang_2018.h5ad
+          sha256sum data/kang_2018.h5ad | tee receipts/data-sha256.txt
+          git -C pertpy-old rev-parse HEAD | tee receipts/pertpy-old.txt
+          git -C pertpy-new rev-parse HEAD | tee receipts/pertpy-new.txt
+          python -m pip freeze > receipts/environment.txt
+      - name: Prepare bounded downstream experiment
+        run: |
+          cat > pertpy_replay.py <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          import anndata
+          import numpy as np
+          import pandas as pd
+          import pertpy as pt
+          import scanpy as sc
+          import scipy
+          import scipy.sparse as sp
+          from pertpy.tools._differential_gene_expression import _simple_tests
+          phase=sys.argv[1]
+          adata=anndata.read_h5ad("data/kang_2018.h5ad")
+          print("SOURCE",phase,pt.__file__,_simple_tests.__file__,scipy.__version__,flush=True)
+          assert "819afff" in scipy.__version__
+          print("DATA",adata.shape,str(adata.X.dtype),adata.obs["label"].value_counts().to_dict(),flush=True)
+          assert {"ctrl","stim"} <= set(adata.obs["label"].astype(str))
+          # Predeclared deterministic first 1024 features plus three genes used in Pertpy's docs.
+          idx=list(range(min(1024,adata.n_vars)))
+          idx+= [int(adata.var_names.get_loc(g)) for g in ("ISG15","IFIT1","GNLY") if g in adata.var_names]
+          adata=adata[:,list(dict.fromkeys(idx))].copy()
+          assert adata.var_names.is_unique
+          # Preserve source dtype; a separate standard normalization path is recorded, not a forced float32 cast.
+          # Normalize before feature selection only for raw whole-matrix data.
+          raw=adata
+          # Use original measurements only for this qualification; if not float32, record as nonadmitted.
+          if raw.X.dtype != np.float32:
+              Path("receipts/"+phase+".json").write_text(json.dumps({"status":"NOT_ADMITTED","dtype":str(raw.X.dtype),"reason":"stored input not float32"}))
+              print("NOT_ADMITTED: dataset stored dtype is not float32",flush=True)
+              sys.exit(0)
+          def dense(x): return x.toarray() if sp.issparse(x) else np.asarray(x)
+          results=[]
+          for baseline,treated in (("ctrl","stim"),("stim","ctrl")):
+              a=dense(raw[raw.obs["label"]==baseline,:].X)
+              b=dense(raw[raw.obs["label"]==treated,:].X)
+              assert a.dtype==b.dtype==np.float32
+              n,m=a.shape[0],b.shape[0]
+              exact=[]
+              for k in range(a.shape[1]):
+                  y=np.sort(b[:,k]); x=a[:,k]
+                  exact.append(int(np.searchsorted(y,x,"left").sum(dtype=np.int64)+np.searchsorted(y,x,"right").sum(dtype=np.int64))/2)
+              expected=np.asarray(exact,dtype=np.float32)
+              base_order=np.arange(raw.n_obs)
+              orders=[base_order,base_order[::-1],np.random.default_rng(20261206).permutation(base_order)]
+              frames=[]
+              for order in orders:
+                  # Explicit method selects the documented SciPy fallback in current Pertpy.
+                  df=pt.tl.WilcoxonTest.compare_groups(raw[order,:].copy(),column="label",baseline=baseline,groups_to_compare=treated,n_jobs=1,test_kwargs={"method":"asymptotic"})
+                  df=df.set_index("variable").reindex(raw.var_names)
+                  assert len(df)==len(expected)
+                  frames.append(df)
+              stats=np.stack([f["statistic"].to_numpy(dtype=np.float64) for f in frames])
+              pvals=np.stack([f["p_value"].to_numpy(dtype=np.float64) for f in frames])
+              adj=np.stack([f["adj_p_value"].to_numpy(dtype=np.float64) for f in frames])
+              mismatch=stats!=expected
+              negative=stats<0
+              changed=np.any(stats!=stats[0],axis=0)
+              p_changed=np.any(pvals!=pvals[0],axis=0)
+              flip=np.any((pvals<.05)!=(pvals[0]<.05),axis=0)
+              adjflip=np.any((adj<.05)!=(adj[0]<.05),axis=0)
+              row={"baseline":baseline,"treated":treated,"n":n,"m":m,"features":len(expected),"dtype":str(a.dtype),"calls":int(stats.size),"mismatch":int(mismatch.sum()),"negative":int(negative.sum()),"order_dependent_u":int(changed.sum()),"order_dependent_p":int(p_changed.sum()),"p_threshold_flip":int(flip.sum()),"adjusted_threshold_flip":int(adjflip.sum())}
+              print("RESULT",phase,json.dumps(row),flush=True)
+              results.append(row)
+              pd.DataFrame({"gene":raw.var_names,"exact_u":exact,"rounded_u":expected,**{f"u_{i}":stats[i] for i in range(3)},**{f"p_{i}":pvals[i] for i in range(3)},**{f"adj_p_{i}":adj[i] for i in range(3)}}).to_csv("receipts/"+phase+"-"+baseline+".csv",index=False)
+              for j in np.flatnonzero(negative.any(axis=0)|flip|adjflip)[:20]:
+                  print("WITNESS",phase,raw.var_names[j],exact[j],stats[:,j].tolist(),pvals[:,j].tolist(),flush=True)
+          Path("receipts/"+phase+".json").write_text(json.dumps(results,indent=2))
+          PY
+      - name: Run historical and current downstream code, original and repaired SciPy
+        run: |
+          set -euxo pipefail
+          SRC=upstream/scipy/stats/_mannwhitneyu.py
+          INST=$(python -c 'import scipy.stats._mannwhitneyu as m; print(m.__file__)')
+          cmp "$SRC" "$INST"
+          sha256sum "$SRC" "$INST" | tee receipts/source-before.txt
+          PYTHONPATH="$PWD/pertpy-old/src" python pertpy_replay.py historical-original | tee receipts/historical-original.log
+          python -m pip install -e './pertpy-new[de]'
+          python -c 'import scipy; assert "819afff" in scipy.__version__'
+          cmp "$SRC" "$INST"
+          PYTHONPATH="$PWD/pertpy-new/src" python pertpy_replay.py current-original | tee receipts/current-original.log
+          python apply_candidate.py "$SRC"
+          git -C upstream diff -- scipy/stats/_mannwhitneyu.py > receipts/candidate.patch
+          cp "$SRC" "$INST"
+          cmp "$SRC" "$INST"
+          sha256sum "$SRC" "$INST" | tee receipts/source-after.txt
+          PYTHONPATH="$PWD/pertpy-new/src" python pertpy_replay.py current-fixed | tee receipts/current-fixed.log
+          PYTHONPATH="$PWD/pertpy-old/src" python pertpy_replay.py historical-fixed | tee receipts/historical-fixed.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pertpy-downstream-receipts
+          path: |
+            receipts/
+            pertpy_replay.py
