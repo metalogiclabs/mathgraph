@@ -1,0 +1,46 @@
+name: PyTorch nearest resize forward adjoint audit
+on:
+  push:
+    branches: [research/pytorch-nearest-adjoint-20261206]
+    paths: ['.github/workflows/pytorch-nearest-adjoint.yml','evidence/pytorch_nearest_adjoint.py']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['2.10.0','2.15.0','nightly']
+    env:
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install CPU wheel and capture exact build revision
+        run: |
+          set -euxo pipefail
+          mkdir -p receipts
+          python -m pip install numpy
+          if [ "${{ matrix.version }}" = nightly ]; then
+            python -m pip install --pre torch --index-url https://download.pytorch.org/whl/nightly/cpu
+          else
+            python -m pip install "torch==${{ matrix.version }}" --index-url https://download.pytorch.org/whl/cpu
+          fi
+          python -m pip freeze > receipts/environment.txt
+      - name: Test forward adjoint and optimizer consequences
+        run: |
+          set -euxo pipefail
+          python evidence/pytorch_nearest_adjoint.py | tee receipts/audit.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nearest-adjoint-${{ matrix.version }}
+          path: receipts/
