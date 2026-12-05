@@ -31,25 +31,42 @@ def reference(d, baseline):
         q=d[:,start:start+64]
         frames.append(mod.scipy_mannwhitneyu(q,"label",baseline,True,"two-sided"))
     return pd.concat(frames)
-def by_gene(df,target):
-    # The SciPy reference names the group level "target"; illico's public
-    # result names it "pert". Both identify the same biological group.
+def by_gene(df,target,baseline,genes,kind):
+    # illico includes the reference group in its returned MultiIndex;
+    # the SciPy reference explicitly skips it. Validate each contract
+    # separately, then select only the named target group.
     assert isinstance(df.index,pd.MultiIndex), type(df.index)
+    expected_names=["target","feature"] if kind=="reference" else ["pert","feature"]
     names=list(df.index.names)
-    assert names in (["target","feature"],["pert","feature"]), names
+    assert names==expected_names, (kind,names)
     group_level=names[0]
-    assert set(df.index.get_level_values(group_level))=={target}, (names,target)
+    observed=set(df.index.get_level_values(group_level))
+    expected_groups={target} if kind=="reference" else {target,baseline}
+    assert observed==expected_groups, (kind,names,observed,expected_groups)
     assert df.index.is_unique, "duplicate group/feature pairs"
-    sub=df.xs(target,level=group_level)
-    assert sub.index.name=="feature", sub.index.name
-    assert sub.index.is_unique and len(sub)==data.n_vars
-    assert set(sub.index)==set(data.var_names), "feature identity mismatch"
-    aligned=sub.reindex(data.var_names)
-    assert aligned.index.equals(data.var_names), "feature order mismatch"
-    assert aligned[["statistic","p_value"]].notna().all().all(), "missing numerical results"
+    for g in observed:
+        sub=df.xs(g,level=group_level)
+        assert sub.index.name=="feature", sub.index.name
+        assert sub.index.is_unique and len(sub)==len(genes)
+        assert set(sub.index)==set(genes), ("feature identity mismatch",g)
+    aligned=df.xs(target,level=group_level).reindex(genes)
+    assert aligned.index.equals(genes), "feature order mismatch"
+    assert aligned[["statistic","p_value"]].notna().all().all(), "missing target numerical results"
     return aligned
 def adj(p):
     return false_discovery_control(np.asarray(p,dtype=np.float64))
+# Exercise real upstream output alignment on two actual features before the
+# full run. This changes no full-experiment data or numerical criteria.
+probe=data[:,:2].copy()
+for baseline,target in (("ctrl","stim"),("stim","ctrl")):
+    ref_probe=reference(probe,baseline)
+    own_probe=asymptotic_wilcoxon(adata=probe,group_keys="label",reference=baseline,is_log1p=False,
+        use_continuity=True,tie_correct=True,n_threads=1,batch_size=16,alternative="two-sided",use_rust=False)
+    print("PREFLIGHT",baseline,ref_probe.index.names,own_probe.index.names,
+        list(ref_probe.index.get_level_values(0).unique()),list(own_probe.index.get_level_values(0).unique()),flush=True)
+    by_gene(ref_probe,target,baseline,probe.var_names,"reference")
+    by_gene(own_probe,target,baseline,probe.var_names,"illico")
+print("PREFLIGHT_ALIGNMENT_PASS",flush=True)
 summary=[]
 orders=[np.arange(data.n_obs),np.arange(data.n_obs)[::-1],np.random.default_rng(20261206).permutation(data.n_obs)]
 for baseline,target in (("ctrl","stim"),("stim","ctrl")):
@@ -60,7 +77,7 @@ for baseline,target in (("ctrl","stim"),("stim","ctrl")):
         b=dense(sub[sub.obs["label"]==baseline].X)
         e.extend(exact(a[:,j],b[:,j]) for j in range(a.shape[1]))
     e=np.asarray(e,dtype=np.float64)
-    frames=[by_gene(reference(data[o,:],baseline),target) for o in orders]
+    frames=[by_gene(reference(data[o,:],baseline),target,baseline,data.var_names,"reference") for o in orders]
     u=np.stack([f.statistic.to_numpy(dtype=np.float64) for f in frames])
     p=np.stack([f.p_value.to_numpy(dtype=np.float64) for f in frames])
     # The reporter's original test demands exact equality of U and 1e-12 relative p.
@@ -69,7 +86,7 @@ for baseline,target in (("ctrl","stim"),("stim","ctrl")):
         use_continuity=True,tie_correct=True,n_threads=1,batch_size=16,alternative="two-sided",use_rust=False)
     if "target" in own.columns and "feature" in own.columns:
         own=own.set_index(["target","feature"])
-    own=by_gene(own,target)
+    own=by_gene(own,target,baseline,data.var_names,"illico")
     iu=own.statistic.to_numpy(dtype=np.float64)
     ip=own.p_value.to_numpy(dtype=np.float64)
     assert np.all(np.isfinite(p)) and np.all(np.isfinite(ip))
