@@ -12,6 +12,7 @@ import time
 from .casebook import parse
 from .nyx_check import PROFILE, inventory, digest, classify, PANELS, report_markdown
 from .claim_profile import profile
+from .nyx_obligations import FACETS, OWNER_INPUTS, diagnostics, verdict
 from .publish_claim_impact import api, APP_ID
 
 
@@ -44,8 +45,12 @@ def validate(directory, revision):
      'scope':'Frozen finite consumer on recorded nonpremium instrumented source; author-proposed expectation','reference':f'native/{panel}.json'}
  rebuilt=profile(raw,observation,revision=revision)
  if report.get('evidence_profile')!=rebuilt: raise ValueError('claim projection differs from native output')
- statuses=[r['status'] for r in rebuilt['claims'].values()]
- outcome='FAIL' if 'FAIL' in statuses else 'UNKNOWN' if 'UNKNOWN' in statuses else 'PASS'
+ extra={} if report.get('reason') else parse((directory/'native/owner_facets.json').read_bytes())
+ expected_diagnostics=diagnostics(extra,classify)
+ if report.get('diagnostic_facets')!=expected_diagnostics or report.get('owner_inputs')!=OWNER_INPUTS:
+  raise ValueError('diagnostic facets or mission-owner inputs changed')
+ statuses=[r['status'] for r in rebuilt['claims'].values()] + [r['status'] for r in expected_diagnostics.values()]
+ outcome=verdict(statuses)
  if report.get('status')!=outcome: raise ValueError('Check verdict disagrees with claim outcomes')
  return report
 
