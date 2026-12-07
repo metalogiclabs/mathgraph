@@ -23,6 +23,8 @@ HTML = """<!doctype html>
 
 STYLE = """:root{font:16px/1.5 system-ui,sans-serif;color:#172c35;background:#f5f7f8}body{margin:0}main{max-width:1050px;margin:auto;padding:30px 24px}header{border-bottom:1px solid #cbd5da;margin-bottom:25px}h1{font-size:clamp(1.8rem,4vw,2.8rem);line-height:1.2}.brand{font-weight:750;color:#126655}h2{margin-top:28px}label{display:inline-flex;flex-direction:column;gap:5px;margin:0 15px 15px 0;font-size:.9rem}input,select,button{font:inherit;padding:10px;border:1px solid #adbfc6;border-radius:5px}input{max-width:100%;width:205px}button{background:#145f51;color:white;cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #3396d2;outline-offset:2px}article{padding:16px 20px;background:white;border:1px solid #d4dfe3;border-radius:8px;margin:12px 0}article p{margin:5px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#e9eef1;border-radius:5px;font-size:.83rem}.PASS{color:#12613d}.FAIL{color:#a32c2c}.UNKNOWN{color:#865900}.meta,footer{color:#526670;font-size:.9rem}footer{border-top:1px solid #cbd5da;margin-top:35px;padding-top:20px}.connection{display:flex;flex-wrap:wrap;align-items:end}.connection button{margin-bottom:15px}#message{overflow-wrap:anywhere}select{max-width:260px}"""
 
+STYLE += "\nmain{overflow-wrap:anywhere}label{max-width:100%;min-width:0}input,select{box-sizing:border-box;min-width:0}"
+
 SCRIPT = """'use strict';
 const el=id=>document.getElementById(id); let events=[];
 const line=(tag,value)=>{const n=document.createElement(tag);n.textContent=value;return n;};

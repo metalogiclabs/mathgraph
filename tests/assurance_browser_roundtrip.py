@@ -50,7 +50,10 @@ def run(receipt, screenshot):
             expect(page.locator("#verdict")).to_contain_text("UNKNOWN")
             assert page.locator("#claims .UNKNOWN").count() == 3
             page.set_viewport_size({"width": 390, "height": 844})
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            overflow = page.evaluate("""() => [...document.querySelectorAll('body *')]
+                .filter(e => e.getBoundingClientRect().right > innerWidth + 1)
+                .map(e => ({tag:e.tagName,id:e.id,right:e.getBoundingClientRect().right}))""")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), overflow
             page.locator("#token").fill("incorrect-read-credential")
             page.locator("#load").click()
             expect(page.locator("#message")).to_contain_text("credential")
