@@ -66,6 +66,7 @@ jobs:
             ${{ runner.temp }}/nyx-assurance-evidence/native-logs
             ${{ runner.temp }}/nyx-assurance-evidence/nonpremium-build-shim.patch
             ${{ runner.temp }}/nyx-assurance-evidence/Cargo.lock
+            ${{ runner.temp }}/nyx-assurance-evidence/consumer.bundle
             ${{ runner.temp }}/nyx-assurance-evidence/cargo.txt
             ${{ runner.temp }}/nyx-assurance-evidence/rustc.txt
             ${{ runner.temp }}/nyx-assurance-evidence/rejected-requirement.txt

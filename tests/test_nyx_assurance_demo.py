@@ -36,7 +36,8 @@ def test_source_receipt_has_no_claim_from_unselected_test():
     assert witness.classify(witness.TESTS["filtered"], 0, PASS) == "UNKNOWN"
 
 
-def test_lifecycle_orchestration_with_explicitly_simulated_cargo(tmp_path, monkeypatch):
+@pytest.mark.parametrize("shallow", [False, True])
+def test_lifecycle_orchestration_with_explicitly_simulated_cargo(tmp_path, monkeypatch, shallow):
     """Exercise real Git, adoption, HTTP and export; this is not a Rust result."""
     spec = importlib.util.spec_from_file_location(
         "nyx_demo", Path(__file__).parents[1] / "examples/nyx_assurance_demo.py")
@@ -69,6 +70,12 @@ def test_lifecycle_orchestration_with_explicitly_simulated_cargo(tmp_path, monke
     monkeypatch.setattr(demo, "FIXED", git("rev-parse", "HEAD"))
     monkeypatch.setattr(demo, "FIXED_BLOB", git("hash-object", demo.EXPORTER))
     monkeypatch.setattr(demo, "TEST_BLOB", git("hash-object", demo.TEST))
+    upstream = root
+    if shallow:
+        # Match Actions: two individually fetched shallow source revisions.
+        root = tmp_path / "shallow-source"
+        subprocess.run(["git", "clone", "-q", "--no-local", "--depth=1", str(upstream), str(root)], check=True)
+        git("fetch", "-q", "--depth=1", "origin", demo.OLD)
     fake_cargo = '''#!/usr/bin/env python3
 import pathlib,sys
 if sys.argv[1]=='--version': print('SIMULATED TOOLCHAIN'); sys.exit(0)
@@ -96,3 +103,17 @@ sys.exit(101 if bad else 0)
     assert all(not row["dirty"] for row in report["milestones"].values())
     assert len(json.loads((output / "history.json").read_text())["events"]) == 4
     assert (output / "rejected-requirement.txt").is_file()
+    logs = [json.loads(path.read_text()) for path in (output / "native-logs").glob("*.json")]
+    assert len(logs) == 21
+    assert {row["source_commit"] for row in logs} == {row["commit"] for row in report["milestones"].values()}
+    assert {row["inputs_sha256"]["Cargo.lock"] for row in logs} == {report["cargo_lock_sha256"]}
+    # Each measured Git identity survives removal of the producer checkout.
+    recovered = tmp_path / "recovered"
+    subprocess.run(["git", "init", "-q", str(recovered)], check=True)
+    subprocess.run(["git", "-C", str(recovered), "fetch", "-q", str(upstream), demo.FIXED], check=True)
+    assert subprocess.run(["git", "-C", str(recovered), "cat-file", "-e",
+                           report["instrumented_baseline_commit"] + "^{commit}"],
+                          capture_output=True).returncode != 0
+    subprocess.run(["git", "-C", str(recovered), "fetch", "-q", str(output / "consumer.bundle"), "HEAD"], check=True)
+    for row in report["milestones"].values():
+        subprocess.run(["git", "-C", str(recovered), "cat-file", "-e", row["commit"] + "^{commit}"], check=True)

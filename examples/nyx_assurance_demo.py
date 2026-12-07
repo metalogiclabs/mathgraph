@@ -179,6 +179,11 @@ def run(root, output, browser=False):
             raise AssertionError("unreviewed requirement change was admitted")
         adopted = publish("Reviewed mixed-frame rejection policy", reviewed=True)
         assert adopted["contract_changed"] and adopted["current"]["status"] == "PASS"
+        native_logs = [json.loads(path.read_text()) for path in (output / "native-logs").glob("*.json")]
+        assert len(native_logs) == 21
+        assert {row["source_commit"] for row in native_logs} == {row["commit"] for row in milestones.values()}
+        lock_sha256 = hashlib.sha256((output / "Cargo.lock").read_bytes()).hexdigest()
+        assert {row["inputs_sha256"]["Cargo.lock"] for row in native_logs} == {lock_sha256}
         history = request(origin, endpoint + "/branches/main/history", credentials["read_token"])
         bundle = {"schema": 1, "events": history["events"]}
         (output / "history.json").write_text(json.dumps(bundle, indent=2) + "\n")
@@ -189,6 +194,11 @@ def run(root, output, browser=False):
         (output / "regression-diff.json").write_text(json.dumps(difference, indent=2) + "\n")
         server.store.backup(output / "backup.sqlite")
         assert Store(output / "backup.sqlite").current("nyx-frames", "main")["head"] == head
+        # Keep the four instrumented source commits resolvable after the CI
+        # checkout disappears. The small bundle requires the pinned Nyx parent.
+        bundle_path = output / "consumer.bundle"
+        git(root, "bundle", "create", str(bundle_path), "HEAD", "^" + FIXED)
+        git(root, "bundle", "verify", str(bundle_path))
         if browser:
             review_browser(server, credentials, output, first["event"], failed["event"])
         # Credentials stay private; exported hash-linked history contains none.
@@ -199,7 +209,8 @@ def run(root, output, browser=False):
                   "historical_exporter_revision": OLD, "test_blob": TEST_BLOB, "fixed_exporter_blob": FIXED_BLOB},
                   "instrumented_baseline_commit": baseline_commit, "milestones": milestones,
                   "unreviewed_requirement": "REJECTED", "history": integrity,
-                  "cargo_lock_sha256": hashlib.sha256((output / "Cargo.lock").read_bytes()).hexdigest(),
+                  "native_executions": len(native_logs), "cargo_lock_sha256": lock_sha256,
+                  "consumer_bundle_sha256": hashlib.sha256(bundle_path.read_bytes()).hexdigest(),
                   "browser": "PASS" if browser else "NOT_RUN",
                   "boundary": "Fresh native sample tests and authenticated producer observations through the real HTTP service. Synthetic instrumented Git commits; nonpremium build shim. No independent customer, universal frame theorem or mission-safety claim."}
         (output / "qualification.json").write_text(json.dumps(report, indent=2) + "\n")

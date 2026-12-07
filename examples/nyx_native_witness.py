@@ -3,6 +3,7 @@
 Copied verbatim into the external state directory so the adopted checker hash
 covers all its executable logic. Run from the instrumented Nyx checkout.
 """
+import hashlib
 import json
 import re
 import subprocess
@@ -42,10 +43,13 @@ def main(claim):
     logs.mkdir(exist_ok=True)
     record = {"claim": claim, "test": name, "command": command}
     try:
+        record["source_commit"] = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        record["inputs_sha256"] = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (
+            "nyx-core/src/md/trajectory/traj.rs", "nyx-core/tests/parquet_frame_fidelity.rs", "Cargo.lock")}
         result = subprocess.run(command, capture_output=True, text=True, timeout=1500)
         record.update(returncode=result.returncode, stdout=result.stdout, stderr=result.stderr)
         status = classify(name, result.returncode, result.stdout)
-    except (OSError, subprocess.TimeoutExpired) as error:
+    except (OSError, subprocess.SubprocessError) as error:
         record["error"] = str(error)
         status = "UNKNOWN"
     record["status"] = status

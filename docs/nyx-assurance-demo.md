@@ -48,7 +48,12 @@ The exporter comes from repaired revision
 exporter file from `09ab47dd4233ad3b80efc64479bf5339739b5570`.
 The three original tests are blob `639a814c4d75365ee9ec0a118f7a8f092cd40e57`.
 Synthetic local Git commits identify the instrumented consumer states; they are
-not represented as upstream Nyx commits. Tests are fresh at adoption and every
+not represented as upstream Nyx commits. A verified incremental `consumer.bundle`
+retains all four synthetic commits and their changed source, with the pinned Nyx
+revision as prerequisite. Fetch it into a Nyx clone with
+`git fetch /path/to/consumer.bundle HEAD`; every receipt's source commit can then
+be inspected or checked out. The report retains its SHA-256 hash.
+Tests are fresh at adoption and every
 observation. All stages share the same dependency lock and a narrowly recorded
 nonpremium build shim in `dynamics/sequence/config.rs`; it does not alter the
 trajectory exporter or importer. No premium feature is enabled.
