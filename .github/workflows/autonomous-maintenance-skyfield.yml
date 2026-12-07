@@ -1,0 +1,32 @@
+name: Retrospective autonomous maintenance Skyfield
+on:
+  push:
+    branches: [research/autonomous-maintenance-skyfield-20261208]
+    paths: ['.github/workflows/autonomous-maintenance-skyfield.yml', 'audits/autonomous_maintenance_skyfield/**']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: metalogiclabs/python-skyfield
+          ref: 31a6ed7584cd09b6e48e07546a4b5921e1cd5bb4
+          path: subject
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==1.26.4 jplephem==2.22 sgp4==2.23
+      - run: PYTHONPATH="$PWD" python audits/autonomous_maintenance_skyfield/qualify.py subject receipts
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: skyfield-maintenance-evidence
+          path: receipts/
+          if-no-files-found: warn
