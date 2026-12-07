@@ -1,0 +1,56 @@
+name: Checked semantic admission
+on:
+  push:
+    branches: [fix/semantic-validation-admission]
+  pull_request:
+    paths:
+      - 'mathgraph/semantic_validation.py'
+      - 'mathgraph/evidence_manifest.py'
+      - 'mathgraph/lawbook_acceptance.py'
+      - 'mathgraph/__init__.py'
+      - 'audits/guarantee_drift/**'
+      - 'tests/test_semantic_admission.py'
+      - 'tests/test_lawbook_semantic_validation_contract.py'
+      - 'scripts/run_canonical_finite_countermodel_demo.py'
+      - 'scripts/run_trust_boundary_check.py'
+      - '.github/workflows/semantic-admission.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: semantic-admission-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python package and original Lean toolchain
+        run: |
+          python -m pip install . pytest
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          "$HOME/.elan/bin/elan" toolchain install leanprover/lean4:v4.36.0
+      - name: Run admission and downstream regression checks
+        run: |
+          python scripts/run_trust_boundary_check.py > "$RUNNER_TEMP/semantic-trust-boundary.json"
+          python -m pytest -q tests/test_mathgraph_warrant_resolution_core.py tests/test_assurance_service.py tests/test_evidence_manifest_replay.py tests/test_lawbook_acceptance_contract.py
+      - name: Replay unchanged Lean guarantees through admission
+        run: |
+          python audits/guarantee_drift/admission_replay.py --lean "$HOME/.elan/toolchains/leanprover--lean4---v4.36.0/bin/lean" --out "$RUNNER_TEMP/semantic-admission-evidence"
+          git diff --exit-code HEAD
+          git rev-parse HEAD HEAD: > "$RUNNER_TEMP/semantic-source-identity.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semantic-admission-native-evidence
+          path: |
+            ${{ runner.temp }}/semantic-admission-evidence
+            ${{ runner.temp }}/semantic-trust-boundary.json
+            ${{ runner.temp }}/semantic-source-identity.txt
+          if-no-files-found: error
