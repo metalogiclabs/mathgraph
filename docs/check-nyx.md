@@ -21,3 +21,18 @@ This change integrates qualified sources from #313/#314/#315, preserving main's 
 Recognized evidence labels, a reviewer string, a stored `VALIDATED` flag or an imported report hash no longer establish correspondence. A trusted explicitly configured verifier must execute and return an exact-bound receipt; replay is required at solution admission. Receipts include the exact informal/formal claims and assumptions, evidence identity, source/runtime digests, method, scope and artifact references. The verifier remains a trust root, not code selected from report metadata.
 
 The integrated six-state native Lean replay retains proof validity for all exported statements while equivalent guarantees retain full-domain support and both positive-only guarantees lose it. The restricted theorem remains valid in its narrower scope. A separate zero counterexample refutes the broken implementation; missing support alone remains UNKNOWN. No general inference of human intent is claimed.
+
+## Live delivery qualification
+
+The first default-branch dispatch (47786516816) retained an all-UNKNOWN result:
+the precision PR also adds `nyx-core/tests/parquet_epoch_fidelity.rs`, outside
+the original exporter-only allowlist. This fixture is now admitted only when its
+bytes exactly match the already qualified independent probe, and its digest is
+recorded. It is not executed as subject-supplied test code. Other changed
+dependencies and tests remain unsupported.
+
+That dispatch created App check 146518529260 (neutral, all UNKNOWN), but the
+immediate GET returned 404, failing workflow readback. The check was independently
+retrieved with the correct App identity. Publication now retries only the read
+at most three times; it never retries creation. Persistent transport failure
+still fails delivery and does not promote the result.

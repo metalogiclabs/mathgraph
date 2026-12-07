@@ -48,6 +48,25 @@ def digest(raw):
  return hashlib.sha256(raw).hexdigest()
 
 
+def validate_source_scope(changed, read_blob):
+ """Permit the retained precision regression only at its exact qualified bytes.
+
+ Subject tests are not executed by the independent consumer. Recording this one
+ matching fixture does not authorize arbitrary dependency or test changes.
+ """
+ retained = {}
+ for path in changed:
+  if path == native.EXPORTER or path == 'README.md' or path.startswith('docs/'):
+   continue
+  if path == 'nyx-core/tests/parquet_epoch_fidelity.rs':
+   raw = read_blob(path)
+   if raw == ASSETS.joinpath('epoch_fidelity.rs').read_bytes():
+    retained[path] = digest(raw)
+    continue
+  raise ValueError('unsupported changed dependency scope; no result transferred from the frozen consumer')
+ return retained
+
+
 def inventory():
  claims = {cid: {'expectation': name.replace('_', ' '), 'test': name, 'panel': panel}
            for panel, names in PANELS.items() for cid, name in names.items()}
@@ -103,11 +122,10 @@ def collect(root, out, revision, *, timeout=1500):
   if remote.removesuffix('.git') not in ('https://github.com/metalogiclabs/nyx','git@github.com:metalogiclabs/nyx'):
    raise ValueError('repository not enabled by this profile')
   changed = native.git(root, 'diff', '--name-only', native.FIXED, revision).splitlines()
-  if any(p != native.EXPORTER and p != 'README.md' and not p.startswith('docs/') for p in changed):
-   raise ValueError('unsupported changed dependency scope; no result transferred from the frozen consumer')
+  retained = validate_source_scope(changed, lambda p: subprocess.check_output(['git','-C',str(root),'show',revision+':'+p]))
   candidate = subprocess.check_output(['git','-C',str(root),'show',revision+':'+native.EXPORTER])
   report['source'] = {'subject_revision': revision, 'baseline': native.FIXED, 'changed_paths': changed,
-                      'exporter_sha256': digest(candidate)}
+                      'exporter_sha256': digest(candidate), 'retained_test_fixtures_sha256': retained}
   subprocess.run(['git','-C',str(root),'checkout','--detach',native.FIXED], check=True, capture_output=True)
   native.instrument(root, out)
   (root/native.EXPORTER).write_bytes(candidate)

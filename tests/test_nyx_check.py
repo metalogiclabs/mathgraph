@@ -90,3 +90,27 @@ def test_publisher_refuses_wrong_revision_and_inventory(tmp_path):
  with pytest.raises(ValueError,match='subject'): publisher.validate(tmp_path,'b'*40)
  report['inventory']['claims'].pop('mission-precision-budget');(tmp_path/'report.json').write_text(json.dumps(report))
  with pytest.raises(ValueError,match='inventory'): publisher.validate(tmp_path,revision)
+
+
+def test_precision_pr_fixture_must_equal_the_independent_probe():
+ path='nyx-core/tests/parquet_epoch_fidelity.rs'
+ raw=check.ASSETS.joinpath('epoch_fidelity.rs').read_bytes()
+ assert check.validate_source_scope([check.native.EXPORTER,path],lambda p:raw)=={path:check.digest(raw)}
+ for changed,content in [([path],raw+b'\n'),(['nyx-core/Cargo.toml'],raw),(['nyx-core/tests/another.rs'],raw)]:
+  with pytest.raises(ValueError,match='unsupported changed dependency'):
+   check.validate_source_scope(changed,lambda p:content)
+
+
+def test_check_readback_retries_reads_without_repeating_publication(monkeypatch):
+ from mathgraph_check import publish_nyx_check as publisher
+ calls=[]
+ def api(endpoint):
+  calls.append(endpoint)
+  if len(calls)<3: raise subprocess.CalledProcessError(1,['gh','api',endpoint])
+  return {'id':42}
+ monkeypatch.setattr(publisher,'api',api)
+ monkeypatch.setattr(publisher.time,'sleep',lambda seconds:None)
+ assert publisher.readback_check('repos/metalogiclabs/nyx/check-runs/42')=={'id':42}
+ assert len(calls)==3
+ monkeypatch.setattr(publisher,'api',lambda endpoint:(_ for _ in ()).throw(subprocess.CalledProcessError(1,['gh','api',endpoint])))
+ with pytest.raises(subprocess.CalledProcessError):publisher.readback_check('same-read')
