@@ -1,4 +1,5 @@
 import copy
+import base64
 import json
 import subprocess
 import sys
@@ -162,3 +163,45 @@ def test_cli_app_transport_and_readback_share_the_counterexample(tmp_path, monke
     with pytest.raises(ValueError, match="changed"):
         app.publish(out, REVISION, 1, "c" * 40)
     assert len(posted) == 1
+
+
+@pytest.mark.parametrize("declaration", ["matching", "wrong-revision", "missing", "wrong-app"])
+def test_live_publication_binds_external_declaration_and_retains_readback(tmp_path, monkeypatch, declaration):
+    path = saved(tmp_path, failure=True)
+    pr = {"state": "open", "head": {"sha": "c" * 40, "repo": {"full_name": "metalogiclabs/mathgraph"}},
+          "base": {"repo": {"full_name": "metalogiclabs/mathgraph"}}}
+    subject = {"schema": "mathgraph.context-subject.v1", "repository": "cantools/cantools",
+               "revision": "d" * 40 if declaration == "wrong-revision" else REVISION}
+    posted = []
+    def api(endpoint, **kwargs):
+        if '/contents/' in endpoint:
+            if declaration == "missing":
+                return {}
+            return {"encoding": "base64", "content": base64.b64encode(json.dumps(subject).encode()).decode()}
+        if kwargs.get("method") == "POST":
+            posted.append(kwargs["body"])
+            return {"id": 123}
+        return pr
+    def readback(endpoint):
+        return {**posted[-1], "id": 123, "app": {"id": 0 if declaration == "wrong-app" else app.APP_ID},
+                "html_url": "https://example.org/live-check"}
+    monkeypatch.setattr(app, "api", api)
+    monkeypatch.setattr(app, "readback_check", readback)
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    receipt = tmp_path / 'publication.json'
+    if declaration == "matching":
+        assert app.publish(path, REVISION, 1, "c" * 40, require_declaration=True, receipt=receipt) == "https://example.org/live-check"
+        recorded = json.loads(receipt.read_text())
+        assert recorded['app_id'] == app.APP_ID
+        assert recorded['conclusion'] == 'failure'
+        assert recorded['subject_declaration_checked'] is True
+        assert recorded['subject_revision'] == REVISION
+        assert 'ABA-1' in recorded['summary']
+    elif declaration == "wrong-app":
+        with pytest.raises(RuntimeError, match='identity'):
+            app.publish(path, REVISION, 1, "c" * 40, require_declaration=True, receipt=receipt)
+        assert not receipt.exists()
+    else:
+        with pytest.raises(ValueError, match='declare'):
+            app.publish(path, REVISION, 1, "c" * 40, require_declaration=True, receipt=receipt)
+        assert not posted

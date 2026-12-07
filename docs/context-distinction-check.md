@@ -129,3 +129,27 @@ green status means the FAIL/PASS/FAIL experiment reproduced correctly.
 Generic discovery sensitivity, other project adapters, external owner review,
 deployed effects and whole-repository adequacy remain UNKNOWN. No upstream
 cantools issue or PR has been submitted by this experiment.
+
+## Live App entry point
+
+The default-branch `check-context-distinction.yml` workflow supports an explicit
+live dispatch with `publish=true`, an owned MathGraph PR number and its exact
+head. That PR must contain `.mathgraph/context-subject.json` with precisely:
+
+```json
+{"schema":"mathgraph.context-subject.v1","repository":"cantools/cantools","revision":"53a6c6bd39624bf21c9746cabd24f8de977ab8e0"}
+```
+
+The manifest declares the external dependency being assessed. The check is
+attached to that acceptance PR and names the cantools revision in its summary;
+it does not turn a dependency result into whole-PR correctness.
+
+Native execution runs without App credentials. A separate default-branch
+publisher downloads the fresh native artifact, reconstructs its result, checks
+the manifest at the current PR head, obtains the existing MathGraph App token
+for the owned repository, publishes the check, and independently reads it back.
+The saved publication receipt records the check ID, App ID, head, subject,
+conclusion, full summary and summary digest. Workflow success requires the real
+failure check to survive readback. The supported live entry is this workflow
+dispatch; automatic webhook discovery for arbitrary repositories is outside
+this rollout.
