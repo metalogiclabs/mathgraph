@@ -38,6 +38,7 @@ def run(receipt, screenshot):
             assert page.locator("#timeline article").count() == 2
             page.locator("#compare").click()
             expect(page.locator("#difference")).to_contain_text("west")
+            page.get_by_text("Export and inspect current record", exact=True).click()
             with page.expect_download() as downloaded:
                 page.locator("#export").click()
             exported = json.loads(Path(downloaded.value.path()).read_text())
