@@ -159,3 +159,12 @@ failing revision must yield a failure check in the acceptance experiment.
 The supported live entry is this workflow
 dispatch; automatic webhook discovery for arbitrary repositories is outside
 this rollout.
+
+A reviewed `.mathgraph/context-live-request.json` change on main can dispatch
+the same workflow through `context-live-request.yml`. Its strict request names
+only an owned PR and exact head; the dispatcher verifies the external subject
+declaration before asking GitHub to start the existing main workflow. The
+dispatcher has no App key and executes no subject code. Dispatch acceptance,
+native execution, publication and independent App readback remain separate
+evidence states. This durable entry also works when the browser dispatch form
+is unavailable.
