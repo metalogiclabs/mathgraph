@@ -1,0 +1,559 @@
+{
+  "schema": "mathgraph.catalogue-navigation.v1",
+  "catalogue_commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+  "catalogue_sha256": "f8fad3747ed2360fdf5528861bffb8d7c1188bd77af7ef9abd69a00cdac3144b",
+  "inventory_commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+  "historical_profiles": [
+    {
+      "id": "junit-report-integrity-v1",
+      "title": "XML acceptance",
+      "fixed_cases": 19,
+      "prompt_ids": [
+        28,
+        29,
+        39,
+        59,
+        77
+      ],
+      "source": {
+        "commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "path": "integrations/mathgraph-check-github/catalogue-check-v1/catalogue.mjs"
+      },
+      "qualification": {
+        "run_id": 45688815320,
+        "source_commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "recorded_conclusion": "success"
+      },
+      "boundary": "Original retained finite profile only; use its source-pinned runner and declared assumptions. Not whole-family detection."
+    },
+    {
+      "id": "junit-status-preservation-v1",
+      "title": "JUnit status preservation",
+      "fixed_cases": 8,
+      "prompt_ids": [
+        28,
+        39,
+        59,
+        77,
+        78,
+        100
+      ],
+      "source": {
+        "commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "path": "integrations/mathgraph-check-github/catalogue-check-v1/catalogue.mjs"
+      },
+      "qualification": {
+        "run_id": 45688815320,
+        "source_commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "recorded_conclusion": "success"
+      },
+      "boundary": "Original retained finite profile only; use its source-pinned runner and declared assumptions. Not whole-family detection."
+    },
+    {
+      "id": "suite-per-case-agreement-v1",
+      "title": "Per-case agreement",
+      "fixed_cases": 5,
+      "prompt_ids": [
+        28,
+        35,
+        59,
+        61,
+        66,
+        67,
+        70,
+        73,
+        77,
+        90
+      ],
+      "source": {
+        "commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "path": "integrations/mathgraph-check-github/catalogue-check-v1/catalogue.mjs"
+      },
+      "qualification": {
+        "run_id": 45688815320,
+        "source_commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "recorded_conclusion": "success"
+      },
+      "boundary": "Original retained finite profile only; use its source-pinned runner and declared assumptions. Not whole-family detection."
+    },
+    {
+      "id": "suite-refusal-integrity-v1",
+      "title": "Refusal versus apparatus failure",
+      "fixed_cases": 18,
+      "prompt_ids": [
+        28,
+        55,
+        59,
+        60,
+        77,
+        78,
+        100
+      ],
+      "source": {
+        "commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "path": "integrations/mathgraph-check-github/catalogue-check-v1/catalogue.mjs"
+      },
+      "qualification": {
+        "run_id": 45688815320,
+        "source_commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "recorded_conclusion": "success"
+      },
+      "boundary": "Original retained finite profile only; use its source-pinned runner and declared assumptions. Not whole-family detection."
+    },
+    {
+      "id": "capstone-axiom-admission-v1",
+      "title": "Capstone axiom admission",
+      "fixed_cases": 4,
+      "prompt_ids": [
+        43
+      ],
+      "source": {
+        "commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "path": "integrations/mathgraph-check-github/catalogue-check-v1/catalogue.mjs"
+      },
+      "qualification": {
+        "run_id": 45688815320,
+        "source_commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+        "recorded_conclusion": "success"
+      },
+      "boundary": "Original retained finite profile only; use its source-pinned runner and declared assumptions. Not whole-family detection."
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "adopted-cases",
+      "title": "Adopted witnesses and casebooks",
+      "prompt_ids": [
+        28,
+        38,
+        59,
+        60,
+        77,
+        78,
+        101
+      ],
+      "sources": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/codex_hook.py"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/casebook.py"
+        }
+      ],
+      "workflows": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/codex-edit-assurance.yml"
+        }
+      ],
+      "availability": "MAIN_SOURCE",
+      "deployment": "NOT_ASSESSED",
+      "boundary": "Replays explicitly adopted finite expected observations; does not establish completeness or user intent."
+    },
+    {
+      "id": "dependency-impact",
+      "title": "Dependency routes and GitHub App impact publication",
+      "prompt_ids": [
+        19,
+        55,
+        62,
+        65,
+        79,
+        80,
+        81,
+        91,
+        103
+      ],
+      "sources": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/claim_impact.py"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/warrant_resolution.py"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/publish_claim_impact.py"
+        }
+      ],
+      "workflows": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/claim-dependency-impact.yml"
+        }
+      ],
+      "availability": "MAIN_SOURCE",
+      "deployment": "NOT_ASSESSED",
+      "boundary": "Declared dependency impact is advisory. RECHECK does not mean semantic failure; dependencies omitted from the manifest can be missed."
+    },
+    {
+      "id": "consumer-gate",
+      "title": "Native editor feedback and adopted behavior Action",
+      "prompt_ids": [
+        54,
+        55,
+        60,
+        78,
+        79,
+        80,
+        91
+      ],
+      "sources": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/actions/adopted-behavior-gate/action.yml"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/actions/adopted-behavior-gate/gate.py"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/deferred.py"
+        }
+      ],
+      "workflows": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/codex-edit-assurance.yml"
+        }
+      ],
+      "availability": "MAIN_SOURCE",
+      "deployment": "NOT_ASSESSED",
+      "boundary": "Base-owned checker and casebook with a digest-pinned runtime; deferred results bind the source snapshot. No automatic requirement adequacy."
+    },
+    {
+      "id": "assurance-history",
+      "title": "Versioned requirements, evidence withdrawal and history",
+      "prompt_ids": [
+        10,
+        16,
+        62,
+        63,
+        64,
+        79,
+        80,
+        81,
+        82,
+        86,
+        88
+      ],
+      "sources": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/assurance_store.py"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/assurance_service.py"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/assurance_client.py"
+        }
+      ],
+      "workflows": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/assurance-version-service.yml"
+        }
+      ],
+      "availability": "MAIN_SOURCE",
+      "deployment": "NOT_ASSESSED",
+      "boundary": "Authenticated producer observations; changed contracts require explicit adoption. Hash integrity is not proof truth or independent human approval."
+    },
+    {
+      "id": "public-evidence",
+      "title": "Pinned public evidence and typed warrant maintenance",
+      "prompt_ids": [
+        16,
+        43,
+        47,
+        48,
+        62,
+        63,
+        68,
+        79,
+        80,
+        81,
+        82,
+        83,
+        90,
+        94
+      ],
+      "sources": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/public_receipts.py"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/public_http.py"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/living_warrants.py"
+        }
+      ],
+      "workflows": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/mathgraph-check-public-evidence-v1.yml"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/mathgraph-living-warrants-v1.yml"
+        }
+      ],
+      "availability": "MAIN_SOURCE",
+      "deployment": "NOT_ASSESSED",
+      "boundary": "Exact archived source/evidence boundaries; finite guards, documentary withdrawal and formal truth remain distinct. Not current requalification of every later revision."
+    },
+    {
+      "id": "witness-discovery",
+      "title": "Reviewable Python caller discovery",
+      "prompt_ids": [
+        52,
+        59,
+        76,
+        77,
+        101
+      ],
+      "sources": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/call_discovery.py"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": "mathgraph_check/call_observations.py"
+        }
+      ],
+      "workflows": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/codex-edit-assurance.yml"
+        }
+      ],
+      "availability": "MAIN_SOURCE",
+      "deployment": "NOT_ASSESSED",
+      "boundary": "Old-valid examples from a named trusted function; reviewer chooses intended behavior. Not automatic project-wide requirement discovery."
+    },
+    {
+      "id": "github-self-service",
+      "title": "Existing App request, owned import and self-service controllers",
+      "prompt_ids": [
+        10,
+        38,
+        62,
+        63,
+        64,
+        79,
+        80,
+        85,
+        86,
+        88
+      ],
+      "sources": [
+        {
+          "commit": "f42d282963217f5fcb891b16d4780bf21346056a",
+          "path": "integrations/mathgraph-check-github/pr-pilot-v1/controller.mjs"
+        },
+        {
+          "commit": "f42d282963217f5fcb891b16d4780bf21346056a",
+          "path": "integrations/mathgraph-check-github/pr-pilot-v1/import-controller.mjs"
+        }
+      ],
+      "workflows": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/check-pr-selfserve-v2.yml"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/check-pr-import-v2.yml"
+        }
+      ],
+      "availability": "WORKFLOW_PINNED_SOURCE",
+      "deployment": "NOT_ASSESSED",
+      "boundary": "Workflow definitions on main check out this historical controller. Presence does not establish current installation, webhook delivery or deployment."
+    },
+    {
+      "id": "check-resolve-monitor",
+      "title": "Earlier Check / Resolve / Monitor and intent-probe contracts",
+      "prompt_ids": [
+        8,
+        11,
+        19,
+        21,
+        22,
+        25,
+        26,
+        37,
+        45,
+        49,
+        59,
+        62,
+        63,
+        64,
+        78,
+        79,
+        80,
+        86,
+        104
+      ],
+      "sources": [
+        {
+          "commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+          "path": "integrations/mathgraph-check-github/check-resolve-monitor-v1.mjs"
+        },
+        {
+          "commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+          "path": "integrations/mathgraph-check-github/intent-contract-v1.mjs"
+        },
+        {
+          "commit": "074ddb7a3c2905ae6f7bd1552f82504436770e0d",
+          "path": "integrations/mathgraph-check-github/INTENT_WARRANT_V1.md"
+        }
+      ],
+      "workflows": [],
+      "availability": "PINNED_HISTORICAL_SOURCE",
+      "deployment": "NOT_ASSESSED",
+      "boundary": "Pure source-bound advisory consumers; host must authenticate probes and qualify oracle content. Resolve selects caller-supplied proposals; it does not invent or run them. Intent verification remains NOT_ESTABLISHED."
+    },
+    {
+      "id": "monitor-rollout",
+      "title": "Monitor transport tests and protected deployment launcher",
+      "prompt_ids": [
+        62,
+        79,
+        80,
+        81,
+        85,
+        86,
+        95
+      ],
+      "sources": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/mathgraph-check-controlled-rollout.yml"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/mathgraph-check-monitor-rollout-entry.yml"
+        }
+      ],
+      "workflows": [
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/mathgraph-check-controlled-rollout.yml"
+        },
+        {
+          "commit": "f57887ad8cee3c6ac10b800adda8ed528ce2c409",
+          "path": ".github/workflows/mathgraph-check-monitor-rollout-entry.yml"
+        }
+      ],
+      "availability": "MAIN_SOURCE",
+      "deployment": "NOT_ASSESSED",
+      "boundary": "Launcher/qualification definitions exist; deployment requires the approved branch, repository variable, credentials and protected environment. No deployment is triggered by this index."
+    }
+  ],
+  "examples": [
+    {
+      "id": "nyx-frame-preservation",
+      "title": "Frame identity across Parquet",
+      "prompt_ids": [
+        33,
+        53,
+        62,
+        70,
+        90
+      ],
+      "source": {
+        "commit": "c28ee0b530ac1c1f9db9bae4abd6b86d9073984c",
+        "path": "examples/nyx_assurance_demo.py"
+      },
+      "qualification": {
+        "run_id": 47756378413,
+        "source_commit": "c28ee0b530ac1c1f9db9bae4abd6b86d9073984c",
+        "recorded_conclusion": "success",
+        "artifact_id": 16031788831,
+        "artifact_sha256": "6dda1501e6330f5fb6a30c11e3ee3e1e29884ce2174e3169efa5dd78429c26a5"
+      },
+      "result": "Three native sample claims PASS -> two FAIL with the historical exporter -> all PASS after restoring the repair.",
+      "boundary": "Instrumented source commits and nonpremium shim; finite sample tests, not all frames or mission safety."
+    },
+    {
+      "id": "nyx-input-sensitivity",
+      "title": "Missed VX change and explicit case expansion",
+      "prompt_ids": [
+        28,
+        59,
+        77,
+        78,
+        101
+      ],
+      "source": {
+        "commit": "04ffb3ffa14a5dfd0c34f1ccb8865dc8efdb6616",
+        "path": "examples/nyx_fork_coverage.py"
+      },
+      "qualification": {
+        "run_id": 47770750266,
+        "source_commit": "04ffb3ffa14a5dfd0c34f1ccb8865dc8efdb6616",
+        "recorded_conclusion": "success",
+        "artifact_id": 16037004841,
+        "artifact_sha256": "96d309014a87d035cf94002b09b3d898b6e0ea2ea30e610935121decadb8583b"
+      },
+      "result": "Original cases detect 3/4 seeded faults; nonzero-VX holdout exposes the miss; reviewed expansion detects 4/4. Build error UNKNOWN.",
+      "boundary": "Known seeded changes, holdout designed after fixture inspection. Not independently blinded or unseen generalization."
+    },
+    {
+      "id": "ci-value-comparator",
+      "title": "Equal-evidence CI comparator",
+      "prompt_ids": [
+        104
+      ],
+      "source": {
+        "commit": "ced42a5ff9d15d638b3763f185a19b3960f82b70",
+        "path": "examples/assurance_coverage_audit.py"
+      },
+      "qualification": {
+        "run_id": 47771719869,
+        "source_commit": "ced42a5ff9d15d638b3763f185a19b3960f82b70",
+        "recorded_conclusion": "success"
+      },
+      "result": "Audited native logs and 13-event history give the same decisions as equally informed CI plus an indexed ledger: TIE.",
+      "boundary": "Read-only reclassification, not a second native witness design. Reviewer time and commercial value are unmeasured."
+    },
+    {
+      "id": "service-lifecycle",
+      "title": "Reviewed adoption and retained support",
+      "prompt_ids": [
+        62,
+        63,
+        64,
+        79,
+        80,
+        81,
+        82
+      ],
+      "source": {
+        "commit": "9efd6f77a6fa115ce7c972b7216c073981ccf453",
+        "path": "examples/assurance_service_demo.py"
+      },
+      "qualification": {
+        "run_id": 47752645186,
+        "source_commit": "9efd6f77a6fa115ce7c972b7216c073981ccf453",
+        "recorded_conclusion": "success",
+        "artifact_id": 16029674765,
+        "artifact_sha256": "acdc2b1170d3680c300fa0771919c5345477a4c210024c09f6f2857d9417c1b9"
+      },
+      "result": "Installed CLI/HTTP, selective withdrawal, requirement review, browser, export, backup and Docker lifecycle qualified.",
+      "boundary": "Illustrative consumer and authenticated producer reports. Not independent team adoption or a general semantic verifier."
+    }
+  ]
+}

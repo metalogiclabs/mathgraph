@@ -774,6 +774,10 @@ def event_for_command(state, session, kind):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "catalogue":
+        from .catalogue import main as catalogue_main
+
+        return catalogue_main(sys.argv[2:])
     from .assurance_client import COMMANDS
 
     if len(sys.argv) > 1 and sys.argv[1] in COMMANDS:
@@ -783,7 +787,7 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__,
         epilog="Shared assurance history commands: " + ", ".join(sorted(COMMANDS))
-        + ". Run mathgraph-assure COMMAND --help for options.",
+        + ". Browse prompt/evidence links with catalogue. Run mathgraph-assure COMMAND --help for options.",
     )
     sub = parser.add_subparsers(dest="mode", required=True)
     discovery = sub.add_parser("discover", help="derive a witness from trusted Python reference examples")

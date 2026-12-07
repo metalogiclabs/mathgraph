@@ -23,6 +23,9 @@ all = ["numpy>=1.24", "pandas>=2.0", "matplotlib>=3.7", "pytest>=8.0"]
 include = ["mathgraph*", "adapters*"]
 exclude = ["SAIR_MathGraph*", "codex*", "scripts*", "tests*", "docs*"]
 
+[tool.setuptools.package-data]
+mathgraph_check = ["data/*.json"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "competitions/sair_stage2/tests"]
 pythonpath = ["."]
