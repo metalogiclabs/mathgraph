@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'mathgraph_check/nyx*.py'
+      - 'tests/test_nyx_owner_obligations.py'
       - 'mathgraph_check/publish_nyx_check.py'
       - 'mathgraph_check/data/nyx/**'
       - 'mathgraph_check/claim_profile.py'
@@ -71,7 +72,7 @@ jobs:
           python-version: '3.12'
       - run: |
           python -m pip install . pytest
-          python -m pytest -q tests/test_nyx_check.py tests/test_nyx_assurance_demo.py tests/test_claim_profile.py tests/test_mathgraph_casebook.py
+          python -m pytest -q tests/test_nyx_check.py tests/test_nyx_owner_obligations.py tests/test_nyx_assurance_demo.py tests/test_claim_profile.py tests/test_mathgraph_casebook.py
           rustup toolchain install 1.100.1 --profile minimal
       - name: Run installed MathGraph Check without App or model secrets
         run: |
@@ -93,7 +94,7 @@ jobs:
           # Qualification of this frozen baseline requires actual native results;
           # Check outcome can still be FAIL and mission obligations UNKNOWN.
           if os.environ['GITHUB_EVENT_NAME']=='pull_request':
-              assert len(report['execution'])==3
+              assert len(report['execution'])==4
               assert all(x['complete'] for x in report['execution']), report.get('reason')
               assert report['evidence_profile']['proposed_inventory']['total']==24
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:

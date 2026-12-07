@@ -17,6 +17,7 @@ import subprocess
 from . import nyx_native as native
 from .casebook import parse
 from .claim_profile import profile
+from .nyx_obligations import FACETS, OWNER_INPUTS, diagnostics, verdict
 
 PROFILE = 'nyx-export-v1'
 ASSETS = files('mathgraph_check').joinpath('data/nyx')
@@ -100,6 +101,11 @@ def report_markdown(report):
            'Owner-confirmed inventory: no review supplied; N=0 and percentages are undefined.', '',
            'All rows remain visible, including unexecuted, failed and owner-dependent obligations. Passing finite cases do not establish completeness or mission safety.', '',
            'The collector measures source identity and raw execution. Importing this report requires trust in that collector; a digest alone does not authenticate execution.']
+ lines += ['', '## Diagnostic facets — separate from the 24-obligation inventory', '', '| Diagnostic | Result | Parent obligation |', '|---|---|---|']
+ for name,row in report.get('diagnostic_facets',{}).items():
+  lines.append('| '+name+' | '+row['status']+' | '+row['parent_obligation']+' |')
+ lines += ['', 'A diagnostic PASS does not satisfy its mission obligation; a diagnostic FAIL is a bounded counterexample to that diagnostic expectation.', '', '## Mission-owner inputs still required']
+ for cid,question in OWNER_INPUTS.items(): lines += ['', '**'+cid+'**: '+question]
  if report.get('reason'): lines += ['', 'Reason: '+report['reason']]
  return '\n'.join(lines)+'\n'
 
@@ -130,7 +136,7 @@ def collect(root, out, revision, *, timeout=1500):
   native.instrument(root, out)
   (root/native.EXPORTER).write_bytes(candidate)
   destination=root/'.mathgraph/native'; destination.mkdir()
-  for panel in PANELS:
+  for panel in (*PANELS, 'owner_facets'):
    target=root/'.mathgraph/export_contract.rs' if panel == 'export_contract' else destination/(panel+'.rs')
    target.write_bytes(ASSETS.joinpath(panel+'.rs').read_bytes())
   manifest='''[package]
@@ -152,7 +158,7 @@ incremental = false
 debug = 0
 incremental = false
 '''
-  for panel in PANELS:
+  for panel in (*PANELS, 'owner_facets'):
    path = '../export_contract.rs' if panel=='export_contract' else panel+'.rs'
    manifest += f'\n[[test]]\nname = "{panel}"\npath = "{path}"\n'
   (destination/'Cargo.toml').write_text(manifest)
@@ -160,10 +166,10 @@ incremental = false
   shutil.copyfile(destination/'Cargo.lock',out/'native-Cargo.lock')
   report['source'].update(consumer_commit=native.commit(root,'Run existing finite Nyx probes through MathGraph Check'),
       lock_sha256=digest((destination/'Cargo.lock').read_bytes()),
-      probes_sha256={p:digest(ASSETS.joinpath(p+'.rs').read_bytes()) for p in PANELS})
+      probes_sha256={p:digest(ASSETS.joinpath(p+'.rs').read_bytes()) for p in (*PANELS, 'owner_facets')})
   (out/'native').mkdir()
-  for panel, names in PANELS.items():
-   command=['cargo','test','--locked','--manifest-path',str(destination/'Cargo.toml'),'--test',panel,'--','--test-threads=1','--nocapture']
+  for panel, names in {**PANELS, "owner_facets": {n:n for n in FACETS}}.items():
+   command=['cargo','test','--locked','--manifest-path',str(destination/'Cargo.toml'),'--test',panel,'--','--test-threads=1','--show-output' if panel == 'owner_facets' else '--nocapture']
    try:
     completed=subprocess.run(command,cwd=out,capture_output=True,text=True,timeout=timeout)
     execution={'panel':panel,'command':command,'returncode':completed.returncode,'stdout':completed.stdout,'stderr':completed.stderr}
@@ -173,6 +179,9 @@ incremental = false
    reference=f'native/{panel}.json'
    (out/reference).write_text(json.dumps(execution,indent=2)+'\n')
    report['execution'].append({'panel':panel,'complete':bool(results),'reference':reference})
+   if panel == 'owner_facets':
+    report['diagnostic_facets']=diagnostics(execution,classify)
+    continue
    for cid, name in names.items():
     observations['claims'][cid]={'status':results.get(name,'UNKNOWN'),'method':'native Rust selected-test replay',
        'scope':'Frozen finite consumer on recorded nonpremium instrumented source; author-proposed expectation', 'reference':reference}
@@ -182,9 +191,12 @@ incremental = false
   report['reason']=str(error)[:600]
   # Invalid/incomplete collection cannot retain earlier apparently conclusive results.
   observations['claims']={}
+  report['diagnostic_facets']=diagnostics({},classify)
  report['evidence_profile']=profile(raw,observations,revision=revision)
  statuses=[r['status'] for r in report['evidence_profile']['claims'].values()]
- report['status']='FAIL' if 'FAIL' in statuses else 'UNKNOWN' if 'UNKNOWN' in statuses else 'PASS'
+ report['owner_inputs']=dict(OWNER_INPUTS)
+ statuses += [row['status'] for row in report['diagnostic_facets'].values()]
+ report['status']=verdict(statuses)
  (out/'observation.json').write_text(json.dumps(observations,indent=2)+'\n')
  (out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
  md=report_markdown(report);(out/'report.md').write_text(md)

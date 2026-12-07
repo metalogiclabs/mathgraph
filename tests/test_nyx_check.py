@@ -71,6 +71,10 @@ def recorded_report(tmp_path):
   for cid in names: observation['claims'][cid]={'status':'PASS','method':'native Rust selected-test replay','scope':'Frozen finite consumer on recorded nonpremium instrumented source; author-proposed expectation','reference':f'native/{panel}.json'}
  report={'repository':'metalogiclabs/nyx','profile':check.PROFILE,'requested_revision':revision,'inventory':contract,
          'evidence_profile':profile(raw,observation,revision=revision),'status':'UNKNOWN'}
+ from mathgraph_check.nyx_obligations import FACETS,OWNER_INPUTS,diagnostics
+ extra={'returncode':0,'stdout':''.join('test '+n+' ... ok\n' for n in FACETS)+f'test result: ok. {len(FACETS)} passed; 0 failed; 0 ignored;\n'}
+ (tmp_path/'native/owner_facets.json').write_text(json.dumps(extra))
+ report['diagnostic_facets']=diagnostics(extra,check.classify);report['owner_inputs']=dict(OWNER_INPUTS)
  (tmp_path/'report.json').write_text(json.dumps(report))
  return publish_nyx_check,report,revision
 

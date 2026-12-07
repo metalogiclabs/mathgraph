@@ -36,3 +36,17 @@ immediate GET returned 404, failing workflow readback. The check was independent
 retrieved with the correct App identity. Publication now retries only the read
 at most three times; it never retries creation. Persistent transport failure
 still fails delivery and does not promote the result.
+
+## Evidence for the five mission obligations
+
+The original 24-obligation inventory, its five mission expectations and its hash remain unchanged. A separate five-test `owner_facets` native panel reports bounded diagnostic evidence. It does not add these tests to the inventory denominator or promote any mission obligation. The trusted publisher reclassifies its raw output and rejects altered diagnostic statuses or deleted owner questions. Incomplete/failed apparatus stays UNKNOWN. A diagnostic assertion failure is retained as FAIL and makes the overall Check fail without relabelling the broader mission requirement as refuted.
+
+| Original obligation | New executable diagnostic | Required mission-owner input |
+|---|---|---|
+| Precision budget | Eight fractional epochs, maximum absolute integer nanosecond round-trip error | Consumer/mission phase; authoritative time scale, synchronization/leap-second policy; allowed timestamp/position/velocity errors; attributable approval |
+| Propagated physics | Native two-body propagation against an analytic circular quarter-orbit; declared GM, radius, integrator tolerance and researcher-selected diagnostic error thresholds | Initial-state domain/uncertainty; actual force/environment models and ephemerides; horizon; events/maneuvers; reference truth and allowed errors |
+| Mass and attitude | Nonzero dry and propellant masses through actual export/import | Required dry/propellant/extra mass fields and units; depletion/configuration policy; actual attitude interface, representation, frame, quaternion ordering/handedness, normalization and error budget |
+| Nonfinite policy | NaN and signed infinity in position/velocity: accepted values must retain their classification or produce explicit export/import refusal | Per-field/API allow/reject/fallback policy; required diagnostics; downstream behavior, containment and recovery. Preserve-or-refuse does not endorse either option |
+| Runtime binding | Explicit TAI instant through UTC serialization, known frame and km/km/s Cartesian values | Actual sensor/message-to-state and requirement-to-monitor mappings; units; frame transformations; clock origin/time scale; sampling, latency and staleness limits; deployed configuration and end-to-end traces |
+
+All five remain UNKNOWN even if every diagnostic passes. The diagnostic propagation thresholds (1 metre position, 1 mm/s velocity) are explicitly finite researcher-selected controls, never silently adopted mission budgets. No mission attitude interface or real sensor/runtime deployment is supplied. The existing semantic-admission replay remains a separate qualification.
