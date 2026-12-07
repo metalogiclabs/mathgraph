@@ -25,6 +25,7 @@ from mathgraph.lawbook import (
 from mathgraph.semantic_validation import (
     SemanticValidationReport,
     SemanticValidationStatus,
+    SemanticVerifier,
     check_semantic_validation_required,
 )
 
@@ -87,6 +88,7 @@ def validate_lawbook_acceptance(
     evidence: TrustBoundaryEvidence | dict[str, Any] | None,
     require_replay: bool = True,
     manifest_path: str | None = None,
+    semantic_verifier: SemanticVerifier | None = None,
 ) -> LawbookAcceptanceResult:
     entry_obj = entry if isinstance(entry, LawbookEntry) else LawbookEntry.from_dict(entry)
     violations: list[InvariantViolation] = []
@@ -108,8 +110,10 @@ def validate_lawbook_acceptance(
         if entry_obj.terminal_form != manifest_obj.terminal_form:
             violations.append(_violation("terminal_form_mismatch", "Lawbook entry terminal_form must match manifest terminal_form."))
         semantic_report = _semantic_report_from_manifest(manifest_obj, entry_obj)
-        semantic_check = check_semantic_validation_required({**entry_obj.to_dict(), "metadata": entry_obj.metadata}, semantic_report)
+        semantic_check = check_semantic_validation_required({**entry_obj.to_dict(), "metadata": entry_obj.metadata}, semantic_report,
+                                                            verifier=semantic_verifier)
         violations.extend(_semantic_violations(semantic_check))
+        semantic_report = semantic_check
     else:
         semantic_report = SemanticValidationReport(SemanticValidationStatus.MISSING, True)
 
@@ -162,9 +166,11 @@ def check_lawbook_entry_replay_contract(
     *,
     manifest_path: str,
     evidence: TrustBoundaryEvidence | dict[str, Any],
+    semantic_verifier: SemanticVerifier | None = None,
 ) -> LawbookAcceptanceResult:
     manifest = EvidenceManifest.from_dict(__import__("json").loads(__import__("pathlib").Path(manifest_path).read_text(encoding="utf-8")))
-    return validate_lawbook_acceptance(entry, manifest=manifest, evidence=evidence, manifest_path=manifest_path)
+    return validate_lawbook_acceptance(entry, manifest=manifest, evidence=evidence, manifest_path=manifest_path,
+                                      semantic_verifier=semantic_verifier)
 
 
 def accept_lawbook_entry(
@@ -174,8 +180,10 @@ def accept_lawbook_entry(
     evidence: TrustBoundaryEvidence | dict[str, Any],
     manifest_path: str,
     accepted_by: str = "mathgraph.lawbook_acceptance",
+    semantic_verifier: SemanticVerifier | None = None,
 ) -> LawbookEntry:
-    result = validate_lawbook_acceptance(entry, manifest=manifest, evidence=evidence, manifest_path=manifest_path)
+    result = validate_lawbook_acceptance(entry, manifest=manifest, evidence=evidence, manifest_path=manifest_path,
+                                        semantic_verifier=semantic_verifier)
     if not result.ok or result.entry is None:
         raise ValueError("lawbook acceptance rejected: " + ",".join(v.code for v in result.violations))
     return replace(
@@ -222,6 +230,19 @@ def _derived_guardrail_violations(entry: LawbookEntry, evidence: TrustBoundaryEv
 
 
 def _semantic_report_from_manifest(manifest: EvidenceManifest, entry: LawbookEntry) -> SemanticValidationReport:
+    if manifest.semantic_validation_report:
+        from mathgraph.semantic_validation import _report_from_any
+        report = _report_from_any(manifest.semantic_validation_report)
+        if (report.stable_hash() == manifest.validation_report_hash
+                and report.status == manifest.semantic_validation_status
+                and report.informal_claim_id == manifest.informal_claim_id
+                and report.formal_claim_id == manifest.formal_claim_id
+                and report.formal_claim_id == manifest.claim_id
+                and report.evidence_refs == manifest.semantic_validation_evidence_refs
+                and tuple(a.to_dict() for a in report.assumptions) == manifest.translation_assumptions):
+            return report
+        return SemanticValidationReport(SemanticValidationStatus.REJECTED, False)
+    # Historical status fields remain readable but cannot supply fresh admission.
     return SemanticValidationReport(
         status=manifest.semantic_validation_status,
         ok=manifest.semantic_validation_status == SemanticValidationStatus.VALIDATED,

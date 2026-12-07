@@ -64,11 +64,11 @@ def test_semantic_rejected_blocks_informal_solution_claim(tmp_path):
     assert any(v.code == "semantic_validation_rejected" for v in result.violations)
 
 
-def test_semantic_validated_and_verified_finite_countermodel_passes(tmp_path):
+def test_semantic_status_label_does_not_validate_informal_solution(tmp_path):
     entry, manifest, path, evidence = _manifest(tmp_path, status=SemanticValidationStatus.VALIDATED)
     result = validate_lawbook_acceptance(entry, manifest=manifest, evidence=evidence, manifest_path=str(path))
-    assert result.ok
-    assert "semantic_validation_validated" in result.reason_codes
+    assert not result.ok
+    assert any(v.code == "informal_solution_without_validation" for v in result.violations)
 
 
 def test_formal_only_entry_with_missing_semantic_validation_passes(tmp_path):

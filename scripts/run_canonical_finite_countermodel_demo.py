@@ -18,6 +18,9 @@ from mathgraph.semantic_validation import (
     FormalClaim,
     InformalClaim,
     SemanticValidationEvidence,
+    SemanticValidationReceipt,
+    semantic_subject_hash,
+    attach_semantic_validation_to_manifest,
     TranslationAssumption,
     validate_claim_translation,
 )
@@ -53,6 +56,23 @@ def run_demo(out_dir: str | Path = "examples/canonical_finite_countermodel_demo/
     artifact_hash = sha256_hex(artifact)
     artifact_path = output / "countermodel_artifact.json"
     artifact_path.write_text(json.dumps(artifact, indent=2, sort_keys=True), encoding="utf-8")
+
+    def semantic_verifier(informal_data, formal_data, ev, assumptions):
+        # Explicit, narrowly scoped demo interpretation. This is a supplied
+        # mapping, not automatic interpretation or authenticated human review.
+        mapping_matches = (informal_data == informal.to_dict() and formal_data == formal.to_dict()
+                           and ev.evidence_id in {"canonical_statement_match", "canonical_example_alignment"})
+        checked = check_finite_countermodel(source, target, table)
+        return SemanticValidationReceipt(
+            ev.evidence_id, sha256_hex(ev.to_dict()),
+            semantic_subject_hash(informal_data, formal_data, assumptions),
+            "canonical-finite-demo-v1", "explicit_mapping_and_finite_countermodel",
+            "This exact demo interpretation over total finite magma operations",
+            artifact_hash, sha256_hex(Path(__file__).read_bytes()),
+            "SUPPORTED" if mapping_matches and checked.terminal_candidate_ok else "UNSUPPORTED",
+            (artifact_hash,),
+        )
+
     semantic_report = validate_claim_translation(
         informal,
         formal,
@@ -71,6 +91,7 @@ def run_demo(out_dir: str | Path = "examples/canonical_finite_countermodel_demo/
             ),
         ),
         assumptions=(TranslationAssumption("binary_total_operation", "The informal phrase 'binary operations' is interpreted as total finite magma operations."),),
+        verifier=semantic_verifier,
     )
     manifest = EvidenceManifest(
         claim_id=claim_id,
@@ -90,6 +111,7 @@ def run_demo(out_dir: str | Path = "examples/canonical_finite_countermodel_demo/
         validation_report_hash=semantic_report.stable_hash(),
         replay_instructions=("python scripts/run_canonical_finite_countermodel_demo.py",),
     )
+    manifest = attach_semantic_validation_to_manifest(manifest, semantic_report)
     evidence = TrustBoundaryEvidence(
         evidence_id="canonical_finite_countermodel_boundary",
         verifier_boundary="finite_model_checker",
@@ -126,10 +148,10 @@ def run_demo(out_dir: str | Path = "examples/canonical_finite_countermodel_demo/
         target=target,
         metadata={"advisory_route": "canonical_constant_n2_0", "informal_claim_id": informal.claim_id, "claims_informal_solution": True},
     )
-    acceptance_result = validate_lawbook_acceptance(candidate_entry, manifest=manifest, evidence=evidence, manifest_path=str(manifest_path))
+    acceptance_result = validate_lawbook_acceptance(candidate_entry, manifest=manifest, evidence=evidence, manifest_path=str(manifest_path), semantic_verifier=semantic_verifier)
     if not acceptance_result.ok:
         raise RuntimeError(json.dumps(acceptance_result.to_dict(), indent=2))
-    accepted_entry = accept_lawbook_entry(candidate_entry, manifest=manifest, evidence=evidence, manifest_path=str(manifest_path))
+    accepted_entry = accept_lawbook_entry(candidate_entry, manifest=manifest, evidence=evidence, manifest_path=str(manifest_path), semantic_verifier=semantic_verifier)
     store = LawbookStore(output / "canonical_lawbook.sqlite")
     store.init_compounding_schema()
     lawbook_artifact = store.insert_artifact(

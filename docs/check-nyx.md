@@ -15,3 +15,9 @@ The App must have a Nyx installation with checks-write, contents-read and pull-r
 ## Source integration
 
 This change integrates qualified sources from #313/#314/#315, preserving main's catalogue. Native probe asset copies in the installed wheel are tested byte-for-byte against their qualified source files; source changes must update both deliberately. Shared Nyx preparation is extracted from the original demo so the installed capability and previous lifecycle replay use the same code.
+
+## Semantic admission
+
+Recognized evidence labels, a reviewer string, a stored `VALIDATED` flag or an imported report hash no longer establish correspondence. A trusted explicitly configured verifier must execute and return an exact-bound receipt; replay is required at solution admission. Receipts include the exact informal/formal claims and assumptions, evidence identity, source/runtime digests, method, scope and artifact references. The verifier remains a trust root, not code selected from report metadata.
+
+The integrated six-state native Lean replay retains proof validity for all exported statements while equivalent guarantees retain full-domain support and both positive-only guarantees lose it. The restricted theorem remains valid in its narrower scope. A separate zero counterexample refutes the broken implementation; missing support alone remains UNKNOWN. No general inference of human intent is claimed.

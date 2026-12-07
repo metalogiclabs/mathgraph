@@ -2333,6 +2333,8 @@ from mathgraph.semantic_validation import (
     FormalClaim,
     InformalClaim,
     SemanticValidationEvidence,
+    SemanticValidationReceipt,
+    SemanticVerifier,
     SemanticValidationReport,
     SemanticValidationStatus,
     SemanticValidationViolation,
@@ -2342,6 +2344,8 @@ from mathgraph.semantic_validation import (
     check_model_translation_not_truth,
     check_semantic_validation_required,
     semantic_validation_report,
+    semantic_subject_hash,
+    replay_semantic_validation,
     validate_claim_translation,
 )
 from mathgraph.reason_atlas import (
