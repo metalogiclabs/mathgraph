@@ -1,5 +1,17 @@
 # MathGraph
 
+## Independent technical assurance
+
+**Founder-led investigations for consequential software and AI-enabled systems.**
+
+MathGraph examines whether an important requirement matches the implementation and whether the available tests, evaluations or formal proofs establish the claim a team relies on. Work can include independent code review, numerical and interface correctness, regression and adversarial testing, evaluation design, and separately scoped repair qualification.
+
+[Discuss an investigation](https://www.mathgraph.org/assurance/) · [Email Heath Sanchez](mailto:heath@mathgraph.org) · [Founder profile](https://github.com/heathsanchez)
+
+Start with a public repository link or a high-level private-project description, one consequential claim, and the engineering decision that depends on it. Selected initial investigations and optional paid follow-on work are described on the service page. Scope, deliverables and fees are agreed before commissioned work starts.
+
+Public portfolio examples include the merged [L4YAML JUnit-report correction (#232)](https://github.com/nasa-jpl/L4YAML/pull/232) and [Nyx reference-frame export correction (#615)](https://github.com/nyx-space/nyx/pull/615). These are collaborative open-source contributions, with evidence and limits in the linked PRs.
+
 ## Version control for assurance
 
 MathGraph now includes an installable assurance history service over its existing adopted-witness engine. Teams can record requirement versions and Git identities, publish fresh observations, compare branches, withdraw support selectively, and review the history in a browser. Start with the [service installation and verification boundary](docs/assurance-version-service.md), or run the [installed lifecycle trial](examples/assurance_service_demo.py).
