@@ -43,6 +43,7 @@ def run(receipt, screenshot):
                 page.locator("#export").click()
             exported = json.loads(Path(downloaded.value.path()).read_text())
             assert len(exported["events"]) == 2
+            page.get_by_text("Export and inspect current record", exact=True).click()
             page.screenshot(path=str(screenshot), full_page=True)
             page.locator("#revision").fill("f" * 40)
             page.locator("#load").click()

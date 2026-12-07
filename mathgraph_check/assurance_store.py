@@ -335,7 +335,12 @@ class Store:
             claims[cid] = {"statement": label, "status": status, "observation": result,
                            "gap": "requested revision has no matching clean observation" if mismatch
                            else "support withdrawn" if cid not in supported
-                           else receipt.get("reason", result.get("reason", ""))}
+                           else "Observed behavior differs from the adopted expectation" if status == "FAIL"
+                           else receipt.get("reason", result.get("reason", "")),
+                           "next_check": "Run and publish a fresh check for the requested revision" if mismatch
+                           else "Re-establish withdrawn support or qualify an independent route" if cid not in supported
+                           else "Review the counterexample and repair the implementation, or review an intentional requirement change" if status == "FAIL"
+                           else "Resolve the missing observation before relying on this claim" if status == "UNKNOWN" else ""}
         statuses = {v["status"] for v in claims.values()}
         status = "UNKNOWN" if "UNKNOWN" in statuses else "FAIL" if "FAIL" in statuses else "PASS"
         return {"status": status, "head": event["id"], "event": event, "claims": claims,

@@ -177,6 +177,18 @@ class AssuranceServiceTests(unittest.TestCase):
         self.assertEqual(first["contract_version"], newer["contract_version"])
         self.assertFalse(newer["contract_changed"])
 
+    def test_passing_examples_do_not_resolve_an_open_purpose_question(self):
+        payload = self.payload(reviewed=True)
+        payload["contract"]["unresolved"] = ["Which latency budget does the consumer need?"]
+        first = self.store.append("consumer", "main", payload)
+        current = self.store.current("consumer", "main")
+        self.assertEqual(current["status"], "PASS")
+        self.assertEqual(current["outcome_status"], "UNRESOLVED")
+        changed = self.payload(first["id"])
+        with self.assertRaises(Conflict):
+            self.store.append("consumer", "main", changed)
+        self.assertEqual(self.store.current("consumer", "main")["event"]["contract"]["unresolved"], payload["contract"]["unresolved"])
+
     def test_export_is_bound_to_the_retained_head(self):
         first = self.baseline()
         second = self.store.append("consumer", "main", self.payload(first["id"]))

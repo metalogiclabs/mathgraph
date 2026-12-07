@@ -15,7 +15,8 @@ HTML = """<!doctype html>
 <section id="summary" hidden><h2 id="verdict"></h2><p id="purpose"></p><p id="scope"></p><p id="questions"></p>
 <h2>Claims</h2><div id="claims"></div><h2>History</h2><div id="timeline"></div>
 <h2>Compare assurance versions</h2><label>Before <select id="before"></select></label>
-<label>After <select id="after"></select></label><button id="compare">Compare</button><pre id="difference"></pre>
+<label>After <select id="after"></select></label><button id="compare">Compare</button><div id="difference"></div>
+<details><summary>Comparison evidence</summary><pre id="difference-record"></pre></details>
 <details><summary>Export and inspect current record</summary><button id="export">Download history</button><pre id="record"></pre></details>
 </section><footer>Results describe recorded observations within declared scope. They do not certify every input or infer an unresolved intention.</footer>
 </main></body></html>"""
@@ -35,12 +36,14 @@ el('load').addEventListener('click',async()=>{el('message').textContent='Loading
  if(current.event){const c=current.event.contract;el('purpose').textContent='Purpose: '+c.purpose;
  el('scope').textContent='Conditions: '+(c.conditions.join('; ')||'No additional conditions recorded')+'. Git: '+current.event.source.commit+(current.event.source.dirty?' (working tree observation)':' (producer-reported clean tree)');
  el('questions').textContent='Unresolved: '+(c.unresolved.join('; ')||'None recorded; this is not a completeness guarantee.');}
- for(const [id,c] of Object.entries(current.claims)){const a=line('article','');const p=line('strong',c.status+' · '+id);p.className=c.status;a.append(p,line('p',c.statement));if(c.gap)a.append(line('p','Gap: '+c.gap));const d=document.createElement('details');d.append(line('summary','Observation'),line('pre',JSON.stringify(c.observation,null,2)));a.append(d);el('claims').append(a);}
+ for(const [id,c] of Object.entries(current.claims)){const a=line('article','');const p=line('strong',c.status+' · '+id);p.className=c.status;a.append(p,line('p',c.statement));if(c.gap)a.append(line('p','Gap: '+c.gap));if(c.next_check)a.append(line('p','Next: '+c.next_check));if(c.status==='FAIL'&&'expected' in c.observation)a.append(line('p','Expected '+JSON.stringify(c.observation.expected).slice(0,400)+'; observed '+JSON.stringify(c.observation.observed).slice(0,400)));const d=document.createElement('details');d.append(line('summary','Observation'),line('pre',JSON.stringify(c.observation,null,2)));a.append(d);el('claims').append(a);}
  for(const e of events){const a=line('article','');a.append(line('strong',e.kind+(e.contract_changed?' · adopted requirement version':'')),line('p',e.reason),line('p',new Date(e.at_ns/1e6).toLocaleString()+' · '+e.id.slice(0,12)));el('timeline').append(a);
  for(const id of ['before','after']){const o=line('option',e.id.slice(0,12)+' · '+e.kind);o.value=e.id;el(id).append(o);}}
  if(events.length)el('after').value=events[events.length-1].id;el('record').textContent=JSON.stringify(current,null,2);el('summary').hidden=false;
  el('message').textContent=current.boundary||current.reason;
  }catch(e){el('message').textContent=e.message;}});
-el('compare').addEventListener('click',async()=>{try{const q=new URLSearchParams({before:el('before').value,after:el('after').value});el('difference').textContent=JSON.stringify(await read(base()+'/compare?'+q),null,2);}catch(e){el('difference').textContent=e.message;}});
+el('compare').addEventListener('click',async()=>{try{const q=new URLSearchParams({before:el('before').value,after:el('after').value});const diff=await read(base()+'/compare?'+q);el('difference-record').textContent=JSON.stringify(diff,null,2);el('difference').replaceChildren(line('p',diff.contract_changed?'The adopted requirement version changed.':'The adopted requirement version is unchanged.'));let unchanged=0;
+ for(const [id,c] of Object.entries(diff.claims)){if(c.before===c.after&&c.before_status===c.after_status){unchanged++;continue;}const a=line('article','');a.append(line('strong',id+' · '+(c.before_status||'Absent')+' → '+(c.after_status||'Absent')));if(c.before!==c.after){a.append(line('p','Before: '+(c.before||'Absent')),line('p','After: '+(c.after||'Absent')));}else a.append(line('p',c.after));for(const [label,r] of [['Before',c.before_observation],['After',c.after_observation]]){if(r&&'expected' in r)a.append(line('p',label+': expected '+JSON.stringify(r.expected).slice(0,400)+'; observed '+JSON.stringify(r.observed).slice(0,400)));}el('difference').append(a);}if(unchanged)el('difference').append(line('p',unchanged+' claims retain the same statement and observed status.'));if(diff.purpose.before!==diff.purpose.after)el('difference').append(line('p','Purpose changed: '+diff.purpose.before+' → '+diff.purpose.after));
+ }catch(e){el('difference').textContent=e.message;}});
 el('export').addEventListener('click',()=>{const data=JSON.stringify({schema:1,events},null,2);const u=URL.createObjectURL(new Blob([data],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='mathgraph-assurance-history.json';a.click();URL.revokeObjectURL(u);});
 """
