@@ -774,6 +774,10 @@ def event_for_command(state, session, kind):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "check-context":
+        from .context_check import main as context_main
+
+        return context_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "check-nyx":
         from .nyx_check import main as nyx_main
 

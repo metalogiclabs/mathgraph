@@ -1,0 +1,15 @@
+diff --git a/src/cantools/database/__init__.py b/src/cantools/database/__init__.py
+index da5ebb5..444bb2f 100644
+--- a/src/cantools/database/__init__.py
++++ b/src/cantools/database/__init__.py
+@@ -191,3 +191,4 @@ def load_file(filename: StringPathLike,
+-            db = cache.get(cache_key)
+-            if isinstance(db, (can.Database, diagnostics.Database)):
+-                return db
++            if cache_key is not None:
++                db = cache.get(cache_key)
++                if isinstance(db, (can.Database, diagnostics.Database)):
++                    return db
+@@ -203 +204 @@ def load_file(filename: StringPathLike,
+-        if cache is not None:
++        if cache is not None and cache_key is not None:

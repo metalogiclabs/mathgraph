@@ -1,0 +1,15 @@
+# Frozen native subject/test dependencies, Python 3.12.
+argparse-addons==0.12.0
+bitstruct==8.24.0
+crccheck==1.3.1
+diskcache==5.6.3
+iniconfig==2.3.1
+packaging==26.4
+parameterized==0.9.0
+pluggy==1.7.0
+pygments==2.21.0
+pytest==9.2.0
+python-can==4.6.1
+textparser==0.26.2
+typing-extensions==4.16.0
+wrapt==1.17.3

@@ -1,0 +1,49 @@
+name: MathGraph Check context distinction transfer
+on:
+  pull_request:
+    paths:
+      - 'mathgraph_check/context_check.py'
+      - 'mathgraph_check/context_cantools.py'
+      - 'mathgraph_check/publish_context_check.py'
+      - 'mathgraph_check/codex_hook.py'
+      - 'audits/context_distinction/**'
+      - 'tests/test_context_check.py'
+      - '.github/workflows/check-context-distinction.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install controller and frozen native dependencies
+        run: python -m pip install . -r audits/context_distinction/requirements.txt
+      - name: Qualify Check and App projection
+        run: python -m pytest -q tests/test_context_check.py tests/test_claim_profile.py tests/test_mathgraph_casebook.py tests/test_nyx_check.py
+      - name: Fetch the fixed external subject
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/cantools/cantools.git "$RUNNER_TEMP/cantools"
+          git -C "$RUNNER_TEMP/cantools" fetch origin 53a6c6bd39624bf21c9746cabd24f8de977ab8e0
+          git -C "$RUNNER_TEMP/cantools" checkout --detach 53a6c6bd39624bf21c9746cabd24f8de977ab8e0
+          python -m pip install --no-deps -e "$RUNNER_TEMP/cantools"
+      - name: Native baseline, repair, restoration and App projection
+        run: python audits/context_distinction/qualify.py --subject "$RUNNER_TEMP/cantools" --out "$RUNNER_TEMP/context-evidence"
+      - name: Show the failing subject separately from successful qualification
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/context-evidence/base/report.md"; then
+            cat "$RUNNER_TEMP/context-evidence/base/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-distinction-native-evidence
+          path: ${{ runner.temp }}/context-evidence/
+          if-no-files-found: error
