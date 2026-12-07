@@ -35,6 +35,12 @@ def test_bare_validated_status_cannot_claim_informal_solution():
     assert not report.ok
 
 
+def test_optional_semantic_metadata_cannot_retain_a_validated_label():
+    result = check_semantic_validation_required({"informal_claim_id": "i"},
+        {"status": "VALIDATED", "ok": True})
+    assert result.status != SemanticValidationStatus.VALIDATED
+
+
 def claims():
     return InformalClaim("i", "Preserve every counter, including zero."), FormalClaim("f", "forall n, f n = n")
 

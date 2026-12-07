@@ -112,7 +112,8 @@ def validate_lawbook_acceptance(
         semantic_report = _semantic_report_from_manifest(manifest_obj, entry_obj)
         semantic_check = check_semantic_validation_required({**entry_obj.to_dict(), "metadata": entry_obj.metadata}, semantic_report,
                                                             verifier=semantic_verifier)
-        violations.extend(_semantic_violations(semantic_check))
+        if entry_obj.metadata.get("claims_informal_solution"):
+            violations.extend(_semantic_violations(semantic_check))
         semantic_report = semantic_check
     else:
         semantic_report = SemanticValidationReport(SemanticValidationStatus.MISSING, True)

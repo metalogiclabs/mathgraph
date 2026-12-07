@@ -76,6 +76,14 @@ def test_semantic_status_label_does_not_validate_informal_solution(tmp_path):
     assert any(v.code == "informal_solution_without_validation" for v in result.violations)
 
 
+def test_formal_only_admission_does_not_promote_optional_semantic_label(tmp_path):
+    entry, manifest, path, evidence = _manifest(tmp_path, status=SemanticValidationStatus.VALIDATED, claims_solution=False)
+    result = validate_lawbook_acceptance(entry, manifest=manifest, evidence=evidence, manifest_path=str(path))
+    assert result.ok
+    assert "semantic_validation_validated" not in result.reason_codes
+    assert result.metadata["semantic_validation"]["status"] != "VALIDATED"
+
+
 def test_formal_only_entry_with_missing_semantic_validation_passes(tmp_path):
     entry, manifest, path, evidence = _manifest(tmp_path, status=SemanticValidationStatus.MISSING, claims_solution=False)
     entry.metadata["informal_claim_id"] = ""

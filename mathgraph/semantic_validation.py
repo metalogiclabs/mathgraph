@@ -276,8 +276,9 @@ def check_semantic_validation_required(entry: Any, report: SemanticValidationRep
             return SemanticValidationReport(SemanticValidationStatus.MISSING, False,
                 (_violation("informal_claim_missing", "Claiming an informal solution requires an identified requirement."),))
         return SemanticValidationReport(SemanticValidationStatus.MISSING, True)
+    # Even optional documentary metadata must not retain an unchecked VALIDATED.
+    current = replay_semantic_validation(current, verifier)
     if claims_solution:
-        current = replay_semantic_validation(current, verifier)
         expected_id = data.get("informal_claim_id") or data.get("metadata", {}).get("informal_claim_id")
         if current.ok and current.informal_claim_id != expected_id:
             current = SemanticValidationReport(SemanticValidationStatus.REJECTED, False,
