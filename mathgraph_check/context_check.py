@@ -44,10 +44,10 @@ def evaluate(raw, revision):
     if not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError("a full subject revision is required")
     data = parse(raw)
-    if data.get("schema") != SCHEMA or data.get("revision") != revision:
+    if not isinstance(data, dict) or data.get("schema") != SCHEMA or data.get("revision") != revision:
         raise ValueError("collector schema or subject revision mismatch")
     dimensions = data.get("dimensions")
-    if not isinstance(dimensions, list) or not dimensions:
+    if not isinstance(dimensions, list) or not dimensions or not all(isinstance(row, dict) for row in dimensions):
         raise ValueError("a nonempty dimension inventory is required")
     ids = [row.get("id") for row in dimensions]
     if any(not isinstance(cid, str) or not re.fullmatch(r"[a-zA-Z0-9._-]+", cid) for cid in ids) or len(ids) != len(set(ids)):
@@ -66,7 +66,7 @@ def evaluate(raw, revision):
             if row.get("reason"):
                 raise ValueError(row["reason"])
             fresh = row["fresh"]
-            if set(fresh) != {"A", "B"} or any(not isinstance(v, list) or len(v) != 2 for v in fresh.values()):
+            if not isinstance(fresh, dict) or set(fresh) != {"A", "B"} or any(not isinstance(v, list) or len(v) != 2 for v in fresh.values()):
                 raise ValueError("two uncached repeats of both contexts are required")
             for repeats in fresh.values():
                 for value in repeats:
@@ -76,7 +76,7 @@ def evaluate(raw, revision):
             if encoded(fresh["A"][0]) == encoded(fresh["B"][0]):
                 raise ValueError("fixture does not distinguish these contexts")
             sequences = row["sequences"]
-            if set(sequences) != set(SEQUENCES):
+            if not isinstance(sequences, dict) or set(sequences) != set(SEQUENCES):
                 raise ValueError("both mixed orders and same-context controls are required")
             failures, case_rows = {}, {}
             for name, order in SEQUENCES.items():
@@ -94,18 +94,26 @@ def evaluate(raw, revision):
                     case_rows[key] = {"input": {"sequence": name, "index": index, "context": context}, "expected": expected}
                     if encoded(expected) != encoded(value):
                         failures[key] = {**case_rows[key], "observed": value}
-            if not any(sequence["cache_hits"] > 0 for sequence in sequences.values()):
-                raise ValueError("no cache hit was observed; cache-disabled runs cannot pass")
             controls = [k for k in failures if k.startswith(("AAA-", "BBB-"))]
+            hits = sum(sequence["cache_hits"] for sequence in sequences.values())
+            aliases = [key for key, failure in failures.items()
+                       if encoded(failure["observed"]) == encoded(fresh["B" if failure["input"]["context"] == "A" else "A"][0])]
             status = "FAIL" if failures else "PASS"
             outcome.update(status=status, total=len(case_rows), passed=len(case_rows)-len(failures),
                            failures=failures, control_failures=controls,
+                           cache_hits=hits, alias_cases=aliases,
                            distinct_contexts=True,
-                           pattern="CONTEXT_ALIASING_CANDIDATE" if failures and not controls else "NO_ALIAS_OBSERVED" if not failures else "CONTROL_FAILURE")
+                           pattern="CONTEXT_ALIASING_CANDIDATE" if aliases and not controls else "NO_ALIAS_OBSERVED" if not failures else "CONTROL_FAILURE" if controls else "CONTEXT_MISMATCH")
             cases[cid] = case_rows
         except (KeyError, TypeError, ValueError) as exc:
             outcome["reason"] = str(exc)
         outcomes[cid] = outcome
+    # A valid implementation may deliberately bypass caching for some contexts.
+    # Still require a real cache hit in the complete panel before reporting PASS.
+    if not any(row.get("cache_hits", 0) > 0 for row in outcomes.values()):
+        for row in outcomes.values():
+            if row["status"] == "PASS":
+                row.update(status="UNKNOWN", reason="no cache hit observed in the panel; transparency was not exercised")
     observation_record = {"revision": revision, "contract_sha256": digest(contract_raw), "claims": outcomes}
     evidence = profile(contract_raw, observation_record, revision=revision)
     statuses = [row["status"] for row in outcomes.values()]

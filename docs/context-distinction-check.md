@@ -50,3 +50,23 @@ blind discovery by the generic app. Extend the probe with two ordinary local
 sorting functions (ascending and descending signal names); keep the same
 cached/uncached relation and A/B/A, B/A/B, A/A/A, B/B/B protocols. Do not encode
 the suspected wrong result into the evaluator.
+
+The first extension used local closures. Fresh calls succeeded, but all 12
+cached calls raised `AttributeError` while attempting to pickle the callback.
+No cache hits occurred in that dimension; the first evaluator conservatively
+returned UNKNOWN and retained this failed apparatus route. Preserve that raw
+run. Refine the extension into separate module-level (picklable) and local
+callback dimensions. The generic evaluator now retains complete differing
+outcomes as FAIL even when no cache hit occurs, and requires an actual hit in
+the overall panel before accepting any PASS. A correct implementation may
+intentionally bypass caching for non-cacheable callbacks. Do not label a generic
+mismatch as aliasing unless the observed result equals the other context's fresh
+result and both same-context controls pass.
+
+Further source-guided consequence test: the same `None` key also drops input
+file identity. Add an `input_file` dimension using one module-level callback
+and two DBC files with the same signal names but swapped bit positions. Decode
+the independent fixed payload `30 11 00 00 00 00 00 00` and include its named
+field values in the public projection. Require fresh A and B to differ and
+retain exactly the same mixed-order and same-context protocols. This expands
+the measured boundary; it is not part of the original prospective panel.

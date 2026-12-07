@@ -25,6 +25,14 @@ VAL_ 256 Alpha 0 "Reading_Off" 1 "Reading_On";
 '''
 
 
+def by_name(signals):
+    return sorted(signals, key=lambda signal: signal.name)
+
+
+def reverse_name(signals):
+    return sorted(signals, key=lambda signal: signal.name, reverse=True)
+
+
 def git(root, *args):
     return subprocess.check_output(["git", "-C", str(root), *args], text=True).strip()
 
@@ -59,14 +67,19 @@ def collect(root, *, callbacks=False):
     dimensions.append(("sort_signals", ({}, {"sort_signals": None})))
     if callbacks:
         # Added only in the separately recorded, source-guided follow-up.
-        def by_name(signals):
+        def local_by_name(signals):
             return sorted(signals, key=lambda signal: signal.name)
 
-        def reverse_name(signals):
+        def local_reverse_name(signals):
             return sorted(signals, key=lambda signal: signal.name, reverse=True)
 
         dimensions.append(("custom_sort_signals", (
             {"sort_signals": by_name}, {"sort_signals": reverse_name})))
+        dimensions.append(("local_sort_signals", (
+            {"sort_signals": local_by_name}, {"sort_signals": local_reverse_name})))
+        dimensions.append(("input_file", (
+            {"sort_signals": by_name, "_fixture": "A"},
+            {"sort_signals": by_name, "_fixture": "B"})))
     rows = []
     with tempfile.TemporaryDirectory(prefix="mathgraph-context-") as work:
         work = Path(work)
@@ -74,12 +87,20 @@ def collect(root, *, callbacks=False):
         fixture.write_text(DBC)
         overlap = work / "overlap.dbc"
         overlap.write_text(DBC.replace("Zulu : 8|8", "Zulu : 0|8"))
+        second = work / "second.dbc"
+        second.write_text(DBC.replace("Zulu : 8|8", "Zulu : 0|8").replace("Alpha : 0|8", "Alpha : 8|8"))
         for name, options in dimensions:
             path = overlap if name == "strict" else fixture
             def observe(context, cache=None):
                 try:
-                    return {"returned": project(cantools.database.load_file(
-                        path, cache_dir=cache, **options[context]))}
+                    supplied = dict(options[context])
+                    selected = second if supplied.pop("_fixture", "A") == "B" else path
+                    database = cantools.database.load_file(selected, cache_dir=cache, **supplied)
+                    result = project(database)
+                    if name == "input_file":
+                        result = {"definition": result, "decoded": database.decode_message(
+                            256, b"\x30\x11" + bytes(6), decode_choices=False)}
+                    return {"returned": result}
                 except Exception as exc:
                     # The exception class, not a random temporary filename, is public here.
                     return {"raised": type(exc).__name__}
@@ -97,6 +118,7 @@ def collect(root, *, callbacks=False):
             rows.append({"id": name, "contexts": [{key: (value.__name__ if callable(value) else value)
                          for key, value in option.items()} for option in options],
                          "fixture_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                         "second_fixture_sha256": hashlib.sha256(second.read_bytes()).hexdigest() if name == "input_file" else None,
                          "fresh": fresh, "sequences": sequences})
     if git(root, "rev-parse", "HEAD") != revision or git(root, "status", "--porcelain"):
         raise ValueError("source changed during collection")
