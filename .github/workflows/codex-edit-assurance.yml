@@ -7,11 +7,18 @@ on:
       - tests/pr_gate_merge_fixture.py
       - tests/pr_gate_roundtrip.py
       - pyproject.toml
+      - .mathgraph/claim-dependencies.json
+      - mathgraph/__init__.py
+      - tests/test_base_install.py
       - mathgraph_check/assurance_history.py
+      - mathgraph_check/call_discovery.py
+      - mathgraph_check/call_observations.py
       - mathgraph_check/casebook.py
       - mathgraph_check/codex_hook.py
+      - mathgraph_check/deferred.py
       - mathgraph_check/claim_impact.py
       - mathgraph_check/warrant_resolution.py
+      - tests/test_mathgraph_call_discovery.py
       - tests/test_mathgraph_casebook.py
       - tests/test_mathgraph_codex_hook.py
       - tests/claude_native_roundtrip.py
@@ -35,9 +42,15 @@ jobs:
         with:
           node-version: '22'
       - run: python -m pip install . pytest
-      - run: python -m pytest -q tests/test_mathgraph_casebook.py tests/test_mathgraph_codex_hook.py tests/test_mathgraph_claim_impact.py tests/test_mathgraph_warrant_resolution_core.py
+      - run: python -m pytest -q tests/test_mathgraph_call_discovery.py tests/test_mathgraph_casebook.py tests/test_mathgraph_codex_hook.py tests/test_mathgraph_claim_impact.py tests/test_mathgraph_warrant_resolution_core.py
+      - name: Check the installed base wheel and optional scientific exports
+        run: |
+          (cd "$RUNNER_TEMP" && python -I -c 'from mathgraph import Kernel')
+          python -m pytest -q tests/test_base_install.py -k base_kernel
+          python -m pip install '.[sair]'
+          python -m pytest -q tests/test_base_install.py -k scientific_exports
       - run: npm install --global @openai/codex@0.172.0-alpha.2
-      - run: python tests/codex_native_roundtrip.py --receipt native-receipt.json
+      - run: python tests/codex_native_roundtrip.py --receipt native-receipt.json --deferred-receipt native-deferred.json
       - run: npm install --global @anthropic-ai/claude-code@2.1.334
       - run: python tests/claude_native_roundtrip.py --receipt claude-receipt.json
       - run: python tests/pr_gate_roundtrip.py --receipt pr-gate-receipt.json
@@ -47,6 +60,7 @@ jobs:
           name: codex-edit-receipt
           path: |
             native-receipt.json
+            native-deferred.json
             claude-receipt.json
             pr-gate-receipt.json
           if-no-files-found: ignore

@@ -14,10 +14,18 @@ def unique_object(pairs):
 
 
 def parse(text):
+    if isinstance(text, bytes):
+        text = text.decode("utf-8")
     value = json.loads(text, object_pairs_hook=unique_object)
     # Validate the finite JSON value domain, including nested values.
     json.dumps(value, allow_nan=False)
     return value
+
+
+def stderr_tail(raw):
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", errors="replace")
+    return raw.strip()[-600:]
 
 
 def load(path, labels):
@@ -52,15 +60,13 @@ def observe(root, checker, claim, cases, timeout):
         run = subprocess.run(
             [str(checker), claim, "--observe-cases"],
             cwd=root,
-            input=json.dumps({"inputs": inputs}, allow_nan=False),
+            input=json.dumps({"inputs": inputs}, allow_nan=False).encode("utf-8"),
             capture_output=True,
-            text=True,
-            errors="replace",
             timeout=timeout,
             check=False,
         )
         if run.returncode:
-            detail = run.stderr.strip()[-600:]
+            detail = stderr_tail(run.stderr)
             raise ValueError(
                 f"observer exited {run.returncode}" + (" — " + detail if detail else "")
             )
@@ -84,6 +90,12 @@ def observe(root, checker, claim, cases, timeout):
         }
     except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
         return {**report, "status": "UNKNOWN", "reason": str(exc)[:850]}
+
+
+def needs_retry(outcome):
+    return "UNKNOWN" in (
+        outcome["status"], outcome.get("checker_status"), outcome.get("casebook", {}).get("status")
+    )
 
 
 def combine(primary, additional):
