@@ -24,7 +24,9 @@ def test_exact_request_uses_only_the_existing_main_workflow(monkeypatch):
     result = entry.dispatch(json.dumps(request()))
     command, options = seen[0]
     assert command == ["gh", "workflow", "run", "check-context-distinction.yml", "--repo", "metalogiclabs/mathgraph", "--ref", "main", "--json"]
-    assert json.loads(options['input']) == {"publish": True, "pr": "322", "head": "a" * 40}
+    inputs = json.loads(options['input'])
+    assert inputs == {"publish": "true", "pr": "322", "head": "a" * 40}
+    assert all(type(value) is str for value in inputs.values())
     assert result['dispatch'] == 'ACCEPTED_BY_GITHUB_CLI'
 
 
