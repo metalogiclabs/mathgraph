@@ -3,7 +3,9 @@ use anise::{constants::frames::EARTH_J2000, prelude::{Orbit, Almanac}};
 use nyx_space::{Spacecraft, io::ExportCfg, md::prelude::Traj,
     time::{Epoch, TimeUnits, Duration}, dynamics::{SpacecraftDynamics, orbital::OrbitalDynamics},
     propagators::{Propagator, IntegratorOptions}};
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, fs::File};
+use arrow::array::Float64Array;
+use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
 fn path(tag: &str) -> PathBuf { std::env::temp_dir().join(format!("mg-owner-{}-{tag}.parquet",std::process::id())) }
 fn craft(t: Epoch) -> Spacecraft { Spacecraft::from(Orbit::new(7000.,400.,100.,1.25,-2.5,0.125,t,EARTH_J2000)) }
 fn trajectory(t: Epoch) -> Traj<Spacecraft> { Traj {name:None,states:vec![craft(t),craft(t+30.seconds())]} }
@@ -66,6 +68,17 @@ fn time_frame_and_cartesian_transport() {
     // Explicit fixture: UTC epoch, EARTH_J2000, km and km/s. No mission binding inferred.
     let input=trajectory(Epoch::from_gregorian_str("2026-12-08T00:00:00.123456789 TAI").unwrap());
     let p=input.to_parquet(path("binding"),ExportCfg::default()).unwrap();
+    // Inspect independent wire values/labels as well as the reader round trip:
+    // matching writer/reader mistakes must not hide mislabeled units.
+    let batch=ParquetRecordBatchReaderBuilder::try_new(File::open(&p).unwrap()).unwrap()
+        .build().unwrap().next().unwrap().unwrap();
+    for (name,unit,value) in [("X (km)","km",7000.),("Y (km)","km",400.),
+                             ("VX (km/s)","km/s",1.25),("VY (km/s)","km/s",-2.5)] {
+        let schema=batch.schema();let field=schema.field_with_name(name).unwrap();
+        assert_eq!(field.metadata().get("unit").map(String::as_str),Some(unit));
+        let column=batch.column_by_name(name).unwrap().as_any().downcast_ref::<Float64Array>().unwrap();
+        assert_eq!(column.value(0),value,"wire quantity/label mismatch for {name}");
+    }
     let out=Traj::<Spacecraft>::from_parquet(&p).unwrap();
     assert_eq!(out.states.len(),input.states.len());
     for (a,b) in input.states.iter().zip(&out.states) {
