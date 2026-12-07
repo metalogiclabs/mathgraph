@@ -1,18 +1,15 @@
 {
-  "schema": 1,
+  "schema": 2,
   "external_repository": "https://github.com/nyx-space/anise",
   "pull_request": 933,
   "base": "d677715f3827dddf07f6bf7c64a6c49b6c998621",
   "head": "d9c5b467ffa4f4bd25b173df38227479ae4c72f6",
   "selection_exposure": "Public PR listing metadata only: title, author and base/head identities. No PR body, implementation diff or added tests inspected before committing this contract. This is a prospective public-change check, not a blinded or team-run pilot.",
-  "requirement": "For finite nonzero perpendicular seed vectors, OrthogonalFrame construction returns a proper three-dimensional rotation: transpose(R) R equals I and determinant(R) equals +1.",
+  "requirement": "For finite nonzero perpendicular seed vectors passed as Unit(Fixed(seed)) expressions, OrthogonalFrame construction returns a proper three-dimensional rotation: transpose(R) R equals I and determinant(R) equals +1.",
   "target_variant": "XZ",
   "control_variants": [
     "XY",
-    "YX",
-    "YZ",
-    "ZX",
-    "ZY"
+    "YZ"
   ],
   "tolerance_absolute": 1e-10,
   "fixtures": [
@@ -388,5 +385,16 @@
     "Representative mission trajectories and frame consumers",
     "Independent-team evaluation and comparative engineer effort",
     "Effects outside these finite matrix-construction cases"
+  ],
+  "supersedes_contract_commit": "0b623dcb4cdff5a605cfdaacee6b4fdefea20283",
+  "api_binding_review": "Base source only inspected after selection contract freeze; external PR body, diff and added tests remain unread. Base API docs explicitly require Unit expressions. Initial selection listed three nonexistent variants; these are outside the available API, not failed behavior.",
+  "unsupported_variants": {
+    "YX": "NOT_EXPOSED_BY_BASE_API",
+    "ZX": "NOT_EXPOSED_BY_BASE_API",
+    "ZY": "NOT_EXPOSED_BY_BASE_API"
+  },
+  "api_preconditions": [
+    "Use VectorExpr::Unit around each Fixed seed vector as documented by the base API.",
+    "Seeds are finite, nonzero and perpendicular; no collinear or normalization-of-raw-input claim is made."
   ]
 }
