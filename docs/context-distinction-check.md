@@ -70,3 +70,62 @@ the independent fixed payload `30 11 00 00 00 00 00 00` and include its named
 field values in the public projection. Require fresh A and B to differ and
 retain exactly the same mixed-order and same-context protocols. This expands
 the measured boundary; it is not part of the original prospective panel.
+
+## Reuse and verification
+
+The installed Check command executes the packaged cantools collector in a
+separate native interpreter, then rebuilds its finite verdict and existing
+claim-evidence profile. Supply a clean trusted source checkout and its complete
+revision. Install its dependencies, including optional `diskcache`, in the
+native interpreter selected below.
+
+```bash
+mathgraph-assure check-context --root /path/to/cantools --revision FULL_SHA \
+  --python /path/to/native/python --out /tmp/context-report
+mathgraph-assure check-context --observations /path/to/observations.json \
+  --revision FULL_SHA --out /tmp/rebuilt-report
+python audits/context_distinction/qualify.py --subject /path/to/frozen-cantools \
+  --out /tmp/context-qualification
+```
+
+The evaluator is project-independent. A new adapter must construct meaningful
+contexts and a public projection; it cannot obtain semantic adequacy from a
+cache-key syntax match. It records repeated uncached references, both mixed
+orders and same-context controls. Missing calls, unstable references and
+non-distinguishing fixtures stay UNKNOWN. A matching other-context reference
+with clean controls is an aliasing candidate; an unrelated wrong result or a
+same-context failure is classified separately. Real cache hits must occur in
+the panel; intentional callback bypass can still preserve the required result.
+
+WARRANTED within the finite local reproduction on the pinned unmodified source:
+
+| Dimension | Original cached comparisons | Local repair |
+|---|---:|---:|
+| Choice pruning | 12/12 agree | 12/12 agree |
+| Strict parsing | 12/12 agree | 12/12 agree |
+| Default/disabled signal sorting | 12/12 agree | 12/12 agree |
+| Two module-level custom sorters | 10/12 agree; both mixed orders alias | 12/12 agree |
+| Two local sorters | 0/12 agree; pickling exceptions | 12/12 agree |
+| Two input definitions with one custom sorter | 10/12 agree; both mixed orders alias | 12/12 agree |
+
+For the second input definition, fresh decoding gives `Alpha=17, Zulu=48`.
+After the first definition through the shared cache, the same payload gives
+`Alpha=48, Zulu=17`. Both same-file controls pass. The local repair skips reads
+and writes when no valid cache key was constructed. It preserves the documented
+non-cacheable-callback policy rather than inventing a new callback identity.
+The original source is replayed after the repair to reproduce the failure.
+The frozen upstream cache/sorting test selection passes nine cases on both
+versions; these tests alone do not expose the cross-file failure.
+
+The App adapter reuses the existing transport, independently rebuilds the
+report and casebook from native observations, requires the complete six-row
+inventory, and checks the target PR head and App identity. Its transport is
+tested with recorded responses, including changed-head rejection. Subject FAIL
+maps to a failing check; finite PASS maps to neutral while owner review is
+pending. No live App publication or hosted webhook rollout is claimed. The
+native workflow qualifies the implementation and retains raw artifacts; its
+green status means the FAIL/PASS/FAIL experiment reproduced correctly.
+
+Generic discovery sensitivity, other project adapters, external owner review,
+deployed effects and whole-repository adequacy remain UNKNOWN. No upstream
+cantools issue or PR has been submitted by this experiment.

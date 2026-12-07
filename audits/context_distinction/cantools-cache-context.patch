@@ -2,10 +2,7 @@ diff --git a/src/cantools/database/__init__.py b/src/cantools/database/__init__.
 index da5ebb5..444bb2f 100644
 --- a/src/cantools/database/__init__.py
 +++ b/src/cantools/database/__init__.py
-@@ -188,9 +188,10 @@ def load_file(filename: StringPathLike,
-                     'kcd-document-comment' if database_format == 'kcd' else 'database-comments',
-                 )
- 
+@@ -191,3 +191,4 @@ def load_file(filename: StringPathLike,
 -            db = cache.get(cache_key)
 -            if isinstance(db, (can.Database, diagnostics.Database)):
 -                return db
@@ -13,15 +10,6 @@ index da5ebb5..444bb2f 100644
 +                db = cache.get(cache_key)
 +                if isinstance(db, (can.Database, diagnostics.Database)):
 +                    return db
- 
-         with open(filename, encoding=encoding, errors='replace') as fin:
-             db = load(fin,
-@@ -200,7 +201,7 @@ def load_file(filename: StringPathLike,
-                     strict,
-                     sort_signals)
- 
+@@ -203 +204 @@ def load_file(filename: StringPathLike,
 -        if cache is not None:
 +        if cache is not None and cache_key is not None:
-             cache[cache_key] = db
- 
-         return db

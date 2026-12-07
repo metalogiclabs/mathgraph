@@ -11,6 +11,9 @@ import html
 import json
 from pathlib import Path
 import re
+import subprocess
+import sys
+import tempfile
 
 from .casebook import parse
 from .claim_profile import profile
@@ -156,15 +159,33 @@ def write_report(raw, revision, output):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--observations", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--observations", type=Path)
+    source.add_argument("--root", type=Path, help="clean trusted cantools checkout; executes the packaged native collector")
+    parser.add_argument("--python", default=sys.executable, help="native interpreter with cantools dependencies installed")
+    parser.add_argument("--timeout", type=int, default=90)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
-        report = write_report(args.observations.read_bytes(), args.revision, args.out)
+        if args.timeout <= 0:
+            raise ValueError("positive native timeout required")
+        if args.observations:
+            raw = args.observations.read_bytes()
+        else:
+            from . import context_cantools
+            with tempfile.TemporaryDirectory(prefix="mathgraph-context-observer-") as work:
+                observed = Path(work) / "observations.json"
+                native = subprocess.run([args.python, "-I", "-B", str(Path(context_cantools.__file__).resolve()),
+                                         "--root", str(args.root.resolve()), "--revision", args.revision,
+                                         "--callbacks", "--out", str(observed)], capture_output=True, timeout=args.timeout)
+                if native.returncode:
+                    raise ValueError("native collector failed: " + native.stderr.decode("utf-8", "replace")[-500:])
+                raw = observed.read_bytes()
+        report = write_report(raw, args.revision, args.out)
         print(encoded({"status": report["status"], "report": str(args.out / "report.html")}))
         return {"PASS": 0, "FAIL": 1, "UNKNOWN": 2}[report["status"]]
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         print(encoded({"status": "UNKNOWN", "reason": str(exc)}))
         return 2
 

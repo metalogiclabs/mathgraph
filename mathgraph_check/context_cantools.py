@@ -139,8 +139,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--revision", required=True)
     parser.add_argument("--callbacks", action="store_true")
     args = parser.parse_args()
+    if git(args.root.resolve(), "rev-parse", "HEAD") != args.revision:
+        raise ValueError("source differs from the requested revision")
     data = collect(args.root, callbacks=args.callbacks)
     with args.out.open("x") as target:
         json.dump(data, target, indent=2, allow_nan=False)

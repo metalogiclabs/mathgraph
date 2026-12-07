@@ -13,6 +13,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from mathgraph_check.context_check import write_report
+from mathgraph_check import context_cantools
 from mathgraph_check.publish_context_check import payload
 
 BASE = "53a6c6bd39624bf21c9746cabd24f8de977ab8e0"
@@ -41,7 +42,8 @@ def qualify(subject, out):
     arms, executions = {}, []
     def probe(name, root, callbacks):
         observation = out / (name + ".json")
-        command = [sys.executable, str(HERE / "cantools_probe.py"), "--root", str(root), "--out", str(observation)]
+        command = [sys.executable, "-I", "-B", str(Path(context_cantools.__file__).resolve()),
+                   "--root", str(root), "--revision", git(root, "rev-parse", "HEAD"), "--out", str(observation)]
         if callbacks:
             command.append("--callbacks")
         executions.append(run(command))
@@ -62,8 +64,8 @@ def qualify(subject, out):
         fixed = Path(temporary) / "subject"
         git(subject, "worktree", "add", "--detach", str(fixed), BASE)
         try:
-            git(fixed, "apply", "--check", str(HERE / "cantools-cache-context.patch"))
-            git(fixed, "apply", str(HERE / "cantools-cache-context.patch"))
+            git(fixed, "apply", "--unidiff-zero", "--check", str(HERE / "cantools-cache-context.patch"))
+            git(fixed, "apply", "--unidiff-zero", str(HERE / "cantools-cache-context.patch"))
             git(fixed, "add", "src/cantools/database/__init__.py")
             git(fixed, "-c", "user.name=MathGraph", "-c", "user.email=codex@openai.com", "commit", "-m", "fix: bypass cache operations for custom signal sorters")
             repaired = probe("repaired", fixed, True)
@@ -87,6 +89,9 @@ def qualify(subject, out):
     assert "input_file" in app_payload["output"]["summary"]
     (out / "app-payload.json").write_text(json.dumps(app_payload, indent=2))
     hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in HERE.iterdir() if p.is_file()}
+    for name in ("context_cantools.py", "context_check.py", "publish_context_check.py"):
+        path = Path(context_cantools.__file__).with_name(name)
+        hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest()
     summary = {"qualification": "PASS", "subject_repository": "cantools/cantools", "subject_base": BASE,
                "controller_revision": controller, "controller_dirty": bool(git(HERE, "status", "--porcelain")),
                "source_hashes": hashes, "arms": {name: {"status": report["status"], "revision": report["revision"],

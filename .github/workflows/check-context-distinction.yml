@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'mathgraph_check/context_check.py'
+      - 'mathgraph_check/context_cantools.py'
       - 'mathgraph_check/publish_context_check.py'
       - 'mathgraph_check/codex_hook.py'
       - 'audits/context_distinction/**'
