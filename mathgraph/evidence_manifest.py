@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -33,6 +34,7 @@ class EvidenceManifest:
     semantic_validation_evidence_refs: tuple[str, ...] = ()
     translation_assumptions: tuple[dict[str, Any], ...] = ()
     validation_report_hash: str = ""
+    semantic_validation_report: dict[str, Any] = field(default_factory=dict, kw_only=True)
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     def __post_init__(self) -> None:
@@ -45,6 +47,7 @@ class EvidenceManifest:
         object.__setattr__(self, "semantic_validation_status", _semantic_status(self.semantic_validation_status))
         object.__setattr__(self, "semantic_validation_evidence_refs", tuple(str(x) for x in self.semantic_validation_evidence_refs))
         object.__setattr__(self, "translation_assumptions", tuple(dict(x) for x in self.translation_assumptions))
+        object.__setattr__(self, "semantic_validation_report", deepcopy(self.semantic_validation_report))
         validate_evidence_manifest(self)
 
     def to_dict(self) -> dict[str, Any]:
@@ -67,6 +70,7 @@ class EvidenceManifest:
             "semantic_validation_evidence_refs": list(self.semantic_validation_evidence_refs),
             "translation_assumptions": [dict(x) for x in self.translation_assumptions],
             "validation_report_hash": self.validation_report_hash,
+            **({"semantic_validation_report": deepcopy(self.semantic_validation_report)} if self.semantic_validation_report else {}),
             "replay_instructions": list(self.replay_instructions),
             "created_at": self.created_at,
         }
@@ -100,6 +104,7 @@ class EvidenceManifest:
             semantic_validation_evidence_refs=tuple(data.get("semantic_validation_evidence_refs", ()) or ()),
             translation_assumptions=tuple(data.get("translation_assumptions", ()) or ()),
             validation_report_hash=str(data.get("validation_report_hash", "")),
+            semantic_validation_report=dict(data.get("semantic_validation_report", {})),
             replay_instructions=tuple(data.get("replay_instructions", ()) or ()),
             created_at=str(data.get("created_at", datetime.now(timezone.utc).isoformat())),
         )

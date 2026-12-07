@@ -27,14 +27,14 @@ def test_model_generated_translation_marked_truth_fails():
     assert report.violations[0].code == "model_translation_truth"
 
 
-def test_human_review_is_validation_evidence_not_formal_verification():
+def test_named_human_review_needs_an_authenticated_review_adapter():
     report = validate_claim_translation(
         InformalClaim("i", "A commutative operation need not be left-zero."),
         FormalClaim("f", "x*y=y*x does not imply x*y=x"),
         evidence=(SemanticValidationEvidence("h", "human_review", reviewer="reviewer"),),
     )
-    assert report.ok
-    assert report.status == SemanticValidationStatus.VALIDATED
+    assert not report.ok
+    assert report.status == SemanticValidationStatus.PARTIAL
 
 
 def test_formal_verification_alone_not_informal_solution():

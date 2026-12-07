@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 
 from mathgraph.certificates import TerminalForm
 from mathgraph.evidence_manifest import EvidenceManifest
@@ -6,7 +7,11 @@ from mathgraph.finite_magma_world import check_finite_countermodel, constant_tab
 from mathgraph.hashing import sha256_hex
 from mathgraph.invariants import TrustBoundaryEvidence
 from mathgraph.lawbook_acceptance import lawbook_entry_from_evidence_manifest, validate_lawbook_acceptance
-from mathgraph.semantic_validation import SemanticValidationStatus
+from mathgraph.semantic_validation import (
+    SemanticValidationStatus, FormalClaim, InformalClaim, SemanticValidationEvidence,
+    SemanticValidationReceipt, attach_semantic_validation_to_manifest,
+    semantic_subject_hash, validate_claim_translation,
+)
 
 
 def _manifest(tmp_path, *, status=SemanticValidationStatus.MISSING, claims_solution=True):
@@ -64,11 +69,11 @@ def test_semantic_rejected_blocks_informal_solution_claim(tmp_path):
     assert any(v.code == "semantic_validation_rejected" for v in result.violations)
 
 
-def test_semantic_validated_and_verified_finite_countermodel_passes(tmp_path):
+def test_semantic_status_label_does_not_validate_informal_solution(tmp_path):
     entry, manifest, path, evidence = _manifest(tmp_path, status=SemanticValidationStatus.VALIDATED)
     result = validate_lawbook_acceptance(entry, manifest=manifest, evidence=evidence, manifest_path=str(path))
-    assert result.ok
-    assert "semantic_validation_validated" in result.reason_codes
+    assert not result.ok
+    assert any(v.code == "informal_solution_without_validation" for v in result.violations)
 
 
 def test_formal_only_entry_with_missing_semantic_validation_passes(tmp_path):
@@ -76,3 +81,39 @@ def test_formal_only_entry_with_missing_semantic_validation_passes(tmp_path):
     entry.metadata["informal_claim_id"] = ""
     result = validate_lawbook_acceptance(entry, manifest=manifest, evidence=evidence, manifest_path=str(path))
     assert result.ok
+
+
+def test_lawbook_replays_bound_comparison_and_rejects_tampering(tmp_path):
+    entry, manifest, path, evidence = _manifest(tmp_path)
+    informal = InformalClaim("informal", "The declared finite countermodel exists.")
+    formal = FormalClaim("formal", "The declared finite countermodel exists.")
+    ev = SemanticValidationEvidence("finite-comparison", "examples_or_test_cases")
+
+    def verifier(i, f, ev, assumptions):
+        checked = check_finite_countermodel("(x * y) = (y * x)", "(x * y) = x", constant_table(2, 0))
+        result = "SUPPORTED" if i == informal.to_dict() and f == formal.to_dict() and checked.terminal_candidate_ok else "UNSUPPORTED"
+        return SemanticValidationReceipt(ev.evidence_id, sha256_hex(ev.to_dict()), semantic_subject_hash(i, f, assumptions),
+            "fixture-adapter", "explicit_fixture_mapping", "exact fixture only", manifest.artifact_hashes[0],
+            "b" * 64, result, (manifest.artifact_hashes[0],))
+
+    report = validate_claim_translation(informal, formal, evidence=(ev,), verifier=verifier)
+    bound = attach_semantic_validation_to_manifest(manifest, report)
+    path.write_text(bound.to_json())
+    assert not validate_lawbook_acceptance(entry, manifest=bound, evidence=evidence, manifest_path=str(path)).ok
+    assert validate_lawbook_acceptance(entry, manifest=bound, evidence=evidence, manifest_path=str(path), semantic_verifier=verifier).ok
+    altered = replace(bound, validation_report_hash="0" * 64)
+    assert not validate_lawbook_acceptance(entry, manifest=altered, evidence=evidence, require_replay=False, semantic_verifier=verifier).ok
+    altered = replace(bound, claim_id="another-formal")
+    assert not validate_lawbook_acceptance(entry, manifest=altered, evidence=evidence, require_replay=False, semantic_verifier=verifier).ok
+
+
+def test_comparison_of_an_unrelated_artifact_cannot_enter_lawbook(tmp_path):
+    entry, manifest, path, evidence = _manifest(tmp_path)
+    i, f = InformalClaim("informal", "text"), FormalClaim("formal", "statement")
+    def unrelated(i, f, ev, assumptions):
+        return SemanticValidationReceipt(ev.evidence_id, sha256_hex(ev.to_dict()), semantic_subject_hash(i, f, assumptions),
+            "fixture-adapter", "unit comparison", "unrelated artifact", "a" * 64, "b" * 64, "SUPPORTED", ("unrelated",))
+    report = validate_claim_translation(i, f, evidence=(SemanticValidationEvidence("other", "theorem_statement_match"),), verifier=unrelated)
+    bound = attach_semantic_validation_to_manifest(manifest, report)
+    path.write_text(bound.to_json())
+    assert not validate_lawbook_acceptance(entry, manifest=bound, evidence=evidence, manifest_path=str(path), semantic_verifier=unrelated).ok
