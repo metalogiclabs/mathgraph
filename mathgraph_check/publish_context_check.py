@@ -16,6 +16,28 @@ DIMENSIONS = {"prune_choices", "strict", "sort_signals", "custom_sort_signals", 
 CHECK_NAME = "MathGraph Check / Context distinctions"
 
 
+def resolve_subject(number, head):
+    if number <= 0 or not re.fullmatch(r"[a-f0-9]{40}", head):
+        raise ValueError("exact owned PR identity required")
+    repository = "metalogiclabs/mathgraph"
+    pr = api(f"repos/{repository}/pulls/{number}")
+    if (pr["state"] != "open" or pr["head"]["sha"] != head
+            or pr["head"]["repo"]["full_name"] != repository
+            or pr["base"]["repo"]["full_name"] != repository):
+        raise ValueError("PR head or owned repository changed")
+    file = api(f"repos/{repository}/contents/.mathgraph/context-subject.json?ref={head}")
+    if file.get("encoding") != "base64":
+        raise ValueError("PR does not declare the checked external subject")
+    declaration = parse(base64.b64decode(file.get("content", "")))
+    if (not isinstance(declaration, dict) or set(declaration) != {"schema", "repository", "revision"}
+            or declaration["schema"] != "mathgraph.context-subject.v1"
+            or declaration["repository"] != "cantools/cantools"
+            or not isinstance(declaration["revision"], str)
+            or not re.fullmatch(r"[a-f0-9]{40}", declaration["revision"])):
+        raise ValueError("PR does not declare a supported exact external subject")
+    return declaration
+
+
 def validate(directory, revision):
     raw = (directory / "observations.json").read_bytes()
     data = parse(raw)
@@ -59,9 +81,8 @@ def publish(directory, revision, number, head, *, require_declaration=False, rec
     if not current():
         raise ValueError("PR head or owned repository changed")
     if require_declaration:
-        declaration = api(f"repos/{repository}/contents/.mathgraph/context-subject.json?ref={head}")
         expected = {"schema": "mathgraph.context-subject.v1", "repository": "cantools/cantools", "revision": revision}
-        if declaration.get("encoding") != "base64" or parse(base64.b64decode(declaration.get("content", ""))) != expected:
+        if resolve_subject(number, head) != expected:
             raise ValueError("PR does not declare the exact checked external subject")
     url = f"https://github.com/{repository}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     body = payload(directory, revision, head, url)
@@ -78,6 +99,7 @@ def publish(directory, revision, number, head, *, require_declaration=False, rec
                          "app_id": check["app"]["id"], "head_sha": head, "subject_revision": revision,
                          "repository": repository, "pr": number, "html_url": check["html_url"],
                          "conclusion": check["conclusion"], "title": check["output"]["title"],
+                         "native_status": body["output"]["title"].split(" ")[0],
                          "summary": check["output"]["summary"],
                          "summary_sha256": hashlib.sha256(check["output"]["summary"].encode()).hexdigest(),
                          "subject_declaration_checked": require_declaration}

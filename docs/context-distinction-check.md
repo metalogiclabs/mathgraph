@@ -134,7 +134,8 @@ cantools issue or PR has been submitted by this experiment.
 
 The default-branch `check-context-distinction.yml` workflow supports an explicit
 live dispatch with `publish=true`, an owned MathGraph PR number and its exact
-head. That PR must contain `.mathgraph/context-subject.json` with precisely:
+head. That PR must contain `.mathgraph/context-subject.json` with exactly the
+following fields; this example selects the retained failing revision:
 
 ```json
 {"schema":"mathgraph.context-subject.v1","repository":"cantools/cantools","revision":"53a6c6bd39624bf21c9746cabd24f8de977ab8e0"}
@@ -144,12 +145,17 @@ The manifest declares the external dependency being assessed. The check is
 attached to that acceptance PR and names the cantools revision in its summary;
 it does not turn a dependency result into whole-PR correctness.
 
+The live collector resolves the PR declaration and executes that exact cantools
+revision afresh, separate from the fixed capability qualification. Unsupported
+source layouts or incomplete execution cannot publish a conclusive result.
 Native execution runs without App credentials. A separate default-branch
 publisher downloads the fresh native artifact, reconstructs its result, checks
 the manifest at the current PR head, obtains the existing MathGraph App token
 for the owned repository, publishes the check, and independently reads it back.
 The saved publication receipt records the check ID, App ID, head, subject,
 conclusion, full summary and summary digest. Workflow success requires the real
-failure check to survive readback. The supported live entry is this workflow
+App check to match the native verdict and identities on readback. The retained
+failing revision must yield a failure check in the acceptance experiment.
+The supported live entry is this workflow
 dispatch; automatic webhook discovery for arbitrary repositories is outside
 this rollout.

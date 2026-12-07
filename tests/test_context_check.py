@@ -205,3 +205,23 @@ def test_live_publication_binds_external_declaration_and_retains_readback(tmp_pa
         with pytest.raises(ValueError, match='declare'):
             app.publish(path, REVISION, 1, "c" * 40, require_declaration=True, receipt=receipt)
         assert not posted
+
+
+@pytest.mark.parametrize("change", ["schema", "repository", "revision", "extra-field", "not-an-object"])
+def test_live_subject_resolution_rejects_unsupported_declarations(monkeypatch, change):
+    pr = {"state": "open", "head": {"sha": "c" * 40, "repo": {"full_name": "metalogiclabs/mathgraph"}},
+          "base": {"repo": {"full_name": "metalogiclabs/mathgraph"}}}
+    subject = {"schema": "mathgraph.context-subject.v1", "repository": "cantools/cantools", "revision": REVISION}
+    if change == "not-an-object":
+        subject = []
+    elif change == "extra-field":
+        subject['command'] = 'unrecognized observer'
+    else:
+        subject[change] = 'unsupported'
+    def api(endpoint, **kwargs):
+        if '/contents/' in endpoint:
+            return {"encoding": "base64", "content": base64.b64encode(json.dumps(subject).encode()).decode()}
+        return pr
+    monkeypatch.setattr(app, "api", api)
+    with pytest.raises(ValueError, match='declare'):
+        app.resolve_subject(1, 'c' * 40)

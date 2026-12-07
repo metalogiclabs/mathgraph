@@ -29,6 +29,8 @@ jobs:
   qualify:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    outputs:
+      subject_revision: ${{ steps.subject.outputs.revision }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -60,6 +62,42 @@ jobs:
           name: context-distinction-native-evidence
           path: ${{ runner.temp }}/context-evidence/
           if-no-files-found: error
+      - name: Resolve the exact dependency declared by the acceptance PR
+        id: subject
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUBJECT_PR: ${{ inputs.pr }}
+          SUBJECT_HEAD: ${{ inputs.head }}
+        run: |
+          python - <<'PY'
+          import os
+          from mathgraph_check.publish_context_check import resolve_subject
+          subject = resolve_subject(int(os.environ['SUBJECT_PR']), os.environ['SUBJECT_HEAD'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as target:
+              target.write('revision=' + subject['revision'] + '\n')
+          PY
+      - name: Execute the declared cantools revision afresh without App credentials
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          SUBJECT_REVISION: ${{ steps.subject.outputs.revision }}
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/cantools/cantools.git "$RUNNER_TEMP/live-cantools"
+          git -C "$RUNNER_TEMP/live-cantools" fetch origin "$SUBJECT_REVISION"
+          git -C "$RUNNER_TEMP/live-cantools" checkout --detach "$SUBJECT_REVISION"
+          python -m pip install --no-deps -e "$RUNNER_TEMP/live-cantools"
+          set +e
+          mathgraph-assure check-context --root "$RUNNER_TEMP/live-cantools" --revision "$SUBJECT_REVISION" --out "$RUNNER_TEMP/live-context"
+          verdict=$?
+          set -e
+          test "$verdict" -le 2
+          test -f "$RUNNER_TEMP/live-context/report.json"
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.publish
+        with:
+          name: context-distinction-live-native
+          path: ${{ runner.temp }}/live-context/
+          if-no-files-found: error
   publish:
     needs: qualify
     if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.publish
@@ -77,7 +115,7 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          name: context-distinction-native-evidence
+          name: context-distinction-live-native
           path: context-evidence
       - id: app
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
@@ -94,15 +132,17 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SUBJECT_PR: ${{ inputs.pr }}
           SUBJECT_HEAD: ${{ inputs.head }}
+          SUBJECT_REVISION: ${{ needs.qualify.outputs.subject_revision }}
         run: |
-          python -m mathgraph_check.publish_context_check --directory context-evidence/base --revision 53a6c6bd39624bf21c9746cabd24f8de977ab8e0 --pr "$SUBJECT_PR" --head "$SUBJECT_HEAD" --require-declaration --receipt context-publication.json
+          python -m mathgraph_check.publish_context_check --directory context-evidence --revision "$SUBJECT_REVISION" --pr "$SUBJECT_PR" --head "$SUBJECT_HEAD" --require-declaration --receipt context-publication.json
           python - <<'PY'
           import json, os
           from pathlib import Path
           receipt = json.loads(Path('context-publication.json').read_text())
           assert receipt['app_id'] == 5308912
-          assert receipt['conclusion'] == 'failure'
+          assert receipt['conclusion'] == ('failure' if receipt['native_status'] == 'FAIL' else 'neutral')
           assert receipt['head_sha'] == os.environ['SUBJECT_HEAD']
+          assert receipt['subject_revision'] == os.environ['SUBJECT_REVISION']
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as target:
               target.write('[Verified live MathGraph App check](' + receipt['html_url'] + ')\n\n' + receipt['summary'])
           PY
