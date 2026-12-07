@@ -75,6 +75,8 @@ def recorded_report(tmp_path):
  extra={'returncode':0,'stdout':''.join('test '+n+' ... ok\n' for n in FACETS)+f'test result: ok. {len(FACETS)} passed; 0 failed; 0 ignored;\n'}
  (tmp_path/'native/owner_facets.json').write_text(json.dumps(extra))
  report['diagnostic_facets']=diagnostics(extra,check.classify);report['owner_inputs']=dict(OWNER_INPUTS)
+ from mathgraph_check.precision_profile import projection
+ report['precision_profile']=projection(extra,revision)
  (tmp_path/'report.json').write_text(json.dumps(report))
  return publish_nyx_check,report,revision
 

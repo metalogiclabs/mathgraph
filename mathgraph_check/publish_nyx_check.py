@@ -13,6 +13,7 @@ from .casebook import parse
 from .nyx_check import PROFILE, inventory, digest, classify, PANELS, report_markdown
 from .claim_profile import profile
 from .nyx_obligations import FACETS, OWNER_INPUTS, diagnostics, verdict
+from .precision_profile import projection as precision_projection
 from .publish_claim_impact import api, APP_ID
 
 
@@ -47,6 +48,8 @@ def validate(directory, revision):
  if report.get('evidence_profile')!=rebuilt: raise ValueError('claim projection differs from native output')
  extra={} if report.get('reason') else parse((directory/'native/owner_facets.json').read_bytes())
  expected_diagnostics=diagnostics(extra,classify)
+ if report.get('precision_profile')!=precision_projection(extra,revision):
+  raise ValueError('precision profile differs from native samples and trusted pending profile')
  if report.get('diagnostic_facets')!=expected_diagnostics or report.get('owner_inputs')!=OWNER_INPUTS:
   raise ValueError('diagnostic facets or mission-owner inputs changed')
  statuses=[r['status'] for r in rebuilt['claims'].values()] + [r['status'] for r in expected_diagnostics.values()]
@@ -58,6 +61,13 @@ def validate(directory, revision):
 def publish(directory, number, head):
  if not re.fullmatch('[0-9a-f]{40}',head) or number<=0: raise ValueError('exact PR identity required')
  report=validate(directory,head)
+ # Native producers cannot grant owner authority. Re-admit only the controller's
+ # exact user-delegated development policy in this trusted publication process.
+ native_extra=parse((directory/'native/owner_facets.json').read_bytes()) if not report.get('reason') else {}
+ report['precision_profile']=precision_projection(native_extra,head,admit_development=True)
+ with (directory/'publication-precision-profile.json').open('x') as receipt:
+  json.dump({'controller':os.environ.get('GITHUB_SHA'),'run':os.environ['GITHUB_RUN_ID'],
+             'subject':head,'precision_profile':report['precision_profile']},receipt,indent=2);receipt.write('\n')
  repository='metalogiclabs/nyx'; endpoint=f'repos/{repository}/pulls/{number}'
  def current():
   pr=api(endpoint)

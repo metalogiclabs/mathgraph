@@ -18,6 +18,7 @@ from . import nyx_native as native
 from .casebook import parse
 from .claim_profile import profile
 from .nyx_obligations import FACETS, OWNER_INPUTS, diagnostics, verdict
+from .precision_profile import projection as precision_projection
 
 PROFILE = 'nyx-export-v1'
 ASSETS = files('mathgraph_check').joinpath('data/nyx')
@@ -106,6 +107,10 @@ def report_markdown(report):
   lines.append('| '+name+' | '+row['status']+' | '+row['parent_obligation']+' |')
  lines += ['', 'A diagnostic PASS does not satisfy its mission obligation; a diagnostic FAIL is a bounded counterexample to that diagnostic expectation.', '', '## Mission-owner inputs still required']
  for cid,question in OWNER_INPUTS.items(): lines += ['', '**'+cid+'**: '+question]
+ precision=report.get('precision_profile',{})
+ if precision:
+  a=precision['assessment'];m=precision['observation']
+  lines += ['', '## Versioned precision profile', '', 'Measured maximum absolute epoch error (ns): '+str(m.get('max_abs_error_ns','UNKNOWN')), 'Proposed budget assessment: '+a['proposed_status']+'; owner admission: '+a['owner_status']+'; warrant: '+a['warrant']+'.', 'Reason: '+a['reason'], 'Missing profile fields: '+', '.join(a['missing']), 'Authority is limited to the user-delegated MathGraph development profile. No flight-mission obligation is promoted.']
  if report.get('reason'): lines += ['', 'Reason: '+report['reason']]
  return '\n'.join(lines)+'\n'
 
@@ -118,6 +123,7 @@ def collect(root, out, revision, *, timeout=1500):
  raw = (json.dumps(contract, sort_keys=True, indent=2)+'\n').encode()
  (out/'inventory.json').write_bytes(raw)
  observations = {'revision': revision, 'contract_sha256': digest(raw), 'claims': {}}
+ precision_native={}
  report = {'schema': 'mathgraph.nyx-check.v1', 'profile': PROFILE, 'repository': 'metalogiclabs/nyx',
            'requested_revision': revision, 'inventory': contract, 'execution': [], 'source': {}}
  try:
@@ -180,6 +186,7 @@ incremental = false
    (out/reference).write_text(json.dumps(execution,indent=2)+'\n')
    report['execution'].append({'panel':panel,'complete':bool(results),'reference':reference})
    if panel == 'owner_facets':
+    precision_native=execution
     report['diagnostic_facets']=diagnostics(execution,classify)
     continue
    for cid, name in names.items():
@@ -192,8 +199,10 @@ incremental = false
   # Invalid/incomplete collection cannot retain earlier apparently conclusive results.
   observations['claims']={}
   report['diagnostic_facets']=diagnostics({},classify)
+  precision_native={}
  report['evidence_profile']=profile(raw,observations,revision=revision)
  statuses=[r['status'] for r in report['evidence_profile']['claims'].values()]
+ report['precision_profile']=precision_projection(precision_native,revision)
  report['owner_inputs']=dict(OWNER_INPUTS)
  statuses += [row['status'] for row in report['diagnostic_facets'].values()]
  report['status']=verdict(statuses)
