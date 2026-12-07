@@ -37,6 +37,10 @@ def classify(name, returncode, stdout):
 def main(claim):
     policy = json.loads(Path(".mathgraph/nyx-policy.json").read_text())
     name = STRICT_TEST if claim == "mixed" and policy["mixed"] == "reject" else TESTS[claim]
+    case_path = f".mathgraph/nyx-cases/{claim}.json"
+    if json.loads(Path(case_path).read_text()) != {"test": name}:
+        print("Selected witness does not match the declared case", file=sys.stderr)
+        return 2
     command = ["cargo", "test", "--locked", "--no-default-features", "--package", "nyx-space",
                "--test", "parquet_frame_fidelity", name, "--", "--exact", "--nocapture"]
     logs = Path(__file__).resolve().parent / "native-logs"
@@ -45,7 +49,7 @@ def main(claim):
     try:
         record["source_commit"] = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
         record["inputs_sha256"] = {path: hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in (
-            "nyx-core/src/md/trajectory/traj.rs", "nyx-core/tests/parquet_frame_fidelity.rs", "Cargo.lock")}
+            "nyx-core/src/md/trajectory/traj.rs", "nyx-core/tests/parquet_frame_fidelity.rs", "Cargo.lock", case_path)}
         result = subprocess.run(command, capture_output=True, text=True, timeout=1500)
         record.update(returncode=result.returncode, stdout=result.stdout, stderr=result.stderr)
         status = classify(name, result.returncode, result.stdout)

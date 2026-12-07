@@ -97,14 +97,19 @@ sys.exit(101 if bad else 0)
     monkeypatch.setenv("PATH", str(binaries) + os.pathsep + os.environ["PATH"])
     output = tmp_path / "evidence"
     report = demo.run(root, output)
-    assert report["history"]["events"] == 4
+    assert report["history"]["events"] == 6
     assert report["milestones"]["Historical exporter regression"]["claims"] == {
         "filtered": "FAIL", "mixed": "FAIL", "homogeneous": "PASS"}
     assert all(not row["dirty"] for row in report["milestones"].values())
-    assert len(json.loads((output / "history.json").read_text())["events"]) == 4
+    assert len(json.loads((output / "history.json").read_text())["events"]) == 6
+    assert report["milestones"]["Filtered evidence withdrawn"]["claims"] == {
+        "filtered": "UNKNOWN", "mixed": "PASS", "homogeneous": "PASS"}
+    assert report["milestones"]["Fresh native evidence restored"]["status"] == "PASS"
+    assert report["unmeasured_revision"] == "UNKNOWN"
+    assert {v["status"] for v in json.loads((output / "unmeasured-revision.json").read_text())["claims"].values()} == {"UNKNOWN"}
     assert (output / "rejected-requirement.txt").is_file()
     logs = [json.loads(path.read_text()) for path in (output / "native-logs").glob("*.json")]
-    assert len(logs) == 21
+    assert len(logs) == 24
     assert {row["source_commit"] for row in logs} == {row["commit"] for row in report["milestones"].values()}
     assert {row["inputs_sha256"]["Cargo.lock"] for row in logs} == {report["cargo_lock_sha256"]}
     # Each measured Git identity survives removal of the producer checkout.

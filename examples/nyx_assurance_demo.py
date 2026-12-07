@@ -29,6 +29,11 @@ CLAIMS = {
     "mixed": "The mixed-frame sample retains frame identity on round trip or is explicitly rejected.",
     "filtered": "Exporting only the second sample state uses its frame, not the excluded first state's frame.",
 }
+TEST_NAMES = {
+    "homogeneous": "uniform_frame_round_trip_preserves_frames_and_coordinates",
+    "mixed": "mixed_frames_must_be_preserved_or_explicitly_rejected",
+    "filtered": "filtered_export_uses_the_frame_of_the_selected_rows",
+}
 STRICT_POLICY_TEST = '''
 #[rstest]
 fn mixed_frames_must_be_explicitly_rejected(mixed_trajectory: Traj<Spacecraft>) {
@@ -37,6 +42,11 @@ fn mixed_frames_must_be_explicitly_rejected(mixed_trajectory: Traj<Spacecraft>) 
     assert!(error.contains("Cannot export mixed-frame trajectory to Parquet"));
 }
 '''
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
 
 
 def git(root, *args):
@@ -79,10 +89,13 @@ def instrument(root, output):
     control = root / ".mathgraph"
     control.mkdir()
     (control / "nyx-policy.json").write_text(json.dumps({"mixed": "preserve-or-reject"}) + "\n")
+    (control / "nyx-cases").mkdir()
+    for cid, name in TEST_NAMES.items():
+        (control / "nyx-cases" / (cid + ".json")).write_text(json.dumps({"test": name}) + "\n")
     paths = ["nyx-core/src/", "nyx-core/Cargo.toml", "nyx-py/Cargo.toml", "Cargo.toml",
              "Cargo.lock", TEST, ".mathgraph/nyx-policy.json"]
     declaration = {"version": 1, "claims": dict(CLAIMS), "routes": [
-        {"conclusion": cid, "inputs": paths} for cid in CLAIMS]}
+        {"conclusion": cid, "inputs": paths + [f".mathgraph/nyx-cases/{cid}.json"]} for cid in CLAIMS]}
     (control / "claim-dependencies.json").write_text(json.dumps(declaration, indent=2) + "\n")
     original = (root / TEST).read_bytes()
     return declaration, original
@@ -94,18 +107,29 @@ def review_browser(server, credentials, output, before, after):
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1200, "height": 950})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(f"http://127.0.0.1:{server.server_port}")
         page.locator("#project").fill("nyx-frames")
         page.locator("#token").fill(credentials["read_token"])
         page.locator("#load").click()
         expect(page.locator("#verdict")).to_contain_text("PASS")
-        assert page.locator("#claims .PASS").count() == 3
-        assert page.locator("#timeline article").count() == 4
+        require(page.locator("#claims .PASS").count() == 3, "browser must show three passing claims")
+        require(page.locator("#timeline article").count() == 6, "browser must retain six events")
         page.locator("#before").select_option(before)
         page.locator("#after").select_option(after)
         page.locator("#compare").click()
         expect(page.locator("#difference")).to_contain_text("PASS → FAIL")
         expect(page.locator("#difference")).to_contain_text("1 claims retain")
+        page.locator("#revision").fill("f" * 40)
+        page.locator("#load").click()
+        expect(page.locator("#verdict")).to_contain_text("UNKNOWN")
+        require(page.locator("#claims .UNKNOWN").count() == 3, "unmeasured revision must show UNKNOWN")
+        page.locator("#revision").fill("")
+        page.locator("#load").click()
+        expect(page.locator("#verdict")).to_contain_text("PASS")
+        page.locator("#token").fill("")
+        require(not errors, "browser reported a page error")
         page.screenshot(path=str(output / "nyx-assurance-review.png"), full_page=True)
         browser.close()
 
@@ -150,22 +174,24 @@ def run(root, output, browser=False):
 
     try:
         first = publish("Repaired upstream baseline", reviewed=True)
-        assert first["current"]["status"] == "PASS"
+        require(first["current"]["status"] == "PASS", 'baseline must pass')
         old_exporter = subprocess.check_output(["git", "-C", str(root), "show", OLD + ":" + EXPORTER])
         (root / EXPORTER).write_bytes(old_exporter)
         commit(root, "Replay only the historical exporter; retain identical native tests and lock")
         failed = publish("Historical exporter regression")
-        assert milestones["Historical exporter regression"]["claims"] == {
-            "homogeneous": "PASS", "mixed": "FAIL", "filtered": "FAIL"}
+        require(milestones["Historical exporter regression"]["claims"] == {
+            "homogeneous": "PASS", "mixed": "FAIL", "filtered": "FAIL"}, "historical regression verdicts differ")
         (root / EXPORTER).write_bytes(fixed_exporter)
         commit(root, "Restore exact upstream exporter repair")
         restored = publish("Upstream repair restored")
-        assert restored["current"]["status"] == "PASS"
+        require(restored["current"]["status"] == "PASS", 'restored exporter must pass')
         # Tightening the requirement adds a separating witness; it is not an
         # inference that the old preserve-or-reject requirement meant reject.
         declaration["claims"]["mixed"] = "The mixed-frame sample must be explicitly rejected."
         (root / ".mathgraph/claim-dependencies.json").write_text(json.dumps(declaration, indent=2) + "\n")
         (root / ".mathgraph/nyx-policy.json").write_text(json.dumps({"mixed": "reject"}) + "\n")
+        (root / ".mathgraph/nyx-cases/mixed.json").write_text(
+            json.dumps({"test": "mixed_frames_must_be_explicitly_rejected"}) + "\n")
         (root / TEST).write_bytes(original_tests + STRICT_POLICY_TEST.encode())
         commit(root, "Propose stricter mixed-frame rejection policy with an additional native witness")
         hook.adopt(root, state, checker, 1600)
@@ -178,22 +204,39 @@ def run(root, output, browser=False):
         else:
             raise AssertionError("unreviewed requirement change was admitted")
         adopted = publish("Reviewed mixed-frame rejection policy", reviewed=True)
-        assert adopted["contract_changed"] and adopted["current"]["status"] == "PASS"
+        require(adopted["contract_changed"] and adopted["current"]["status"] == "PASS", 'reviewed policy must change the contract and pass')
+        withdrawal = request(origin, endpoint + "/branches/main/events", credentials["write_token"],
+                             {"parent": head, "kind": "withdrawal", "reason": "Withdraw selected-row witness evidence",
+                              "paths": [".mathgraph/nyx-cases/filtered.json"]})
+        head = withdrawal["id"]
+        withdrawn = request(origin, endpoint + "/branches/main", credentials["read_token"])
+        require({cid: row["status"] for cid, row in withdrawn["claims"].items()} == {
+            "filtered": "UNKNOWN", "mixed": "PASS", "homogeneous": "PASS"}, "withdrawal must be selective")
+        milestones["Filtered evidence withdrawn"] = {"head": head, "commit": withdrawal["source"]["commit"],
+            "dirty": withdrawal["source"]["dirty"], "status": withdrawn["status"],
+            "claims": {cid: row["status"] for cid, row in withdrawn["claims"].items()}}
+        (output / "withdrawal.json").write_text(json.dumps(withdrawn, indent=2) + "\n")
+        fresh = publish("Fresh native evidence restored")
+        require(fresh["current"]["status"] == "PASS", "fresh replay must restore support")
+        unmeasured = request(origin, endpoint + "/branches/main?revision=" + "f" * 40, credentials["read_token"])
+        require(unmeasured["status"] == "UNKNOWN" and all(
+            row["status"] == "UNKNOWN" for row in unmeasured["claims"].values()), "unmeasured revision must stay UNKNOWN")
+        (output / "unmeasured-revision.json").write_text(json.dumps(unmeasured, indent=2) + "\n")
         native_logs = [json.loads(path.read_text()) for path in (output / "native-logs").glob("*.json")]
-        assert len(native_logs) == 21
-        assert {row["source_commit"] for row in native_logs} == {row["commit"] for row in milestones.values()}
+        require(len(native_logs) == 24, 'expected 24 native executions')
+        require({row["source_commit"] for row in native_logs} == {row["commit"] for row in milestones.values()}, 'native logs must cover every measured source revision')
         lock_sha256 = hashlib.sha256((output / "Cargo.lock").read_bytes()).hexdigest()
-        assert {row["inputs_sha256"]["Cargo.lock"] for row in native_logs} == {lock_sha256}
+        require({row["inputs_sha256"]["Cargo.lock"] for row in native_logs} == {lock_sha256}, 'dependency lock must stay fixed')
         history = request(origin, endpoint + "/branches/main/history", credentials["read_token"])
         bundle = {"schema": 1, "events": history["events"]}
         (output / "history.json").write_text(json.dumps(bundle, indent=2) + "\n")
         integrity = verify_export(bundle, head)
-        assert integrity["events"] == 4
+        require(integrity["events"] == 6, 'expected six retained assurance events')
         difference = request(origin, endpoint + "/compare?before=" + first["event"] + "&after=" + failed["event"],
                              credentials["read_token"])
         (output / "regression-diff.json").write_text(json.dumps(difference, indent=2) + "\n")
         server.store.backup(output / "backup.sqlite")
-        assert Store(output / "backup.sqlite").current("nyx-frames", "main")["head"] == head
+        require(Store(output / "backup.sqlite").current("nyx-frames", "main")["head"] == head, 'backup must retain the final head')
         # Keep the four instrumented source commits resolvable after the CI
         # checkout disappears. The small bundle requires the pinned Nyx parent.
         bundle_path = output / "consumer.bundle"
@@ -208,7 +251,7 @@ def run(root, output, browser=False):
         report = {"status": "WARRANTED_BOUNDED", "upstream": {"repaired_revision": FIXED,
                   "historical_exporter_revision": OLD, "test_blob": TEST_BLOB, "fixed_exporter_blob": FIXED_BLOB},
                   "instrumented_baseline_commit": baseline_commit, "milestones": milestones,
-                  "unreviewed_requirement": "REJECTED", "history": integrity,
+                  "unreviewed_requirement": "REJECTED", "unmeasured_revision": "UNKNOWN", "history": integrity,
                   "native_executions": len(native_logs), "cargo_lock_sha256": lock_sha256,
                   "consumer_bundle_sha256": hashlib.sha256(bundle_path.read_bytes()).hexdigest(),
                   "browser": "PASS" if browser else "NOT_RUN",

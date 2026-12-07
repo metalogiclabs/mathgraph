@@ -70,5 +70,7 @@ jobs:
             ${{ runner.temp }}/nyx-assurance-evidence/cargo.txt
             ${{ runner.temp }}/nyx-assurance-evidence/rustc.txt
             ${{ runner.temp }}/nyx-assurance-evidence/rejected-requirement.txt
+            ${{ runner.temp }}/nyx-assurance-evidence/withdrawal.json
+            ${{ runner.temp }}/nyx-assurance-evidence/unmeasured-revision.json
             ${{ runner.temp }}/nyx-assurance-evidence/nyx-assurance-review.png
           if-no-files-found: error

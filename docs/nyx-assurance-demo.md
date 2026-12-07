@@ -11,12 +11,14 @@ the native witnesses run on the producer, not in the server.
 | Historical exporter substituted | PASS | FAIL | FAIL |
 | Exact repair restored | PASS | PASS | PASS |
 | Reviewed rejection-only requirement, with additional test | PASS | PASS | PASS |
+| Filtered-case evidence withdrawn | PASS | PASS | UNKNOWN |
+| Fresh native replay | PASS | PASS | PASS |
 
 This table is the expected qualification, not evidence of a completed run. A
 successful `qualification.json`, native logs and verified exported history from
 the workflow establish the bounded result for that run. An unreviewed requirement
 change must be rejected without creating a history event. Browser qualification
-checks the review page shows all four records and the two changed claim verdicts.
+checks the review page shows all six records and the two changed claim verdicts.
 
 ## Run it
 
@@ -49,7 +51,7 @@ exporter file from `09ab47dd4233ad3b80efc64479bf5339739b5570`.
 The three original tests are blob `639a814c4d75365ee9ec0a118f7a8f092cd40e57`.
 Synthetic local Git commits identify the instrumented consumer states; they are
 not represented as upstream Nyx commits. A verified incremental `consumer.bundle`
-retains all four synthetic commits and their changed source, with the pinned Nyx
+retains all four synthetic commits (six assurance events) and their changed source, with the pinned Nyx
 revision as prerequisite. Fetch it into a Nyx clone with
 `git fetch /path/to/consumer.bundle HEAD`; every receipt's source commit can then
 be inspected or checked out. The report retains its SHA-256 hash.
@@ -69,6 +71,13 @@ three finite claims PASS. These examples establish neither a universal trajector
 theorem nor mission safety, independent customer adoption, external hosting, or
 the historical propagated 8,922 km discrepancy. That physical experiment has a
 separate verification boundary and is not rerun by these sample regressions.
+
+Per-claim case declarations select the actual named Rust witnesses. Withdrawing
+only the filtered case makes only that claim UNKNOWN; fresh native replay restores
+its support. A requested, unmeasured Git revision remains UNKNOWN for all claims
+in both the HTTP API and browser. The adopted requirement stays unchanged during
+withdrawal and replay. These checks consolidate the additional coverage from
+PR #307 into this single demo.
 
 The next prospective pilot should name a downstream consumer, agree its frame
 requirement before the change, and compare MathGraph's decision with the existing
