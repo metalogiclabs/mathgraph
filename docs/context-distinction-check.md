@@ -34,3 +34,19 @@ Verification boundary: finite supplied contexts and observed public fields;
 no universal detection, deployment impact or owner acceptance is implied.
 The adapter supplies project-specific input construction and observation.
 The reusable evaluator must not contain cantools-specific failure expectations.
+
+## Retained initial result and source-guided extension
+
+Initial subject: `cantools/cantools` at
+`53a6c6bd39624bf21c9746cabd24f8de977ab8e0` (unmodified current source).
+The initial public-signature panel enumerated `prune_choices`, `strict` and
+`sort_signals` (default versus disabled). Its native observations were retained
+before enabling the extension below. No issue history or old revision was used.
+
+Source inspection exposed a separate callback path: user-defined signal sort
+functions deliberately leave `cache_key` as `None`, but the implementation
+still looks up and stores that key. This is a source-guided CANDIDATE, not a
+blind discovery by the generic app. Extend the probe with two ordinary local
+sorting functions (ascending and descending signal names); keep the same
+cached/uncached relation and A/B/A, B/A/B, A/A/A, B/B/B protocols. Do not encode
+the suspected wrong result into the evaluator.
