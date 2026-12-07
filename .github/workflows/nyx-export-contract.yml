@@ -1,0 +1,53 @@
+name: Nyx proposed export contract
+on:
+  pull_request:
+    paths:
+      - 'examples/nyx_export_configuration.py'
+      - 'examples/nyx_export_contract.*'
+      - 'tests/test_nyx_export_configuration.py'
+      - '.github/workflows/nyx-export-contract.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TARGET_DIR: /tmp/nyx-export-contract-target
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install . pytest
+          rustup toolchain install 1.100.1 --profile minimal
+          python -m pytest -q tests/test_nyx_export_configuration.py tests/test_claim_discovery.py tests/test_assurance_catalogue.py tests/test_nyx_assurance_demo.py
+      - name: Execute actual Nyx with frozen proposed expectations
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/metalogiclabs/nyx.git "$RUNNER_TEMP/nyx"
+          git -C "$RUNNER_TEMP/nyx" fetch origin 09ab47dd4233ad3b80efc64479bf5339739b5570
+          git -C "$RUNNER_TEMP/nyx" checkout --detach 7d3253506471a7b9ff58e87fbee50e4a025e0b3f
+          cd "$RUNNER_TEMP"
+          python "$GITHUB_WORKSPACE/examples/nyx_export_configuration.py" --root "$RUNNER_TEMP/nyx" --output "$RUNNER_TEMP/nyx-export-contract"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nyx-export-contract-evidence
+          path: |
+            ${{ runner.temp }}/nyx-export-contract/qualification.json
+            ${{ runner.temp }}/nyx-export-contract/stages.json
+            ${{ runner.temp }}/nyx-export-contract/contract.json
+            ${{ runner.temp }}/nyx-export-contract/native-logs
+            ${{ runner.temp }}/nyx-export-contract/consumer.bundle
+            ${{ runner.temp }}/nyx-export-contract/Cargo.lock
+            ${{ runner.temp }}/nyx-export-contract/nonpremium-build-shim.patch
+            ${{ runner.temp }}/nyx-export-contract/proposed-sampling-repair.patch
+            ${{ runner.temp }}/nyx-export-contract/cargo.txt
+            ${{ runner.temp }}/nyx-export-contract/rustc.txt
+          if-no-files-found: error
