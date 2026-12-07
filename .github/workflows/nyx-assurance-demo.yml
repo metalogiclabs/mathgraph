@@ -1,0 +1,74 @@
+name: Nyx assurance lifecycle
+on:
+  push:
+    branches: [feature/nyx-assurance-lifecycle]
+  pull_request:
+    paths:
+      - 'examples/nyx_assurance_demo.py'
+      - 'examples/nyx_native_witness.py'
+      - 'tests/test_nyx_assurance_demo.py'
+      - '.github/workflows/nyx-assurance-demo.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nyx-assurance-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: nyx-space/nyx
+          ref: 7d3253506471a7b9ff58e87fbee50e4a025e0b3f
+          path: nyx-source
+          persist-credentials: false
+          lfs: false
+      - name: Fetch historical exporter identity
+        run: git -C nyx-source fetch --no-tags --depth=1 origin 09ab47dd4233ad3b80efc64479bf5339739b5570
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: nyx-source
+          cache-on-failure: true
+          shared-key: nyx-parquet-assurance-v1
+      - name: Install service and review browser
+        run: |
+          python -m pip install . pytest playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          python -m pytest -q tests/test_nyx_assurance_demo.py tests/test_assurance_service.py
+      - name: Replay native repair, regression, restoration and reviewed policy
+        run: |
+          cd "$RUNNER_TEMP"
+          python "$GITHUB_WORKSPACE/examples/nyx_assurance_demo.py" --root "$GITHUB_WORKSPACE/nyx-source" --output "$RUNNER_TEMP/nyx-assurance-evidence" --browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nyx-assurance-lifecycle
+          path: |
+            ${{ runner.temp }}/nyx-assurance-evidence/qualification.json
+            ${{ runner.temp }}/nyx-assurance-evidence/history.json
+            ${{ runner.temp }}/nyx-assurance-evidence/regression-diff.json
+            ${{ runner.temp }}/nyx-assurance-evidence/native-logs
+            ${{ runner.temp }}/nyx-assurance-evidence/nonpremium-build-shim.patch
+            ${{ runner.temp }}/nyx-assurance-evidence/Cargo.lock
+            ${{ runner.temp }}/nyx-assurance-evidence/consumer.bundle
+            ${{ runner.temp }}/nyx-assurance-evidence/cargo.txt
+            ${{ runner.temp }}/nyx-assurance-evidence/rustc.txt
+            ${{ runner.temp }}/nyx-assurance-evidence/rejected-requirement.txt
+            ${{ runner.temp }}/nyx-assurance-evidence/nyx-assurance-review.png
+          if-no-files-found: error
