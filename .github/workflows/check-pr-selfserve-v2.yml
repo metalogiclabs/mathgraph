@@ -1,5 +1,15 @@
 name: MathGraph Check self-service v2
 on:
+  workflow_dispatch:
+    inputs:
+      nyx_pr:
+        description: Owned Nyx fork pull request number
+        type: string
+        required: true
+      nyx_head:
+        description: Exact owned Nyx fork head SHA
+        type: string
+        required: true
   repository_dispatch:
     types: [mathgraph-pr-selfserve-v2]
 env:
@@ -11,7 +21,15 @@ concurrency:
   group: pr-pilot-${{ github.event.client_payload.request.repository || 'qualification' }}-${{ github.event.client_payload.request.number || '2' }}
   cancel-in-progress: false
 jobs:
+  nyx:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/check-nyx.yml
+    with:
+      pr: ${{ inputs.nyx_pr }}
+      head: ${{ inputs.nyx_head }}
+    secrets: inherit
   contracts:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -28,7 +46,7 @@ jobs:
         run: npx --yes wrangler@4.129.1 deploy --dry-run --config integrations/mathgraph-check-github/cloudflare/wrangler.toml --outdir /tmp/pr-pilot-worker
   intake:
     needs: contracts
-    if: always()
+    if: always() && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:

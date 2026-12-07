@@ -24,7 +24,7 @@ include = ["mathgraph*", "adapters*"]
 exclude = ["SAIR_MathGraph*", "codex*", "scripts*", "tests*", "docs*"]
 
 [tool.setuptools.package-data]
-mathgraph_check = ["data/*.json"]
+mathgraph_check = ["data/*.json", "data/nyx/*.rs", "data/nyx/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "competitions/sair_stage2/tests"]
