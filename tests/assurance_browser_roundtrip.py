@@ -5,7 +5,7 @@ import secrets
 import threading
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from test_assurance_service import AssuranceServiceTests
 from mathgraph_check.assurance_service import make_server
@@ -37,7 +37,7 @@ def run(receipt, screenshot):
             assert page.locator("#claims .PASS").count() == 2
             assert page.locator("#timeline article").count() == 2
             page.locator("#compare").click()
-            page.wait_for_function("document.querySelector('#difference').textContent.includes('west')")
+            expect(page.locator("#difference")).to_contain_text("west")
             with page.expect_download() as downloaded:
                 page.locator("#export").click()
             exported = json.loads(Path(downloaded.value.path()).read_text())
@@ -45,13 +45,13 @@ def run(receipt, screenshot):
             page.screenshot(path=str(screenshot), full_page=True)
             page.locator("#revision").fill("f" * 40)
             page.locator("#load").click()
-            page.wait_for_function("document.querySelector('#verdict').textContent.startsWith('UNKNOWN')")
+            expect(page.locator("#verdict")).to_contain_text("UNKNOWN")
             assert page.locator("#claims .UNKNOWN").count() == 3
             page.set_viewport_size({"width": 390, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.locator("#token").fill("incorrect-read-credential")
             page.locator("#load").click()
-            page.wait_for_function("document.querySelector('#message').textContent.includes('credential')")
+            expect(page.locator("#message")).to_contain_text("credential")
             assert page.locator("#summary").is_hidden()
             assert not errors, errors
             browser.close()
