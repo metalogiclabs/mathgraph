@@ -169,7 +169,7 @@ incremental = false
       probes_sha256={p:digest(ASSETS.joinpath(p+'.rs').read_bytes()) for p in (*PANELS, 'owner_facets')})
   (out/'native').mkdir()
   for panel, names in {**PANELS, "owner_facets": {n:n for n in FACETS}}.items():
-   command=['cargo','test','--locked','--manifest-path',str(destination/'Cargo.toml'),'--test',panel,'--','--test-threads=1','--nocapture']
+   command=['cargo','test','--locked','--manifest-path',str(destination/'Cargo.toml'),'--test',panel,'--','--test-threads=1','--show-output' if panel == 'owner_facets' else '--nocapture']
    try:
     completed=subprocess.run(command,cwd=out,capture_output=True,text=True,timeout=timeout)
     execution={'panel':panel,'command':command,'returncode':completed.returncode,'stdout':completed.stdout,'stderr':completed.stderr}

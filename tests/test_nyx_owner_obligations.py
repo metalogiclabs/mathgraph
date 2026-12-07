@@ -36,3 +36,11 @@ def test_publisher_refuses_forged_diagnostic_and_deleted_owner_question(tmp_path
  r['diagnostic_facets'][key]['status']='PASS';r['owner_inputs'].pop('propagated-physics')
  (tmp_path/'report.json').write_text(json.dumps(r))
  with pytest.raises(ValueError,match='owner inputs'):pub.validate(tmp_path,rev)
+
+
+def test_measurement_output_must_not_be_mistaken_for_complete_verdict():
+ names=list(FACETS)
+ interleaved=''.join('test '+name+' ... MEASURED value=0\nok\n' for name in names)+f'test result: ok. {len(names)} passed; 0 failed;\n'
+ assert all(r['status']=='UNKNOWN' for r in diagnostics({'returncode':0,'stdout':interleaved},check.classify).values())
+ captured=''.join('test '+name+' ... ok\n' for name in names)+'\nsuccesses:\nMEASURED value=0\n'+f'test result: ok. {len(names)} passed; 0 failed;\n'
+ assert all(r['status']=='PASS' for r in diagnostics({'returncode':0,'stdout':captured},check.classify).values())
