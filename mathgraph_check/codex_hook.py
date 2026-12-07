@@ -774,6 +774,10 @@ def event_for_command(state, session, kind):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "check-nyx":
+        from .nyx_check import main as nyx_main
+
+        return nyx_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "catalogue":
         from .catalogue import main as catalogue_main
 

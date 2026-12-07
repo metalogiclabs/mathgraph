@@ -1,0 +1,64 @@
+diff --git a/nyx-core/src/md/trajectory/traj.rs b/nyx-core/src/md/trajectory/traj.rs
+index e80a17db..b5489b9a 100644
+--- a/nyx-core/src/md/trajectory/traj.rs
++++ b/nyx-core/src/md/trajectory/traj.rs
+@@ -36,6 +36,7 @@ use arrow::array::{Array, Float64Builder, StringBuilder};
+ use arrow::datatypes::{DataType, Field, Schema};
+ use arrow::record_batch::RecordBatch;
+ use hifitime::TimeScale;
++use hifitime::efmt::{Formatter, consts::ISO8601_STD};
+ use log::{info, warn};
+ use parquet::arrow::ArrowWriter;
+ use snafu::ResultExt;
+@@ -206,7 +207,8 @@ where
+         self.to_parquet(path, ExportCfg::default())
+     }
+ 
+-    /// Store this trajectory arc to a parquet file with the provided configuration
++    /// Store this trajectory arc to a parquet file with the provided configuration.
++    /// Epochs are encoded in UTC with nine fractional digits to retain nanoseconds.
+     pub fn to_parquet_with_cfg<P: AsRef<Path>>(
+         &self,
+         path: P,
+@@ -232,7 +234,8 @@ where
+         Ok(())
+     }
+ 
+-    /// Store this trajectory arc to a parquet file with the provided configuration
++    /// Store this trajectory arc to a parquet file with the provided configuration.
++    /// Epochs are encoded in UTC with nine fractional digits to retain nanoseconds.
+     pub fn to_parquet<P: AsRef<Path>>(
+         &self,
+         path: P,
+@@ -328,7 +331,10 @@ where
+         // Epochs
+         let mut utc_epoch = StringBuilder::new();
+         for s in &states {
+-            utc_epoch.append_value(s.epoch().to_time_scale(TimeScale::UTC).to_isoformat());
++            // to_isoformat() truncates to microseconds; retain Epoch nanoseconds.
++            utc_epoch.append_value(
++                Formatter::new(s.epoch().to_time_scale(TimeScale::UTC), ISO8601_STD).to_string(),
++            );
+         }
+         record.push(Arc::new(utc_epoch.finish()));
+ 
+@@ -434,6 +440,7 @@ where
+     }
+ 
+     /// Export the difference in RIC from of this trajectory compare to the "other" trajectory in parquet format.
++    /// Epochs are encoded in UTC with nine fractional digits to retain nanoseconds.
+     ///
+     /// # Notes
+     /// + The RIC frame accounts for the transport theorem by performing a finite differencing of the RIC frame.
+@@ -553,7 +560,10 @@ where
+         // Epochs (both match for self and others)
+         let mut utc_epoch = StringBuilder::new();
+         for s in &self_states {
+-            utc_epoch.append_value(s.epoch().to_time_scale(TimeScale::UTC).to_isoformat());
++            // to_isoformat() truncates to microseconds; retain Epoch nanoseconds.
++            utc_epoch.append_value(
++                Formatter::new(s.epoch().to_time_scale(TimeScale::UTC), ISO8601_STD).to_string(),
++            );
+         }
+         record.push(Arc::new(utc_epoch.finish()));
+ 

@@ -4,6 +4,8 @@ on:
     paths:
       - 'examples/assurance_coverage_audit.py'
       - 'tests/test_assurance_coverage_audit.py'
+      - 'audits/nyx104/**'
+      - 'tests/test_nyx_104_audit.py'
       - '.github/workflows/assurance-coverage-audit.yml'
   workflow_dispatch:
 permissions:
@@ -20,4 +22,43 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install . pytest
-      - run: python -m pytest -q tests/test_assurance_coverage_audit.py tests/test_nyx_assurance_demo.py tests/test_assurance_service.py
+      - run: python -m pytest -q tests/test_assurance_coverage_audit.py tests/test_nyx_assurance_demo.py tests/test_assurance_service.py tests/test_nyx_104_audit.py
+  native-catalogue-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TARGET_DIR: /tmp/nyx-catalogue-target
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Observe additional finite Nyx cases, including the precision counterexample
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/metalogiclabs/nyx.git "$RUNNER_TEMP/nyx"
+          git -C "$RUNNER_TEMP/nyx" checkout --detach 7d3253506471a7b9ff58e87fbee50e4a025e0b3f
+          cd "$RUNNER_TEMP"
+          python "$GITHUB_WORKSPACE/audits/nyx104/native.py" --root "$RUNNER_TEMP/nyx" --out "$RUNNER_TEMP/native" --lockfile "$GITHUB_WORKSPACE/audits/nyx104/Cargo.lock"
+      - name: Validate actual execution receipts; this does not approve Nyx or a mission tolerance
+        run: python audits/nyx104/native.py --verify-dir "$RUNNER_TEMP/native"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nyx-104-native-observations
+          path: |
+            ${{ runner.temp }}/native/result.json
+            ${{ runner.temp }}/native/stdout.txt
+            ${{ runner.temp }}/native/stderr.txt
+            ${{ runner.temp }}/native/epoch-precision.json
+            ${{ runner.temp }}/native/epoch-precision.tsv
+            ${{ runner.temp }}/native/epoch-precision.stderr
+            ${{ runner.temp }}/native/Cargo.lock
+            ${{ runner.temp }}/native/consumer.bundle
+            ${{ runner.temp }}/native/nonpremium-build-shim.patch
+          if-no-files-found: error

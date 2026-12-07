@@ -5,9 +5,11 @@ on:
       - 'mathgraph_check/**'
       - 'mathgraph/__init__.py'
       - 'tests/test_assurance_service.py'
+      - 'tests/test_claim_discovery.py'
       - 'tests/test_base_install.py'
       - 'examples/assurance_service_demo.py'
       - 'deploy/assurance/**'
+      - 'tests/test_claim_profile.py'
       - 'pyproject.toml'
       - '.github/workflows/assurance-version-service.yml'
   workflow_dispatch:
@@ -26,7 +28,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install . pytest
       - name: Native lifecycle and consolidated assurance regressions
-        run: python -m pytest -q tests/test_assurance_service.py tests/test_mathgraph_casebook.py tests/test_mathgraph_codex_hook.py tests/test_mathgraph_call_discovery.py tests/test_mathgraph_claim_impact.py tests/test_mathgraph_warrant_resolution_core.py tests/test_base_install.py -k 'not scientific_exports'
+        run: python -m pytest -q tests/test_assurance_service.py tests/test_claim_discovery.py tests/test_mathgraph_casebook.py tests/test_mathgraph_codex_hook.py tests/test_mathgraph_call_discovery.py tests/test_mathgraph_claim_impact.py tests/test_mathgraph_warrant_resolution_core.py tests/test_base_install.py -k 'not scientific_exports'
       - name: Exercise the installed CLI outside the source checkout
         env:
           OUTPUT: ${{ runner.temp }}/assurance-service-lifecycle
@@ -55,6 +57,8 @@ jobs:
               raise SystemExit('container did not become ready')
           PY
           docker rm -f assurance
+      - name: Claim inventory evidence profiles
+        run: python -m pytest -q tests/test_claim_profile.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,3 +69,4 @@ jobs:
             ${{ runner.temp }}/assurance-browser.json
             ${{ runner.temp }}/assurance-review.png
           if-no-files-found: error
+

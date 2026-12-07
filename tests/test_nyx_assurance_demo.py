@@ -70,6 +70,9 @@ def test_lifecycle_orchestration_with_explicitly_simulated_cargo(tmp_path, monke
     monkeypatch.setattr(demo, "FIXED", git("rev-parse", "HEAD"))
     monkeypatch.setattr(demo, "FIXED_BLOB", git("hash-object", demo.EXPORTER))
     monkeypatch.setattr(demo, "TEST_BLOB", git("hash-object", demo.TEST))
+    from mathgraph_check import nyx_native
+    for name in ("FIXED", "FIXED_BLOB", "TEST_BLOB"):
+        monkeypatch.setattr(nyx_native, name, getattr(demo, name))
     upstream = root
     if shallow:
         # Match Actions: two individually fetched shallow source revisions.

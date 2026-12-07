@@ -1,0 +1,105 @@
+name: MathGraph Check Nyx capability
+on:
+  pull_request:
+    paths:
+      - 'mathgraph_check/nyx*.py'
+      - 'mathgraph_check/publish_nyx_check.py'
+      - 'mathgraph_check/data/nyx/**'
+      - 'mathgraph_check/claim_profile.py'
+      - 'mathgraph/semantic_validation.py'
+      - 'tests/test_nyx_check.py'
+      - '.github/workflows/check-nyx.yml'
+  workflow_call:
+    inputs:
+      head:
+        type: string
+        required: true
+      pr:
+        type: string
+        required: true
+    secrets:
+      MATHGRAPH_CHECK_APP_PRIVATE_KEY:
+        required: true
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TARGET_DIR: /tmp/mathgraph-nyx-check-target
+      SUBJECT_HEAD: ${{ inputs.head || '7d3253506471a7b9ff58e87fbee50e4a025e0b3f' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install . pytest
+          python -m pytest -q tests/test_nyx_check.py tests/test_nyx_assurance_demo.py tests/test_claim_profile.py tests/test_mathgraph_casebook.py
+          rustup toolchain install 1.100.1 --profile minimal
+      - name: Run installed MathGraph Check without App or model secrets
+        run: |
+          [[ "$SUBJECT_HEAD" =~ ^[a-f0-9]{40}$ ]]
+          git clone --filter=blob:none --no-checkout https://github.com/metalogiclabs/nyx.git "$RUNNER_TEMP/nyx"
+          git -C "$RUNNER_TEMP/nyx" fetch origin "$SUBJECT_HEAD" 7d3253506471a7b9ff58e87fbee50e4a025e0b3f
+          git -C "$RUNNER_TEMP/nyx" checkout --detach "$SUBJECT_HEAD"
+          cd "$RUNNER_TEMP"
+          set +e
+          mathgraph-assure check-nyx --root "$RUNNER_TEMP/nyx" --revision "$SUBJECT_HEAD" --out "$RUNNER_TEMP/nyx-check"
+          verdict=$?
+          set -e
+          [[ "$verdict" -le 2 ]]
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from mathgraph_check.publish_nyx_check import validate
+          report=validate(Path(os.environ['RUNNER_TEMP'])/'nyx-check',os.environ['SUBJECT_HEAD'])
+          # Qualification of this frozen baseline requires actual native results;
+          # Check outcome can still be FAIL and mission obligations UNKNOWN.
+          if os.environ['GITHUB_EVENT_NAME']=='pull_request':
+              assert len(report['execution'])==3
+              assert all(x['complete'] for x in report['execution']), report.get('reason')
+              assert report['evidence_profile']['proposed_inventory']['total']==24
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write((Path(os.environ['RUNNER_TEMP'])/'nyx-check/report.md').read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mathgraph-check-nyx
+          path: ${{ runner.temp }}/nyx-check/
+          if-no-files-found: error
+  publish:
+    needs: native
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathgraph-check-nyx
+          path: nyx-check
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: 5308912
+          private-key: ${{ secrets.MATHGRAPH_CHECK_APP_PRIVATE_KEY }}
+          owner: metalogiclabs
+          repositories: nyx
+          permission-checks: write
+          permission-pull-requests: read
+          permission-contents: read
+      - name: Validate raw results and publish through the existing Check App
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SUBJECT_HEAD: ${{ inputs.head }}
+          SUBJECT_PR: ${{ inputs.pr }}
+        run: python3 -m mathgraph_check.publish_nyx_check --directory nyx-check --pr "$SUBJECT_PR" --head "$SUBJECT_HEAD"

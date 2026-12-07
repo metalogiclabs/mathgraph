@@ -1,0 +1,31 @@
+{
+  "schema": "mathgraph.proposed-export-contract.v1",
+  "status": "AUTHOR_PROPOSED_NOT_OWNER_RATIFIED",
+  "source_repository": "metalogiclabs/nyx",
+  "documentation_revision": "09ab47dd4233ad3b80efc64479bf5339739b5570",
+  "execution_revision": "7d3253506471a7b9ff58e87fbee50e4a025e0b3f",
+  "claims": {
+    "fields": {
+      "source": "nyx-core/src/io/mod.rs:56",
+      "expectation": "For a nonempty homogeneous trajectory and an explicit valid X,VX selection, export has exactly Epoch,X,VX columns.",
+      "test": "selected_fields_are_honored"
+    },
+    "metadata": {
+      "source": "nyx-core/src/io/mod.rs:68",
+      "expectation": "A caller-supplied nonreserved metadata key and its value are retained in the Parquet file metadata.",
+      "test": "user_metadata_is_retained"
+    },
+    "timestamp": {
+      "source": "nyx-core/src/io/mod.rs:71",
+      "expectation": "For a valid UTF-8 .parquet path, enabling timestamps changes the filename, retains its stem prefix and extension, and writes that returned path.",
+      "test": "enabled_timestamp_changes_filename"
+    },
+    "range_without_step": {
+      "source": "nyx-core/src/io/mod.rs:59-66",
+      "expectation": "Omitting step while selecting the full stored epoch range preserves every stored epoch, including nonuniform interior epochs.",
+      "test": "range_without_step_preserves_stored_epochs",
+      "interpretation_boundary": "Author interpretation of the documented every-state default across range options. Native counterexample does not establish independent owner agreement."
+    }
+  },
+  "boundary": "Finite author-proposed contract. No owner completeness, independence, mission adequacy or advantage over equally informed CI is established."
+}
