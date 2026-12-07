@@ -2,7 +2,7 @@ name: MathGraph mention demo
 on:
   issue_comment:
     types: [created]
-  pull_request_target:
+  pull_request:
     types: [synchronize]
 permissions:
   contents: read
@@ -133,7 +133,11 @@ jobs:
           retention-days: 14
 
   withdraw-stale-results:
-    if: github.event_name == 'pull_request_target' && github.repository == 'metalogiclabs/mathgraph'
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.repository == 'metalogiclabs/mathgraph' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
@@ -147,11 +151,13 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 64cba8b569dede1fba266e0ec066e524a00c139c
+          ref: 589591f9b487e7c618fb7a3da1591bb08948c12e
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - name: Verify the trusted withdrawal controller
+        run: node --test integrations/mathgraph-check-github/mention-*.test.mjs
       - name: Select the configured publisher
         id: publisher
         env:
