@@ -111,9 +111,16 @@ export async function withdrawDemoComments({api,root,number}){
  }
  return count;
 }
+export function withdrawalEvent(eventName,event){
+ return eventName==='pull_request'&&event.action==='synchronize'
+  &&event.repository?.full_name===repository
+  &&event.pull_request?.head?.repo?.full_name===repository
+  &&event.pull_request?.base?.repo?.full_name===repository
+  &&Number.isSafeInteger(event.number)&&event.number>0;
+}
 async function main(){
- const event=JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8'));const withdrawal=process.env.GITHUB_EVENT_NAME==='pull_request_target'&&event.action==='synchronize';const command=demoCommand(event,{attempt:Number(process.env.GITHUB_RUN_ATTEMPT)});if(!command&&!withdrawal)return;
- ensure(process.env.GITHUB_REPOSITORY===repository&&['issue_comment','pull_request_target'].includes(process.env.GITHUB_EVENT_NAME),'INVALID_ACTION_CONTEXT');
+ const event=JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8'));const withdrawal=withdrawalEvent(process.env.GITHUB_EVENT_NAME,event);const command=demoCommand(event,{attempt:Number(process.env.GITHUB_RUN_ATTEMPT)});if(!command&&!withdrawal)return;
+ ensure(process.env.GITHUB_REPOSITORY===repository&&['issue_comment','pull_request'].includes(process.env.GITHUB_EVENT_NAME),'INVALID_ACTION_CONTEXT');
  ensure(reservationCents(policy)<=25,'BUDGET_CONFIGURATION_INVALID');
  const auth=publicationAuth(process.env),botLogin=auth.botLogin;
  const root='/repos/'+repository;
