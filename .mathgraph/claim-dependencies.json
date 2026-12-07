@@ -3,7 +3,11 @@
   "claims": {
     "alternative-support": "A claim retains support until its last independent route is withdrawn",
     "unrooted-cycle": "A cycle without independent evidence stays unknown",
-    "empty-merkle-root": "The empty Merkle tree has a stable root"
+    "empty-merkle-root": "The empty Merkle tree has a stable root",
+    "strict-witness": "Ambiguous and unreadable witness observations yield an indeterminate gate",
+    "partial-observation-retry": "The monitor retries a partially observed claim while retaining its known mismatch",
+    "base-kernel-import": "The installed base kernel imports without the scientific extras",
+    "generated-call-replay": "Reviewed reference calls detect loss of keyword and iterator behavior through the installed gate"
   },
   "routes": [
     {
@@ -17,6 +21,22 @@
     {
       "conclusion": "empty-merkle-root",
       "inputs": ["mathgraph/merkle.py", "mathgraph/hashing.py", "tests/test_integrity.py"]
+    },
+    {
+      "conclusion": "strict-witness",
+      "inputs": ["mathgraph_check/casebook.py", "mathgraph_check/codex_hook.py", "tests/test_mathgraph_casebook.py"]
+    },
+    {
+      "conclusion": "partial-observation-retry",
+      "inputs": ["mathgraph_check/casebook.py", "mathgraph_check/codex_hook.py", "mathgraph_check/assurance_history.py", "tests/test_mathgraph_casebook.py"]
+    },
+    {
+      "conclusion": "base-kernel-import",
+      "inputs": ["pyproject.toml", "mathgraph/__init__.py", "tests/test_base_install.py"]
+    },
+    {
+      "conclusion": "generated-call-replay",
+      "inputs": ["pyproject.toml", "mathgraph_check/call_discovery.py", "mathgraph_check/call_observations.py", "mathgraph_check/codex_hook.py", "mathgraph_check/casebook.py", "tests/test_mathgraph_call_discovery.py"]
     }
   ]
 }

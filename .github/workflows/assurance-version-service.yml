@@ -1,0 +1,67 @@
+name: Assurance version service
+on:
+  pull_request:
+    paths:
+      - 'mathgraph_check/**'
+      - 'mathgraph/__init__.py'
+      - 'tests/test_assurance_service.py'
+      - 'tests/test_base_install.py'
+      - 'examples/assurance_service_demo.py'
+      - 'deploy/assurance/**'
+      - 'pyproject.toml'
+      - '.github/workflows/assurance-version-service.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installed-service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install . pytest
+      - name: Native lifecycle and consolidated assurance regressions
+        run: python -m pytest -q tests/test_assurance_service.py tests/test_mathgraph_casebook.py tests/test_mathgraph_codex_hook.py tests/test_mathgraph_call_discovery.py tests/test_mathgraph_claim_impact.py tests/test_mathgraph_warrant_resolution_core.py tests/test_base_install.py -k 'not scientific_exports'
+      - name: Exercise the installed CLI outside the source checkout
+        env:
+          OUTPUT: ${{ runner.temp }}/assurance-service-lifecycle
+        run: |
+          cd "$RUNNER_TEMP"
+          python "$GITHUB_WORKSPACE/examples/assurance_service_demo.py" --directory "$OUTPUT"
+      - name: Browser review, comparison, export and revision mismatch
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          python tests/assurance_browser_roundtrip.py --receipt "$RUNNER_TEMP/assurance-browser.json" --screenshot "$RUNNER_TEMP/assurance-review.png"
+      - name: Build and smoke-test the persistent service container
+        run: |
+          docker build -f deploy/assurance/Dockerfile -t mathgraph-assurance:test .
+          docker run -d --name assurance -p 127.0.0.1:8766:8766 -e MATHGRAPH_ASSURANCE_ADMIN_TOKEN=qualification-only-not-a-deployment-secret -v assurance-data:/data mathgraph-assurance:test
+          python - <<'PY'
+          import json, time, urllib.request
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen('http://127.0.0.1:8766/health', timeout=2) as r:
+                      assert json.load(r)['status'] == 'ready'
+                  break
+              except OSError:
+                  time.sleep(1)
+          else:
+              raise SystemExit('container did not become ready')
+          PY
+          docker rm -f assurance
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: assurance-service-lifecycle
+          path: |
+            ${{ runner.temp }}/assurance-service-lifecycle/qualification.json
+            ${{ runner.temp }}/assurance-service-lifecycle/history.json
+            ${{ runner.temp }}/assurance-browser.json
+            ${{ runner.temp }}/assurance-review.png
+          if-no-files-found: error

@@ -1,5 +1,11 @@
 # MathGraph
 
+## Version control for assurance
+
+MathGraph now includes an installable assurance history service over its existing adopted-witness engine. Teams can record requirement versions and Git identities, publish fresh observations, compare branches, withdraw support selectively, and review the history in a browser. Start with the [service installation and verification boundary](docs/assurance-version-service.md), or run the [installed lifecycle trial](examples/assurance_service_demo.py).
+
+The service records authenticated producer observations within declared scope. It does not infer universal correctness or unresolved human intent from passing examples.
+
 MathGraph is a research-stage **verification-aware mathematical knowledge network**, developed by [Metalogic Labs](https://metalogiclabs.xyz). It publishes source-pinned mathematical objects, independently qualified **bounded** evidence, and portable local consumers. It does not replace Lean's kernel or claim to prove every indexed declaration.
 
 **A source index is not an independent proof check.** Mathematical structure, historical verification, current applicability, and action authority remain separate.

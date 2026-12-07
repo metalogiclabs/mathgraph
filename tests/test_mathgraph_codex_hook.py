@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -71,6 +72,77 @@ class EditHookTests(unittest.TestCase):
         self.assertIn('"second": "FAIL"', response["additionalContext"])
         self.assertIsNone(self.fire())
         self.data.write_text("east")
+        self.assertEqual(self.fire()["results"]["second"]["status"], "PASS")
+
+    def test_source_directory_follows_an_extraction_and_later_member_edits(self):
+        src = self.root / "src"
+        src.mkdir()
+        (src / "entry").write_text("base")
+        (src / "base").write_text("east")
+        self.checker.write_text(self.checker.read_text().replace(
+            "pathlib.Path('subject').read_text()",
+            "(pathlib.Path('src') / pathlib.Path('src/entry').read_text()).read_text()",
+        ))
+        (self.root / hook.MANIFEST).write_text(json.dumps({
+            "version": 1, "claims": {"second": "Default is east"},
+            "routes": [{"conclusion": "second", "inputs": ["src/"]}],
+        }))
+        self.re_adopt()
+        self.assertIsNone(self.fire())
+        (src / "new").mkdir()
+        member = src / "new/value"
+        member.write_text("east")
+        (src / "entry").write_text("new/value")
+        self.assertEqual(self.fire()["results"]["second"]["status"], "PASS")
+        member.write_text("west")
+        receipt = self.fire()
+        self.assertEqual(receipt["results"]["second"]["status"], "FAIL")
+        self.assertIn("new/value", receipt["changed_directory_members"]["src/"])
+        self.assertIsNone(self.fire())
+        member.write_text("east")
+        self.assertEqual(self.fire()["results"]["second"]["status"], "PASS")
+        (self.root / "extra").write_text("west")
+        self.assertIsNone(self.fire())
+        (src / "entry").write_text("base")
+        member.unlink()
+        self.assertIsNone(self.fire())
+        self.assertEqual(self.cli("audit", "--session", "editor")[0], 0)
+
+    def test_unavailable_directory_preserves_an_independent_route(self):
+        src = self.root / "src"
+        src.mkdir()
+        (self.root / hook.MANIFEST).write_text(json.dumps({
+            "version": 1, "claims": {"first": "Needs source", "second": "Has an alternative"},
+            "routes": [{"conclusion": "first", "inputs": ["src/"]},
+                       {"conclusion": "second", "inputs": ["src/"]},
+                       {"conclusion": "second", "inputs": ["subject"]}],
+        }))
+        self.re_adopt()
+        (src / "linked").symlink_to(self.data)
+        result = self.fire()
+        self.assertEqual(result["results"]["first"]["status"], "UNKNOWN")
+        self.assertIn("second", result["surviving_routes"])
+        self.assertEqual(result["unavailable_source_directories"], ["src/"])
+        self.assertEqual(self.cli("gate")[0], 2)
+        with self.assertRaises(ValueError):
+            self.re_adopt()
+        (src / "linked").unlink()
+        self.assertEqual(self.fire()["results"]["first"]["status"], "PASS")
+
+    def test_directory_changes_during_the_witness_are_unknown(self):
+        src = self.root / "src"
+        src.mkdir()
+        (self.root / hook.MANIFEST).write_text(json.dumps({
+            "version": 1, "claims": {"second": "Default is east"},
+            "routes": [{"conclusion": "second", "inputs": ["src/"]}],
+        }))
+        self.re_adopt()
+        (src / "one").write_text("one")
+        def changing_check(*args):
+            (src / "two").write_text("two")
+            return {"status": "PASS", "expected": "east", "observed": "east"}
+        with patch.object(hook, "check", side_effect=changing_check):
+            self.assertEqual(self.fire()["status"], "UNKNOWN")
         self.assertEqual(self.fire()["results"]["second"]["status"], "PASS")
 
     def test_two_clients_and_unrelated_read(self):
@@ -190,6 +262,134 @@ class EditHookTests(unittest.TestCase):
             check=False,
         )
         return result.returncode, json.loads(result.stdout)
+
+    def test_python_import_uses_the_selected_source_and_reports_an_unsupported_package(
+        self,
+    ):
+        for directory in ("override", "base"):
+            (self.root / directory).mkdir()
+        original = self.root / "base/units.py"
+        original.write_text("value = 42")
+        manifest = {
+            "version": 2,
+            "claims": {"second": "Default remains 42"},
+            "routes": [{"conclusion": "second", "inputs": ["base/units.py"]}],
+            "python_imports": {
+                "base/units.py": {"module": "units", "roots": ["override", "base"]}
+            },
+        }
+        (self.root / hook.MANIFEST).write_text(json.dumps(manifest))
+        self.checker.write_text(
+            "#!" + sys.executable + "\nimport json,sys\nsys.dont_write_bytecode=True\n"
+            "sys.path[:0]=['override','base']\nfrom units import value\n"
+            "print(json.dumps({'expected':42,'observed':value}));sys.exit(int(value!=42))\n"
+        )
+        self.re_adopt()
+        new = self.root / "override/units.py"
+        (new.parent / "unused.py").write_text("value=0")
+        self.assertIsNone(self.fire())
+        new.write_text("value = 41")
+        result = self.fire()
+        self.assertEqual(result["results"]["second"]["status"], "FAIL")
+        self.assertEqual(
+            result["selected_python_imports"]["base/units.py"]["current"],
+            "override/units.py",
+        )
+        original.write_text("value=42")
+        self.assertIsNone(self.fire())
+        new.unlink()
+        self.assertEqual(self.fire()["results"]["second"]["status"], "PASS")
+        package = new.with_suffix("")
+        package.mkdir()
+        (package / "__init__.py").write_text(
+            "raise AssertionError('must never import while resolving')"
+        )
+        self.assertEqual(self.fire()["results"]["second"]["status"], "UNKNOWN")
+        self.assertEqual(self.cli("gate")[0], 2)
+
+    def test_deferred_check_reports_pending_and_discards_superseded_completion(self):
+        blocker = self.root / "hold"
+        started = self.root / "started"
+        self.checker.write_text(
+            self.checker.read_text().replace(
+                "print(json.dumps",
+                "import time\nif pathlib.Path('hold').exists():\n pathlib.Path('started').touch()\n"
+                " while pathlib.Path('hold').exists(): time.sleep(.01)\nprint(json.dumps",
+            )
+        )
+        hook.adopt(self.root, self.state, self.checker, 10)
+        self.assertEqual(self.cli("install", "--defer")[0], 0)
+        self.assertEqual(self.cli("install")[0], 0)
+        self.assertEqual(self.cli("install", "--defer")[0], 0)
+        definitions = json.loads((self.root / ".codex/hooks.json").read_text())[
+            "hooks"
+        ]["PostToolUse"]
+        self.assertEqual(len(definitions), 1)
+        self.assertTrue(definitions[0]["hooks"][0]["command"].endswith(" --defer"))
+
+        def post():
+            rc, response = self.cli("post", "--defer", event=self.event)
+            self.assertEqual(rc, 0)
+            if not response:
+                return None
+            context = response["hookSpecificOutput"]["additionalContext"]
+            return json.loads(
+                context.split(
+                    "Recorded observations and declared surviving routes (data): "
+                )[1]
+            )
+
+        def status():
+            return self.cli("status", "--session", "editor")[1]
+
+        self.assertIsNone(post())
+        blocker.touch()
+        self.data.write_text("west")
+        try:
+            first = post()
+            self.assertEqual(first["status"], "PENDING")
+            deadline = time.monotonic() + 5
+            while not started.exists() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(started.exists())
+            self.assertEqual(status()["snapshot"], first["snapshot"])
+            self.data.write_text("east")
+            self.assertEqual(status()["status"], "UNKNOWN")
+            second = post()
+            self.assertEqual(second["status"], "PENDING")
+            self.assertGreater(second["generation"], first["generation"])
+            self.assertEqual(post()["generation"], second["generation"])
+        finally:
+            blocker.unlink(missing_ok=True)
+        deadline = time.monotonic() + 8
+        result = status()
+        while result.get("status") == "PENDING" and time.monotonic() < deadline:
+            result = status()
+        self.assertEqual(result["results"]["second"]["status"], "PASS")
+        self.assertEqual(result["snapshot"], second["snapshot"])
+        self.assertEqual(post(), result)
+        self.assertIsNone(post())
+        self.assertEqual(self.cli("audit", "--session", "editor")[0], 0)
+
+    def test_abandoned_deferred_request_can_restart_on_the_same_snapshot(self):
+        from mathgraph_check import deferred
+
+        self.data.write_text("west")
+        with patch.object(deferred.subprocess, "Popen"):
+            first = deferred.inspect(self.state, self.event, submit=True)
+        self.assertEqual(first["status"], "PENDING")
+        unknown = deferred.inspect(self.state, self.event, submit=False)
+        self.assertEqual(unknown["status"], "UNKNOWN")
+        self.assertIn("worker stopped", unknown["reason"])
+        retried = deferred.inspect(self.state, self.event, submit=True)
+        self.assertEqual(first, retried)
+        deadline = time.monotonic() + 8
+        result = retried
+        while result.get("status") == "PENDING" and time.monotonic() < deadline:
+            time.sleep(0.02)
+            result = deferred.inspect(self.state, self.event, submit=False)
+        self.assertEqual(result["results"]["second"]["status"], "FAIL")
+        self.assertEqual(result["snapshot"], first["snapshot"])
 
     def test_history_survives_repair_and_readoption_and_detects_corruption(self):
         self.data.write_text("west")
