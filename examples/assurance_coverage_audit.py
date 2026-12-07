@@ -45,6 +45,8 @@ def audit(directory):
         event = events[stage["head"]]
         if event["source"]["commit"] != stage["commit"] or event["reason"] != label:
             raise ValueError("reported stage does not match retained history")
+        if not event["contract"]["unresolved"]:
+            raise ValueError("repository adequacy was silently resolved")
         ci = {}
         for claim, baseline in event["contract"]["baseline"].items():
             observations = indexed.get((stage["commit"], baseline["case"]), set())
@@ -54,6 +56,10 @@ def audit(directory):
         comparisons.append({"stage": label, "claims": ci, "status": aggregate(ci.values())})
     panels = {}
     for panel, rows in report["matrix"].items():
+        for name, row in rows.items():
+            stage = report["events"][panel + ":" + name]
+            if row["declared_status"] != stage["status"] or row["claims"] != stage["claims"]:
+                raise ValueError("coverage matrix contradicts the audited native stage")
         failures = [name for name, row in rows.items() if row["declared_status"] == "FAIL"]
         misses = [name for name, row in rows.items() if row["declared_status"] == "PASS"]
         unknowns = [name for name, row in rows.items() if row["declared_status"] == "UNKNOWN"]
@@ -66,6 +72,9 @@ def audit(directory):
         raise ValueError("claimed coverage gap lacks a native separating holdout")
     if report["repository_adequacy"] != "UNRESOLVED":
         raise ValueError("finite samples improperly promoted repository adequacy")
+    if (report["harmless_control"] != report["events"]["harmless-documentation"]["status"]
+            or report["build_error_control"] != report["events"]["native-build-error"]["status"]):
+        raise ValueError("reported controls contradict audited native stages")
     rejected = (directory / "rejected-expansion.txt").read_text()
     if "409" not in rejected or "review" not in rejected:
         raise ValueError("missing rejection of unreviewed coverage expansion")
