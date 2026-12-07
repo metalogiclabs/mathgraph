@@ -59,7 +59,9 @@ jobs:
       RUSTUP_TOOLCHAIN: '1.100.1'
       CARGO_BUILD_JOBS: '2'
       CARGO_TARGET_DIR: /tmp/mathgraph-nyx-check-target
-      SUBJECT_HEAD: ${{ inputs.head || '7d3253506471a7b9ff58e87fbee50e4a025e0b3f' }}
+      # Exercise the retained precision fixture in PR qualification. Explicit
+      # service dispatches remain bound to their caller-supplied exact head.
+      SUBJECT_HEAD: ${{ inputs.head || '66a3fadb8de682f7fcd03c26e40ea1a97dab0d62' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
