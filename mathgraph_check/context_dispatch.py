@@ -27,7 +27,7 @@ def dispatch(raw):
     subject = resolve_subject(request["pr"], request["head"])
     subprocess.run(["gh", "workflow", "run", "check-context-distinction.yml", "--repo", "metalogiclabs/mathgraph",
                     "--ref", "main", "--json"],
-                   input=json.dumps({"publish": True, "pr": str(request["pr"]), "head": request["head"]}),
+                   input=json.dumps({"publish": "true", "pr": str(request["pr"]), "head": request["head"]}),
                    text=True, check=True)
     return {"request": request, "subject": subject, "dispatch": "ACCEPTED_BY_GITHUB_CLI",
             "boundary": "Dispatch acceptance is not native execution or App publication; verify the resulting run and check."}
