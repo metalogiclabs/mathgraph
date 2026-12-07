@@ -168,3 +168,6 @@ dispatcher has no App key and executes no subject code. Dispatch acceptance,
 native execution, publication and independent App readback remain separate
 evidence states. This durable entry also works when the browser dispatch form
 is unavailable.
+
+
+The live lifecycle also accepts the owned repair fork `metalogiclabs/cantools`. The exact declared repository and commit travel through checkout, raw observations, independent reconstruction and App publication receipt. Only upstream cantools and this owned fork are allowed. A repaired finite PASS remains neutral in GitHub while independent owner review is pending.

@@ -164,6 +164,7 @@ def main(argv=None):
     source.add_argument("--root", type=Path, help="clean trusted cantools checkout; executes the packaged native collector")
     parser.add_argument("--python", default=sys.executable, help="native interpreter with cantools dependencies installed")
     parser.add_argument("--timeout", type=int, default=90)
+    parser.add_argument("--repository", default="cantools/cantools", choices=["cantools/cantools", "metalogiclabs/cantools"])
     parser.add_argument("--revision", required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -178,7 +179,7 @@ def main(argv=None):
                 observed = Path(work) / "observations.json"
                 native = subprocess.run([args.python, "-I", "-B", str(Path(context_cantools.__file__).resolve()),
                                          "--root", str(args.root.resolve()), "--revision", args.revision,
-                                         "--callbacks", "--out", str(observed)], capture_output=True, timeout=args.timeout)
+                                         "--repository", args.repository, "--callbacks", "--out", str(observed)], capture_output=True, timeout=args.timeout)
                 if native.returncode:
                     raise ValueError("native collector failed: " + native.stderr.decode("utf-8", "replace")[-500:])
                 raw = observed.read_bytes()

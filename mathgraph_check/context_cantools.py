@@ -46,7 +46,9 @@ def project(database):
             for message in database.messages]
 
 
-def collect(root, *, callbacks=False):
+def collect(root, *, callbacks=False, repository="cantools/cantools"):
+    if repository not in {"cantools/cantools", "metalogiclabs/cantools"}:
+        raise ValueError("unsupported collector repository")
     root = root.resolve()
     revision = git(root, "rev-parse", "HEAD")
     if git(root, "status", "--porcelain"):
@@ -123,7 +125,7 @@ def collect(root, *, callbacks=False):
     if git(root, "rev-parse", "HEAD") != revision or git(root, "status", "--porcelain"):
         raise ValueError("source changed during collection")
     source = root / "src/cantools/database/__init__.py"
-    return {"schema": "mathgraph.context-observations.v1", "repository": "cantools/cantools",
+    return {"schema": "mathgraph.context-observations.v1", "repository": repository,
             "revision": revision, "source_tree": git(root, "rev-parse", "HEAD^{tree}"),
             "entrypoint_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
             "runtime": {"python": platform.python_version(),
@@ -140,11 +142,12 @@ if __name__ == "__main__":
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--repository", default="cantools/cantools", choices=["cantools/cantools", "metalogiclabs/cantools"])
     parser.add_argument("--callbacks", action="store_true")
     args = parser.parse_args()
     if git(args.root.resolve(), "rev-parse", "HEAD") != args.revision:
         raise ValueError("source differs from the requested revision")
-    data = collect(args.root, callbacks=args.callbacks)
+    data = collect(args.root, callbacks=args.callbacks, repository=args.repository)
     with args.out.open("x") as target:
         json.dump(data, target, indent=2, allow_nan=False)
         target.write("\n")
