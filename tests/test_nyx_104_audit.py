@@ -1,6 +1,7 @@
 """Guard complete accounting and distinguish observations from missing execution."""
 import csv
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -58,3 +59,11 @@ def test_annotation_review_preserves_all_prompt_ids_and_open_residuals():
 def test_no_whole_family_pass_status_is_available():
     assert "PASS" not in audit.STATUSES
     assert "FULLY_COVERED" not in audit.STATUSES
+
+
+def test_consistent_but_unexecuted_receipt_cannot_qualify_the_native_job(tmp_path):
+    (tmp_path / "stdout.txt").write_text("error: compiler unavailable")
+    (tmp_path / "result.json").write_text(json.dumps({"status": "UNKNOWN", "complete": False,
+        "returncode": 101, "upstream": native.demo.FIXED, "cases": []}))
+    with pytest.raises(ValueError, match="complete executed case roster"):
+        native.verify_artifacts(tmp_path)

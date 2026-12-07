@@ -35,6 +35,8 @@ def summarize(returncode, stdout):
 def verify_artifacts(directory):
     report = json.loads((directory / "result.json").read_text())
     status, complete, actual = summarize(report["returncode"], (directory / "stdout.txt").read_text())
+    if not complete or status == "UNKNOWN":
+        raise ValueError("native receipt must contain the complete executed case roster")
     if (status != report["status"] or complete != report["complete"] or report["upstream"] != demo.FIXED
             or [{"name": name, "status": "PASS" if s == "ok" else "FAIL"} for name, s in actual] != report["cases"]):
         raise ValueError("native receipt disagrees with its execution")
@@ -45,6 +47,13 @@ def verify_artifacts(directory):
         raise ValueError("precision observation incomplete")
     if [int(r["delta_ns"]) for r in rows] != [r["delta_ns"] for r in precision["observations"]]:
         raise ValueError("precision receipt disagrees with native output")
+    if any(int(r["delta_ns"]) != int(r["observed_fraction_ns"]) - int(r["input_fraction_ns"]) for r in rows):
+        raise ValueError("precision delta contradicts the observed epochs")
+    # This workflow qualifies a frozen observation, not a passing Nyx requirement.
+    failed = [name for name, value in actual if value == "FAILED"]
+    if (status != "FAIL" or failed != ["fractional_utc_epoch"] or precision["status"] != "OBSERVED_LOSS"
+            or any(int(r["observed_fraction_ns"]) != (int(r["input_fraction_ns"]) // 1000) * 1000 for r in rows)):
+        raise ValueError("frozen precision observation changed; retain and reassess the new evidence")
     return {"status": "OBSERVATIONS_CHECKED", "roundtrip_outcome": status,
             "executed_cases": len(actual), "precision_observations": len(rows),
             "mission_precision_requirement": "UNASSESSED"}
