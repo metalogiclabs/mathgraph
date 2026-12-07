@@ -130,3 +130,9 @@ python examples/assurance_service_demo.py --directory /tmp/mathgraph-assurance-t
 The trial creates an illustrative Git consumer, starts the installed HTTP service, adopts three claims, observes a regression, selectively withdraws evidence, repairs the code, rejects an unreviewed requirement change, records its reviewed adoption, exports/verifies history and checks a database backup. It stops the service when done. It does not represent independent customer adoption or demonstrated commercial benefit.
 
 Remaining operational scope: individual identities and approval roles, independently anchored receipts, large-history pagination, notifications, managed hosting and an independent-team adoption trial. These remain explicit release limits, rather than being inferred from successful fixture runs.
+## Browse the candidate catalogue
+
+Use `mathgraph-assure catalogue --prompt 101 --format markdown` to navigate from
+a candidate gap to existing checks, Actions, pinned examples and limitations.
+See [the catalogue index and inventory](assurance-catalogue.md). This read-only
+command does not alter project contracts or turn references into verified claims.
