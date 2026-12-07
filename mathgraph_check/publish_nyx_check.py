@@ -7,10 +7,23 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
+import time
 from .casebook import parse
 from .nyx_check import PROFILE, inventory, digest, classify, PANELS, report_markdown
 from .claim_profile import profile
 from .publish_claim_impact import api, APP_ID
+
+
+def readback_check(endpoint):
+ # GitHub may briefly return 404 immediately after creating a check. Retry only
+ # this read; never retry POST and accidentally create duplicate publications.
+ for attempt in range(3):
+  try:
+   return api(endpoint)
+  except subprocess.CalledProcessError:
+   if attempt == 2: raise
+   time.sleep(1 << attempt)
 
 
 def validate(directory, revision):
@@ -54,7 +67,7 @@ def publish(directory, number, head):
           'status':'completed','conclusion':conclusion,'details_url':url,
           'output':{'title':report['status']+' · bounded Nyx export obligations','summary':summary}}
  saved=api(f'repos/{repository}/check-runs',method='POST',body=payload)
- check=api(f'repos/{repository}/check-runs/{saved["id"]}')
+ check=readback_check(f'repos/{repository}/check-runs/{saved["id"]}')
  if check['app']['id']!=APP_ID or check['head_sha']!=head or check['output']['summary']!=summary:
   raise RuntimeError('App Check readback mismatch')
  return check['html_url']
