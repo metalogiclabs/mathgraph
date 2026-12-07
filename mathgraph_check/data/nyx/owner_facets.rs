@@ -19,7 +19,12 @@ fn epoch_residuals_for_eight_fractions() {
         let p=input.to_parquet(path("precision"),ExportCfg::default()).unwrap();
         let out=Traj::<Spacecraft>::from_parquet(&p).unwrap();
         assert_eq!(out.states.len(),input.states.len());
-        for (a,b) in input.states.iter().zip(&out.states) { max_ns=max_ns.max((b.orbit.epoch-a.orbit.epoch).total_nanoseconds().abs()); }
+        for (row,(a,b)) in input.states.iter().zip(&out.states).enumerate() {
+            let expected=a.orbit.epoch.to_tai_duration().total_nanoseconds();
+            let observed=b.orbit.epoch.to_tai_duration().total_nanoseconds();
+            println!("PRECISION_SAMPLE\tutc-{ns}-{row}\t{expected}\t{observed}\tns");
+            max_ns=max_ns.max((observed-expected).abs());
+        }
         std::fs::remove_file(p).unwrap();
     }
     println!("MEASURED max_abs_epoch_error_ns={max_ns}; owner budget not supplied");
