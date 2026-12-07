@@ -9,13 +9,14 @@ from mathgraph.semantic_validation import (
     check_formal_verification_not_informal_solution, validate_claim_translation,
     SemanticValidationReceipt, SemanticValidationStatus, TranslationAssumption,
     check_semantic_validation_required, replay_semantic_validation, semantic_subject_hash,
+    VALIDATION_EVIDENCE_TYPES,
 )
 
 
 @pytest.mark.parametrize("statement", [
     "forall n, transform n = n", "forall n, 0 < n -> transform n = n",
 ])
-@pytest.mark.parametrize("kind", ["theorem_statement_match", "human_review"])
+@pytest.mark.parametrize("kind", sorted(VALIDATION_EVIDENCE_TYPES))
 def test_evidence_label_alone_never_validates(statement, kind):
     report = validate_claim_translation(
         InformalClaim("i", "Preserve every natural counter, including zero."),
@@ -32,6 +33,12 @@ def test_bare_validated_status_cannot_claim_informal_solution():
         "semantic_validation_status": "VALIDATED",
     })
     assert not report.ok
+
+
+def test_optional_semantic_metadata_cannot_retain_a_validated_label():
+    result = check_semantic_validation_required({"informal_claim_id": "i"},
+        {"status": "VALIDATED", "ok": True})
+    assert result.status != SemanticValidationStatus.VALIDATED
 
 
 def claims():
@@ -128,3 +135,14 @@ def test_duplicate_evidence_or_changed_report_is_not_admitted():
     data = deepcopy(checked_report().to_dict())
     data["request"]["formal"]["statement"] = "Different target"
     assert not replay_semantic_validation(data, comparison).ok
+
+
+@pytest.mark.parametrize("status", [s for s in SemanticValidationStatus if s != SemanticValidationStatus.VALIDATED])
+def test_producer_ok_boolean_cannot_override_nonvalidated_status(status):
+    data = checked_report().to_dict()
+    data["status"] = status.value
+    data["ok"] = True
+    assert not replay_semantic_validation(data, comparison).ok
+    payload = {"formal_verified": True, "claims_informal_solution": True,
+               "informal_claim": claims()[0].to_dict(), "formal_claim": claims()[1].to_dict()}
+    assert not check_formal_verification_not_informal_solution(payload, report=data, verifier=comparison).ok

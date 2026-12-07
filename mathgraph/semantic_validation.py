@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from copy import deepcopy
 import re
@@ -245,7 +245,8 @@ def replay_semantic_validation(report, verifier: SemanticVerifier | None = None)
     """Replay serialized comparison requests; a stored VALIDATED is insufficient."""
     current = _report_from_any(report)
     if current.status != SemanticValidationStatus.VALIDATED:
-        return current
+        # Persisted producer booleans cannot override a nonvalidated status.
+        return replace(current, ok=False)
     if not current.request or verifier is None:
         return SemanticValidationReport(SemanticValidationStatus.PARTIAL, False,
             (_violation("comparison_not_replayed", "A stored status requires fresh comparison by a configured verifier."),))
@@ -275,8 +276,9 @@ def check_semantic_validation_required(entry: Any, report: SemanticValidationRep
             return SemanticValidationReport(SemanticValidationStatus.MISSING, False,
                 (_violation("informal_claim_missing", "Claiming an informal solution requires an identified requirement."),))
         return SemanticValidationReport(SemanticValidationStatus.MISSING, True)
+    # Even optional documentary metadata must not retain an unchecked VALIDATED.
+    current = replay_semantic_validation(current, verifier)
     if claims_solution:
-        current = replay_semantic_validation(current, verifier)
         expected_id = data.get("informal_claim_id") or data.get("metadata", {}).get("informal_claim_id")
         if current.ok and current.informal_claim_id != expected_id:
             current = SemanticValidationReport(SemanticValidationStatus.REJECTED, False,
@@ -371,7 +373,8 @@ def _parse_report(value):
         status=SemanticValidationStatus(str(data.get("status", data.get("semantic_validation_status", "MISSING")))),
         ok=bool(data.get("ok", False)),
         evidence_refs=tuple(str(x) for x in data.get("evidence_refs", data.get("semantic_validation_evidence_refs", ())) or ()),
-        assumptions=tuple(TranslationAssumption(str(x.get("assumption_id", "")), str(x.get("description", "")), str(x.get("status", "ASSUMED"))) for x in data.get("translation_assumptions", ()) if isinstance(x, dict)),
+        assumptions=tuple(TranslationAssumption(**x) for x in data.get("translation_assumptions", ())),
+        violations=tuple(SemanticValidationViolation(**x) for x in data.get("violations", ())),
         informal_claim_id=str(data.get("informal_claim_id", "")),
         formal_claim_id=str(data.get("formal_claim_id", "")),
         request=deepcopy(data.get("request", {})),

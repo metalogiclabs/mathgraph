@@ -112,7 +112,8 @@ def validate_lawbook_acceptance(
         semantic_report = _semantic_report_from_manifest(manifest_obj, entry_obj)
         semantic_check = check_semantic_validation_required({**entry_obj.to_dict(), "metadata": entry_obj.metadata}, semantic_report,
                                                             verifier=semantic_verifier)
-        violations.extend(_semantic_violations(semantic_check))
+        if entry_obj.metadata.get("claims_informal_solution"):
+            violations.extend(_semantic_violations(semantic_check))
         semantic_report = semantic_check
     else:
         semantic_report = SemanticValidationReport(SemanticValidationStatus.MISSING, True)
@@ -238,6 +239,7 @@ def _semantic_report_from_manifest(manifest: EvidenceManifest, entry: LawbookEnt
                 and report.informal_claim_id == manifest.informal_claim_id
                 and report.formal_claim_id == manifest.formal_claim_id
                 and report.formal_claim_id == manifest.claim_id
+                and all(r.source_hash in manifest.artifact_hashes for r in report.receipts)
                 and report.evidence_refs == manifest.semantic_validation_evidence_refs
                 and tuple(a.to_dict() for a in report.assumptions) == manifest.translation_assumptions):
             return report
