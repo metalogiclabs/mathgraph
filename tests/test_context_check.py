@@ -225,3 +225,16 @@ def test_live_subject_resolution_rejects_unsupported_declarations(monkeypatch, c
     monkeypatch.setattr(app, "api", api)
     with pytest.raises(ValueError, match='declare'):
         app.resolve_subject(1, 'c' * 40)
+
+
+@pytest.mark.parametrize('repository', ['cantools/cantools', 'metalogiclabs/cantools'])
+def test_publication_binds_source_repository(tmp_path, repository):
+    data = collected(sorted(app.DIMENSIONS))
+    data['repository'] = repository
+    out = tmp_path / 'subject'
+    check.write_report(json.dumps(data).encode(), REVISION, out)
+    result = app.payload(out, REVISION, 'c' * 40, 'https://example.org/run', repository)
+    assert repository in result['output']['summary']
+    other = 'metalogiclabs/cantools' if repository == 'cantools/cantools' else 'cantools/cantools'
+    with pytest.raises(ValueError, match='subject'):
+        app.payload(out, REVISION, 'c' * 40, 'https://example.org/run', other)
