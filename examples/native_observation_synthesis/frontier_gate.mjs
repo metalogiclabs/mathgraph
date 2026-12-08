@@ -1,0 +1,142 @@
+// Causal developmental frontier: structural admission evaluator, not an oracle.
+// Run: node frontier_gate.mjs --selftest OR node frontier_gate.mjs receipt.json
+// Parent: 0578b42e480e05835d855da6e8f292bf90a52213
+// All test fixtures are synthetic; no holdout is opened by this module.
+import {readFileSync} from "node:fs";
+function assess(c) {
+  const fail = (reason) => ({g2g3:"UNKNOWN",g4:"UNKNOWN",reason});
+  const sha = x => typeof x==="string" && /^[0-9a-f]{64}$/.test(x);
+  const names=["retained","ledger","ablation"];
+  const metrics=["model_tokens","tool_calls","native_calls","cpu_ms","wall_ms","human_ms","storage_byte_ms"];
+  const metered = x => x && metrics.every(k=>Number.isSafeInteger(x[k]) && x[k]>=0);
+  const within = (x,y)=>metered(x)&&metered(y)&&metrics.every(k=>x[k]<=y[k]);
+  const total = xs => Object.fromEntries(metrics.map(k=>[k,xs.reduce((s,x)=>s+x[k],0)]));
+  const set = a => new Set(a);
+  const sup = (a,b)=>[...b].every(x=>a.has(x));
+  const receipt = x=>sha(x);
+  if (!c || c.schema!==1 || !receipt(c.registration) || !receipt(c.independent_audit) ||
+      !receipt(c.common_history) || !receipt(c.initial_repertoire) ||
+      c.registration_precedes_reveal!==true || c.no_prior_exposure!==true ||
+      c.independent_registrar!==true || c.owner_judges_frozen!==true ||
+      c.comparator_unrestricted!==true || c.same_tools_and_information!==true ||
+      c.ablation_reconstruction_allowed!==true || c.full_cost_metered!==true ||
+      c.no_cross_arm_leakage!==true || !metered(c.campaign_cap))
+    return fail("REGISTRATION_OR_FAIRNESS_UNVERIFIED");
+  if (!Array.isArray(c.stages)||c.stages.length!==3 ||
+      new Set(c.stages.map(s=>s.task)).size!==3 ||
+      new Set(c.stages.map(s=>s.family)).size!==3 ||
+      new Set(c.stages.map(s=>s.owner)).size!==3)
+    return fail("THREE_DISTINCT_REGISTERED_STAGES_REQUIRED");
+  const seen = new Set();
+  const wins=[];
+  const strict=[];
+  const edges=[];
+  for (const [i,s] of c.stages.entries()) {
+    if (!s.task||!s.family||!s.owner||!receipt(s.task_pin)||!receipt(s.judge_pin)||
+        !receipt(s.task_registration)||!receipt(s.release_receipt)||
+        s.no_substitution!==true||s.opened_in_order!==true||!metered(s.cap))
+      return fail("TASK_IDENTITY_OR_REVEAL_UNVERIFIED");
+    for (const name of names) {
+      const a=s.arms?.[name];
+      if (!a||!receipt(a.run)||!receipt(a.independent_native_review)||
+          !receipt(a.input_history)||!receipt(a.cost_ledger)||
+          a.complete!==true||a.protected_ok!==true||a.unknown_count!==0||
+          !within(a.cost,s.cap)||!Array.isArray(a.findings)||
+          new Set(a.findings).size!==a.findings.length||
+          !a.findings.every(x=>typeof x==="string"&&x.length>0)||
+          a.canonical_novel_findings_verified!==true)
+        return fail("ARM_INCOMPLETE_OR_INVALID_"+i+"_"+name);
+    }
+    const r=s.arms.retained,l=s.arms.ledger,a=s.arms.ablation;
+    if (new Set(names.map(n=>s.arms[n].input_history)).size!==1 ||
+        (i===0 && r.input_history!==c.common_history))
+      return fail("HISTORY_INFORMATION_MISMATCH");
+    // The ledger and ablation see all past raw evidence, including discoveries.
+    // Only the retained arm starts with the selected executable preloaded.
+    if (i>0) {
+      if (!receipt(s.selected_predecessor)||s.selected_predecessor!==c.stages[i-1].arms.retained.acquired_capability||
+          !receipt(s.physical_withdrawal)||!receipt(s.restoration)||
+          s.withdrawal_scope_only_predecessor!==true||
+          s.restoration_reproduces_retained!==true)
+        return fail("CAUSAL_INTERVENTION_UNVERIFIED");
+    }
+    const all=new Set(names.flatMap(n=>s.arms[n].findings));
+    if ([...all].some(x=>seen.has(x))) return fail("REPEATED_DISCOVERY_NOT_NOVEL");
+    for(const x of all) seen.add(x);
+    const R=set(r.findings),L=set(l.findings),A=set(a.findings);
+    if (i>0) wins.push(sup(R,L)&&sup(R,A)&&R.size>L.size&&R.size>A.size&&
+      [...R].some(x=>!L.has(x)&&!A.has(x)));
+    const v=s.strict_acquisition;
+    strict.push(!!v&&receipt(v.old_language_obstruction)&&receipt(v.machine_emitted_code)&&
+      receipt(v.independent_warrant)&&receipt(v.native_fail_repair_pass)&&
+      receipt(v.protected_replay)&&v.no_investigator_supplied_new_kind===true&&
+      v.machine_selected_continuation===true&&receipt(r.acquired_capability)&&
+      r.acquired_capability===v.machine_emitted_code&&
+      (i===0||v.unchanged_predecessor_transfer===true));
+    if (i>0) edges.push({stage:s.task, discovery:"recorded_by_intervention",warrant:v?.independent_warrant??null,
+      execution:s.execution_dependencies??null});
+  }
+  for (const name of names) if(!within(total(c.stages.map(s=>s.arms[name].cost)),c.campaign_cap))
+    return fail("CUMULATIVE_BUDGET_EXCEEDED_"+name);
+  const g4=wins.every(Boolean);
+  return {g2g3:strict.every(Boolean)?"ELIGIBLE_FOR_INDEPENDENT_REVIEW":"UNKNOWN",
+    g4:g4?"ELIGIBLE_FOR_INDEPENDENT_REVIEW":"NOT_DEMONSTRATED",
+    retained_wins:wins,strict_acquisition_gates:strict,edges,
+    reason:g4?"TWO_LATER_STRICT_DISCOVERY_GAINS":"NO_TWO_STAGE_CAUSAL_COMPARATIVE_GAIN",
+    boundary:"Structural receipt gate only. Does not authenticate signers, byte hashes, independence, novelty, costs, native replay or proof. Never promotes to WARRANTED."};
+}
+function selftest(){
+  const hash = n=>n.toString(16).padStart(64,"0");
+  const cost=Object.fromEntries(["model_tokens","tool_calls","native_calls","cpu_ms","wall_ms","human_ms","storage_byte_ms"].map(k=>[k,1]));
+  const cap=Object.fromEntries(Object.keys(cost).map(k=>[k,3]));
+  const fixture=()=>({schema:1,registration:hash(1),independent_audit:hash(2),common_history:hash(3),
+    initial_repertoire:hash(4),registration_precedes_reveal:true,no_prior_exposure:true,
+    independent_registrar:true,owner_judges_frozen:true,comparator_unrestricted:true,
+    same_tools_and_information:true,ablation_reconstruction_allowed:true,full_cost_metered:true,
+    no_cross_arm_leakage:true,campaign_cap:{...cap},
+    stages:[0,1,2].map(i=>({task:"task"+i,family:"family"+i,owner:"owner"+i,task_pin:hash(10+i),
+      judge_pin:hash(20+i),task_registration:hash(30+i),release_receipt:hash(40+i),
+      no_substitution:true,opened_in_order:true,cap:{...cap},
+      selected_predecessor:i>0?hash(80+i-1):null,physical_withdrawal:hash(50+i),restoration:hash(60+i),
+      withdrawal_scope_only_predecessor:true,restoration_reproduces_retained:true,
+      strict_acquisition:{old_language_obstruction:hash(70+i),machine_emitted_code:hash(80+i),
+        independent_warrant:hash(90+i),native_fail_repair_pass:hash(100+i),protected_replay:hash(110+i),
+        no_investigator_supplied_new_kind:true,machine_selected_continuation:true,unchanged_predecessor_transfer:true},
+      arms:Object.fromEntries(["retained","ledger","ablation"].map((name,j)=>[name,{
+        run:hash(120+i*3+j),independent_native_review:hash(130+i*3+j),input_history:i===0?hash(3):hash(140+i),
+        cost_ledger:hash(150+i*3+j),complete:true,protected_ok:true,unknown_count:0,cost:{...cost},
+        findings:i===0?["seed"]:name==="retained"?["common"+i,"extra"+i]:["common"+i],
+        canonical_novel_findings_verified:true,acquired_capability:hash(80+i)
+      }]))}))});
+  const tests=[
+    ["positive structural control",c=>{}, "ELIGIBLE_FOR_INDEPENDENT_REVIEW","ELIGIBLE_FOR_INDEPENDENT_REVIEW"],
+    ["ledger tie",c=>c.stages[1].arms.ledger.findings.push("extra1"),"NOT_DEMONSTRATED"],
+    ["ablation reconstructs",c=>c.stages[2].arms.ablation.findings.push("extra2"),"NOT_DEMONSTRATED"],
+    ["only one downstream win",c=>c.stages[2].arms.retained.findings=["common2"],"NOT_DEMONSTRATED"],
+    ["retained loses comparator finding",c=>c.stages[1].arms.ledger.findings=["other"],"NOT_DEMONSTRATED"],
+    ["different extras, no common causal gain",c=>{c.stages[1].arms.retained.findings=["a","b"];c.stages[1].arms.ledger.findings=["a"];c.stages[1].arms.ablation.findings=["b"]},"NOT_DEMONSTRATED"],
+    ["unrestricted ledger missing",c=>c.comparator_unrestricted=false,"UNKNOWN"],
+    ["reconstruction forbidden",c=>c.ablation_reconstruction_allowed=false,"UNKNOWN"],
+    ["task selected after reveal",c=>c.registration_precedes_reveal=false,"UNKNOWN"],
+    ["same owner",c=>c.stages[2].owner=c.stages[1].owner,"UNKNOWN"],
+    ["same family",c=>c.stages[2].family=c.stages[1].family,"UNKNOWN"],
+    ["missing judge",c=>delete c.stages[1].judge_pin,"UNKNOWN"],
+    ["task substituted",c=>c.stages[1].no_substitution=false,"UNKNOWN"],
+    ["leaked history",c=>c.stages[1].arms.ablation.input_history=hash(999),"UNKNOWN"],
+    ["shared discovery counted twice",c=>c.stages[2].arms.retained.findings.push("extra1"),"UNKNOWN"],
+    ["unmetered human time",c=>delete c.stages[1].arms.ledger.cost.human_ms,"UNKNOWN"],
+    ["exceeds per task budget",c=>c.stages[1].arms.retained.cost.native_calls=4,"UNKNOWN"],
+    ["exceeds whole campaign budget",c=>c.stages[1].arms.retained.cost.native_calls=2,"UNKNOWN"],
+    ["protected regression",c=>c.stages[1].arms.retained.protected_ok=false,"UNKNOWN"],
+    ["unknown outcome",c=>c.stages[2].arms.ledger.unknown_count=1,"UNKNOWN"],
+    ["wrong predecessor removed",c=>c.stages[2].selected_predecessor=hash(999),"UNKNOWN"],
+    ["restoration fails",c=>c.stages[2].restoration_reproduces_retained=false,"UNKNOWN"],
+    ["new kind supplied by investigator",c=>c.stages[1].strict_acquisition.no_investigator_supplied_new_kind=false,"ELIGIBLE_FOR_INDEPENDENT_REVIEW","UNKNOWN"],
+    ["discovery lineage not warrant",c=>delete c.stages[2].strict_acquisition.independent_warrant,"ELIGIBLE_FOR_INDEPENDENT_REVIEW","UNKNOWN"],
+    ["no independent audit",c=>delete c.independent_audit,"UNKNOWN"],
+    ["malformed hash",c=>c.stages[1].arms.retained.run="green","UNKNOWN"]
+  ];
+  return tests.map(([name,mut,g4,g23])=>{const c=fixture();mut(c);const got=assess(c);return {name,expected:g4,actual:got.g4,expected_g2g3:g23??null,actual_g2g3:got.g2g3,pass:got.g4===g4&&(!g23||got.g2g3===g23)}});
+}
+export {assess,selftest};
+if(process.argv[2]==="--selftest"){const r=selftest();console.log(JSON.stringify(r,null,2));if(r.some(x=>!x.pass))process.exitCode=1;}else if(process.argv[2])console.log(JSON.stringify(assess(JSON.parse(readFileSync(process.argv[2],"utf8"))),null,2));
