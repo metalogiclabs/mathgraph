@@ -1,0 +1,7 @@
+# V3: post-holdout repair-space and lineage correction
+
+V2 frozen run 47959092180 is retained. Fresh SGP4 controlled recovery 10/11 controls, 48/48 protected tests, missing independent documentary route (README.rst rather than README.md). Haversine 4/4 clean groups and 74 passed, 2 skipped; introduced constant was executed during prior import and absent in failing-group trace. PyMap3D 1/1 clean groups; one-way constant palette omitted inverse; original protected suite 399 passed, 2 failed, 7 skipped. These are recorded negative controls.
+
+Frozen changes for development retest of all three existing subjects, no new independent-holdout credit: retain failing-group trace priority with half the edit budget reserved for observed context from other groups; extend repair-only numeric palette symmetrically while preserving the judge's V2 seed schedule; discover standalone README independent routes by .md/.rst/.txt suffix. Do not read mutation identity in the agent, change expected outputs, weaken tests, change protected suite environment policy, or drop assessed cases. All V2 controls remain required. Separate previously observed test-environment failures from recovery success. No new natural-defect or general autonomous semantic-synthesis claim.
+
+V3 is a retrospective repair of generic experiment machinery, not a fresh blind benchmark. The V2 SGP4 bounded result remains the fresh holdout evidence. Record V3 controls, negative cases, protected suite, and exact evidence hashes.

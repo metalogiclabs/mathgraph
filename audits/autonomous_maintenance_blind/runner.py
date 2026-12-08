@@ -140,7 +140,7 @@ def traced(rows,failed_only=False):
     return {(p,n) for r in rows if not failed_only or r["status"]=="FAIL" for p,n in r["trace"]}
 OPS={ast.Add:(ast.Sub,),ast.Sub:(ast.Add,),ast.Mult:(ast.Div,),ast.Div:(ast.Mult,),ast.FloorDiv:(ast.Div,),ast.Mod:(ast.Mult,),
      ast.Lt:(ast.LtE,ast.Gt),ast.LtE:(ast.Lt,ast.GtE),ast.Gt:(ast.GtE,ast.Lt),ast.GtE:(ast.Gt,ast.LtE),ast.Eq:(ast.NotEq,),ast.NotEq:(ast.Eq,)}
-def candidates(root,trace):
+def candidates(root,trace,mode):
     for p in sorted({p for p,_ in trace}):
         raw=(root/p).read_bytes()
         try: tree=ast.parse(raw)
@@ -158,8 +158,10 @@ def candidates(root,trace):
                 for cls in OPS.get(type(n.ops[0]),()):
                     c=copy.deepcopy(n);c.ops=[cls()];variants.append(c)
             elif isinstance(n,ast.Constant) and type(n.value) in (int,float) and n.value in (0,1,2,0.5,1.0,-1):
-                for v in ({0:1,1:0,2:1,0.5:1,-1:1}[n.value],):
-                    variants.append(ast.Constant(v))
+                if mode=="seed": palette=({0:1,1:0,2:1,0.5:1,-1:1}[n.value],)
+                else: palette=tuple(sorted([0,1,2,0.5,-1,0.0,1.0,2.0,-1.0],key=lambda v:(type(v)!=type(n.value),abs(v-n.value),repr(v))))
+                for v in palette:
+                    if type(v)!=type(n.value) or v!=n.value: variants.append(ast.Constant(v))
             elif isinstance(n,ast.UnaryOp) and isinstance(n.op,(ast.USub,ast.UAdd)):
                 c=copy.deepcopy(n);c.op=ast.UAdd() if isinstance(n.op,ast.USub) else ast.USub();variants.append(c)
             for c in variants:
@@ -175,7 +177,15 @@ def candidates(root,trace):
                 yield p,raw,patched,{"path":p,"line":n.lineno,"before":raw[start:end].decode(),"after":new.decode(),"sha256":key}
 def search(root,source,groups,rows,mode,limit,exclude=None):
     attempts=[]
-    for p,old,new,edit in candidates(root,traced(rows,mode=="repair")):
+    primary=traced(rows,mode=="repair")
+    # Shared imports and cached declarations may execute only for an earlier example.
+    # The fallback conservatively retains that observed initialization context.
+    secondary=traced(rows)-primary if mode=="repair" else set()
+    from itertools import chain,islice
+    primary_candidates=candidates(root,primary,mode)
+    if secondary: primary_candidates=islice(primary_candidates,limit//2)
+    generated=chain(primary_candidates,candidates(root,secondary,mode))
+    for p,old,new,edit in generated:
         if exclude and (p,edit["line"])==exclude: continue
         if len(attempts)>=limit: break
         path=root/p
@@ -246,7 +256,7 @@ def main(repo,subject,out):
             shutil.rmtree(root/".git");git(root,"init","-q");git(root,"config","user.name","MathGraph experiment");git(root,"config","user.email","experiment@example.invalid");git(root,"add","-A");git(root,"commit","-qm","Input snapshot")
         else: summary["arm"]="NATURAL_DOCUMENTATION_MISMATCH"
         labels={g["id"]:"Documented literal output: "+g["path"]+" "+g["symbol"] for g in groups}
-        independent=next((p for p in files(root) if p.lower()=="readme.md"),None)
+        independent=next((p for p in files(root) if Path(p).stem.lower()=="readme" and Path(p).suffix.lower() in {".md",".rst",".txt"} and p not in source),None)
         labels["mission-accuracy"]="Owner-approved mission-specific accuracy (not supplied)"
         all_groups=json.loads((out/"all-native-groups.json").read_text())
         for g in all_groups:

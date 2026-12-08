@@ -1,4 +1,4 @@
-name: Blind autonomous maintenance v2
+name: Blind autonomous maintenance v3
 on:
   push:
     branches: [research/autonomous-maintenance-blind-20261208]
