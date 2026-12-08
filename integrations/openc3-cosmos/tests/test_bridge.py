@@ -86,7 +86,8 @@ class BridgeTests(unittest.TestCase):
             return snapshot()
         with tempfile.TemporaryDirectory() as directory, patch.object(b.time, 'time', return_value=NOW):
             path = Path(directory) / 'read-token'
-            env = dict(MATHGRAPH_REVISION=REV, MATHGRAPH_CONTRACT=CONTRACT,
+            env = dict(MATHGRAPH_PROJECT='nyx-frames', MATHGRAPH_BRANCH='main',
+                       MATHGRAPH_REVISION=REV, MATHGRAPH_CONTRACT=CONTRACT,
                        MATHGRAPH_READ_TOKEN_FILE=str(path))
             def poll():
                 return b.poll(env, reader)
