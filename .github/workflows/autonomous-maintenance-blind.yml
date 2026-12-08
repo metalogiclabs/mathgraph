@@ -1,7 +1,7 @@
-name: Blind autonomous maintenance v3
+name: Natural-only autonomous maintenance v4
 on:
   push:
-    branches: [research/autonomous-maintenance-blind-20261208]
+    branches: [research/autonomous-maintenance-natural-v4-20261208]
     paths: ['.github/workflows/autonomous-maintenance-blind.yml', 'audits/autonomous_maintenance_blind/**']
 permissions:
   contents: read
@@ -13,15 +13,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - subject: geospace-code/pymap3d
-            pin: 033895e2f1cf6d1a132040d70143b8e893a06ca6
-            name: pymap3d
-          - subject: mapado/haversine
-            pin: e0daab1fcd8def37ac0449dd05814a64a93d357a
-            name: haversine
-          - subject: brandon-rhodes/python-sgp4
-            pin: 8e234f81a93b226689a8b67d80a4f1a82be7439b
-            name: sgp4
+          - subject: Turbo87/utm
+            pin: 00fe0b529a271d47137e162015c35472f823cc9b
+            name: utm
+          - subject: matthew-brett/transforms3d
+            pin: 6a43a98e3659d198ff6ce2c90d52ddef50fcf770
+            name: transforms3d
+          - subject: geographiclib/geographiclib-python
+            pin: 1598d357b8edd456e3f01ab5acf47ae27c2e331e
+            name: geographiclib
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -44,6 +44,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: blind-maintenance-${{ matrix.name }}
+          name: natural-v4-${{ matrix.name }}
           path: receipts/
           if-no-files-found: warn
