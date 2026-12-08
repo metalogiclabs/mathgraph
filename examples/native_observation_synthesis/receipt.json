@@ -1,0 +1,148 @@
+{
+  "acquisition_seconds": 0.5662392419999946,
+  "attempts": [
+    {
+      "degree": 0,
+      "dual_dot_label": 48,
+      "result": "EXACT_INCONSISTENT",
+      "terms": 1
+    },
+    {
+      "degree": 1,
+      "dual_dot_label": 48,
+      "result": "EXACT_INCONSISTENT",
+      "terms": 10
+    },
+    {
+      "degree": 2,
+      "dual_dot_label": 48,
+      "result": "EXACT_INCONSISTENT",
+      "terms": 55
+    },
+    {
+      "degree": 3,
+      "nonzero": 6,
+      "rank_mod_p": 119,
+      "result": "EXACT_TRAINING_MATCH",
+      "terms": 220
+    }
+  ],
+  "auxiliary_from_matrix_calls": 24,
+  "capability": {
+    "degree": 3,
+    "terms": [
+      [
+        [
+          0,
+          4,
+          8
+        ],
+        "1"
+      ],
+      [
+        [
+          0,
+          5,
+          7
+        ],
+        "-1"
+      ],
+      [
+        [
+          1,
+          3,
+          8
+        ],
+        "-1"
+      ],
+      [
+        [
+          1,
+          5,
+          6
+        ],
+        "1"
+      ],
+      [
+        [
+          2,
+          3,
+          7
+        ],
+        "1"
+      ],
+      [
+        [
+          2,
+          4,
+          6
+        ],
+        "-1"
+      ]
+    ]
+  },
+  "capability_sha256": "6180d2ca134eaf8e34dcf059d670903c0e7af9bb4326efcf09c0d744dde6b1c2",
+  "development_native_calls": 324,
+  "equal_information_refit_seconds": 0.537982846999995,
+  "exact_symbolic_verification": true,
+  "heldout": {
+    "cv2.Rodrigues": {
+      "clean_false_alarms": 0,
+      "conventional_correct": 128,
+      "correct": 128,
+      "native_calls": 128,
+      "old_detected_reflections": 0,
+      "restored": 64
+    },
+    "scipy.linalg.expm": {
+      "clean_false_alarms": 0,
+      "conventional_correct": 128,
+      "correct": 128,
+      "native_calls": 128,
+      "old_detected_reflections": 0,
+      "restored": 64
+    }
+  },
+  "invalid": {
+    "native_calls": 0,
+    "status": "UNKNOWN"
+  },
+  "native_binaries_sha256": {
+    "/opt/pyvenv/lib/python3.13/site-packages/cv2/cv2.abi3.so": "d408dfb5dd0c73570c8e02244dc3d5c8d77fffc774a9d3973713f986b24d56d3",
+    "/opt/pyvenv/lib/python3.13/site-packages/scipy/linalg/_matfuncs_expm.cpython-313-x86_64-linux-gnu.so": "b86eb244c82d8023d6b5c184ace4555affbc6abc6cf56f3e5a8fbc4ed64c7ac8",
+    "/opt/pyvenv/lib/python3.13/site-packages/scipy/spatial/transform/_rotation_cy.cpython-313-x86_64-linux-gnu.so": "03b4277d472d5945514d6ab253b6600dba14d0ba9a1533f0ab589051e1a41f44"
+  },
+  "refit_matches": true,
+  "reserved_holdouts_consumed": 0,
+  "restoration": {
+    "cv2.Rodrigues": {
+      "clean_false_alarms": 0,
+      "conventional_correct": 128,
+      "correct": 128,
+      "native_calls": 128,
+      "old_detected_reflections": 0,
+      "restored": 64
+    },
+    "scipy.linalg.expm": {
+      "clean_false_alarms": 0,
+      "conventional_correct": 128,
+      "correct": 128,
+      "native_calls": 128,
+      "old_detected_reflections": 0,
+      "restored": 64
+    }
+  },
+  "scope": "investigator-selected seeded native development only; no strict G2/G3",
+  "source_sha256": "b9123255b719003a97304f5aec6f09a06b96288da67c41bfab8e00e95b7b7aaa",
+  "training_rows": 648,
+  "versions": {
+    "numpy": "2.3.5",
+    "opencv": "4.13.0",
+    "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+    "scipy": "1.17.0"
+  },
+  "withdrawn": {
+    "native_calls": 0,
+    "status": "UNKNOWN"
+  }
+}
