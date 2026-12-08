@@ -1,4 +1,4 @@
-name: Blind autonomous maintenance v1
+name: Blind autonomous maintenance v2
 on:
   push:
     branches: [research/autonomous-maintenance-blind-20261208]
@@ -19,6 +19,9 @@ jobs:
           - subject: mapado/haversine
             pin: e0daab1fcd8def37ac0449dd05814a64a93d357a
             name: haversine
+          - subject: brandon-rhodes/python-sgp4
+            pin: 8e234f81a93b226689a8b67d80a4f1a82be7439b
+            name: sgp4
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
