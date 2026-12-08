@@ -85,12 +85,13 @@ class Checker(doctest.OutputChecker):
         got=re.sub(r"^(?:np|numpy)\.(?:float(?:32|64)|int(?:32|64))\((.*)\)\s*$",r"\1",got.strip())
         a,x=literal(want);b,y=literal(got)
         return a and b and equal(x,y)
-def probe_main(root,casefile):
+def probe_main(root,casefile,resultfile):
     data=json.loads(casefile.read_text()); rows=[]
     source=set(data["source"])
     for group in data["groups"]:
         touched=set()
         def trace(frame,event,arg):
+            if not frame.f_code.co_filename.startswith(str(root)+os.sep): return None
             if event=="line" and frame.f_code.co_name!="<module>":
                 try: p=Path(frame.f_code.co_filename).resolve().relative_to(root).as_posix()
                 except (ValueError,OSError): return trace
@@ -109,11 +110,15 @@ def probe_main(root,casefile):
         except Exception as e:
             sys.settrace(None)
             rows.append({"id":group["id"],"status":"UNKNOWN","detail":repr(e),"trace":sorted(touched)})
-    print(json.dumps(rows,allow_nan=False))
+    dump(resultfile,rows)
 def probe(root,source,groups):
     with tempfile.TemporaryDirectory() as td:
         casefile=Path(td)/"cases.json";dump(casefile,{"source":source,"groups":groups})
-        r=run(root,[sys.executable,str(SCRIPT),"--probe",str(root),str(casefile)],25)
+        resultfile=Path(td)/"result.json"
+        r=run(root,[sys.executable,str(SCRIPT),"--probe",str(root),str(casefile),str(resultfile)],25)
+        if r["exit"]==0 and resultfile.exists():
+            rows=json.loads(resultfile.read_text())
+            if len(rows)==len(groups): return rows
         if r["exit"]==0:
             try:
                 rows=json.loads(r["stdout"].splitlines()[-1])
@@ -281,6 +286,6 @@ def main(repo,subject,out):
         os.chdir(out)
     print(json.dumps(summary,sort_keys=True))
 if __name__=="__main__":
-    if sys.argv[1]=="--probe": probe_main(Path(sys.argv[2]).resolve(),Path(sys.argv[3]))
+    if sys.argv[1]=="--probe": probe_main(Path(sys.argv[2]).resolve(),Path(sys.argv[3]),Path(sys.argv[4]))
     elif sys.argv[1]=="--agent": agent(Path(sys.argv[2]).resolve(),sys.argv[3],Path(sys.argv[4]).resolve())
     else: main(sys.argv[1],Path(sys.argv[2]).resolve(),Path(sys.argv[3]).resolve())
