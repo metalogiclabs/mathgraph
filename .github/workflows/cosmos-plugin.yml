@@ -47,7 +47,7 @@ jobs:
           if-no-files-found: error
   installed-demo:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,17 +72,47 @@ jobs:
           echo "::add-mask::$OPENC3_API_PASSWORD"
           printf 'OPENC3_TAG=7.4.1\nOPENC3_DEMO=false\n' > .env.local
           ./openc3.sh run
+          # The pinned interactive wrapper forces docker compose run -it.
+          # Use its equivalent non-TTY invocation in the headless CI runner.
+          export OPENC3_USER_ID="$(id -u)" OPENC3_GROUP_ID="$(id -g)" OPENC3_ROOTFUL=1
+          compose=(docker compose --env-file .env --env-file .env.local -f compose.yaml)
+          if [[ -f compose.override.yaml ]]; then compose+=(-f compose.override.yaml); fi
+          cli() {
+            "${compose[@]}" run -T --rm -v "$PWD:/openc3/local:z" -w /openc3/local \
+              -e OPENC3_API_PASSWORD --no-deps openc3-cosmos-cmd-tlm-api \
+              ruby /openc3/bin/openc3cli "$@" </dev/null
+          }
+          # Wait for the one-shot initializer, not merely a successful Redis query.
+          init_id=$("${compose[@]}" ps -aq openc3-cosmos-init)
+          test -n "$init_id"
+          init_exit=$(timeout 360 docker wait "$init_id")
+          echo "COSMOS initializer exit: $init_exit"
+          test "$init_exit" = 0
+          timeout 60 "${compose[@]}" ps -a
+          cli list
+          echo "COSMOS plugin validation"
+          cli validate openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+          echo "COSMOS plugin installation"
+          cli load openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+          cli list | tee "$RUNNER_TEMP/cosmos-installed-plugins.log"
+          grep -F 'openc3-cosmos-mathgraph' "$RUNNER_TEMP/cosmos-installed-plugins.log"
+          cli setpassword
           ready=0
-          for attempt in $(seq 1 40); do
-            if timeout 20 ./openc3.sh cli list >/dev/null 2>&1; then ready=1; break; fi
+          for attempt in $(seq 1 12); do
+            if cli script list >"$RUNNER_TEMP/cosmos-script-list.log" 2>&1 &&
+                grep -F 'MATHGRAPH/procedures/demo_assurance.py' "$RUNNER_TEMP/cosmos-script-list.log"; then
+              ready=1
+              break
+            fi
+            echo "Script list attempt $attempt not ready"
+            # Keep failure diagnostics in the runner log; its generated password is masked.
+            cat "$RUNNER_TEMP/cosmos-script-list.log"
             sleep 5
           done
           test "$ready" = 1
-          ./openc3.sh cli validate openc3-cosmos-mathgraph-0.1.0.pre.1.gem
-          ./openc3.sh cli load openc3-cosmos-mathgraph-0.1.0.pre.1.gem
-          ./openc3.sh cli setpassword
-          ./openc3.sh cli script list | grep -F 'MATHGRAPH/procedures/demo_assurance.py'
-          timeout 180 ./openc3.sh cli script run MATHGRAPH/procedures/demo_assurance.py | tee "$RUNNER_TEMP/cosmos-demo.log"
+          timeout 180 "${compose[@]}" run -T --rm -v "$PWD:/openc3/local:z" -w /openc3/local \
+            -e OPENC3_API_PASSWORD --no-deps openc3-cosmos-cmd-tlm-api \
+            ruby /openc3/bin/openc3cli script run MATHGRAPH/procedures/demo_assurance.py </dev/null | tee "$RUNNER_TEMP/cosmos-demo.log"
           python - <<'PY'
           import os, re
           from pathlib import Path
@@ -93,6 +123,12 @@ jobs:
               raise SystemExit(f'Unexpected installed readback sequence: {markers}')
           print('Installed synthetic telemetry readback: 5/5')
           PY
+      - name: Diagnose failed isolated runtime before cleanup
+        if: failure()
+        working-directory: cosmos-project
+        run: |
+          docker compose --env-file .env --env-file .env.local -f compose.yaml ps -a || true
+          docker compose --env-file .env --env-file .env.local -f compose.yaml logs --no-color --tail 80 openc3-cosmos-init openc3-cosmos-cmd-tlm-api openc3-cosmos-script-runner-api || true
       - name: Clean up isolated runtime
         if: always()
         working-directory: cosmos-project
