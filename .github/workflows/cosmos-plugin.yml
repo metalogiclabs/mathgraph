@@ -122,6 +122,10 @@ jobs:
           if markers != expected:
               raise SystemExit(f'Unexpected installed readback sequence: {markers}')
           print('Installed synthetic telemetry readback: 5/5')
+          freshness = re.findall(r'MATHGRAPH_NATIVE_FRESHNESS (FRESH|WITHDRAWN)', text)
+          if freshness != ['FRESH','WITHDRAWN']:
+              raise SystemExit(f'Unexpected native freshness sequence: {freshness}')
+          print('Native synthetic packet freshness and expiry: 2/2')
           PY
       - name: Diagnose failed isolated runtime before cleanup
         if: failure()
