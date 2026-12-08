@@ -1,0 +1,105 @@
+name: MathGraph COSMOS plugin qualification
+on:
+  pull_request:
+    paths:
+      - 'integrations/openc3-cosmos/**'
+      - '.github/workflows/cosmos-plugin.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install actual MathGraph and test the adapter
+        run: |
+          python -m pip install .
+          python -c 'import mathgraph_check'
+          python -m unittest discover -s integrations/openc3-cosmos/tests -v
+          python -O -m unittest discover -s integrations/openc3-cosmos/tests -v
+      - name: Build and inspect gem
+        working-directory: integrations/openc3-cosmos
+        run: |
+          gem build openc3-cosmos-mathgraph.gemspec
+          gem unpack openc3-cosmos-mathgraph-0.1.0.pre.1.gem --target "$RUNNER_TEMP"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          base = Path('.')
+          unpack = Path(os.environ['RUNNER_TEMP']) / 'openc3-cosmos-mathgraph-0.1.0.pre.1'
+          actual = {p.relative_to(unpack) for p in unpack.rglob('*') if p.is_file()}
+          expected = {Path('README.md'), Path('plugin.txt')} | {p for p in (base/'targets').rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
+          if actual != expected or any((unpack/p).read_bytes() != (base/p).read_bytes() for p in actual):
+              raise SystemExit('Gem contents differ from source')
+          print('Byte-matched gem members:', len(actual))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mathgraph-cosmos-gem
+          path: integrations/openc3-cosmos/openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+          if-no-files-found: error
+  installed-demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: OpenC3/cosmos-project
+          ref: cd01c9bb8848f7811b46580e1074fef9ab976162
+          path: cosmos-project
+          persist-credentials: false
+      - name: Build gem for isolated COSMOS 7.4.1
+        run: |
+          cd integrations/openc3-cosmos
+          gem build openc3-cosmos-mathgraph.gemspec
+          cp openc3-cosmos-mathgraph-0.1.0.pre.1.gem ../../cosmos-project/
+      - name: Validate, install and replay synthetic telemetry via actual Script Runner
+        working-directory: cosmos-project
+        shell: bash
+        run: |
+          set -euo pipefail
+          export OPENC3_API_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$OPENC3_API_PASSWORD"
+          printf 'OPENC3_TAG=7.4.1\nOPENC3_DEMO=false\n' > .env.local
+          ./openc3.sh run
+          ready=0
+          for attempt in $(seq 1 40); do
+            if timeout 20 ./openc3.sh cli list >/dev/null 2>&1; then ready=1; break; fi
+            sleep 5
+          done
+          test "$ready" = 1
+          ./openc3.sh cli validate openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+          ./openc3.sh cli load openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+          ./openc3.sh cli setpassword
+          ./openc3.sh cli script list | grep -F 'MATHGRAPH/procedures/demo_assurance.py'
+          timeout 180 ./openc3.sh cli script run MATHGRAPH/procedures/demo_assurance.py | tee "$RUNNER_TEMP/cosmos-demo.log"
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          text = (Path(os.environ['RUNNER_TEMP'])/'cosmos-demo.log').read_text()
+          markers = re.findall(r'MATHGRAPH_DEMO_READBACK (SYNTHETIC_[A-Z_]+)', text)
+          expected = ['SYNTHETIC_BASELINE','SYNTHETIC_WRONG_FRAME','SYNTHETIC_RESTORED','SYNTHETIC_WITHDRAWAL','SYNTHETIC_FRESH']
+          if markers != expected:
+              raise SystemExit(f'Unexpected installed readback sequence: {markers}')
+          print('Installed synthetic telemetry readback: 5/5')
+          PY
+      - name: Clean up isolated runtime
+        if: always()
+        working-directory: cosmos-project
+        run: ./openc3.sh stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-installed-demo-log
+          path: ${{ runner.temp }}/cosmos-demo.log
+          if-no-files-found: warn

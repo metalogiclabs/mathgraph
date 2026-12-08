@@ -1,0 +1,17 @@
+# MathGraph Check for OpenC3 COSMOS — 0.1.0.pre.1
+
+**Candidate integration, not a flight-safety monitor.** A telemetry-only target projects three existing Nyx assurance claims, with no command definitions, hardware interfaces, autonomous actions or exposed network listener. Uses the existing MathGraph assurance service, not a second verifier.
+
+## Build / install
+
+Run `gem build openc3-cosmos-mathgraph.gemspec`. In an isolated, non-operational COSMOS instance install the resulting gem using Admin → Plugins. Open Packet Viewer and select MATHGRAPH / DEMO_STATUS. Run MATHGRAPH/procedures/demo_assurance.py in Script Runner. The procedure attempts current-value-table readback at each stage and raises on a mismatch. Expected synthetic transitions: PASS → FAIL → PASS → UNKNOWN → PASS. Only FILTERED becomes UNKNOWN during withdrawal. The independent value-limit control remains in range; the synthetic frame metadata changes. No Nyx execution or natural bug discovery occurs in this demo. `RECORDED_STATUS` is a separate packet.
+
+## Recorded evidence
+
+A COSMOS administrator must configure the following environment variables securely in the Script Runner execution environment (never enter tokens in script source, history, or packet values): MATHGRAPH_URL (HTTPS origin; loopback HTTP allowed), MATHGRAPH_PROJECT (e.g. nyx-frames), MATHGRAPH_BRANCH (e.g. main), MATHGRAPH_REVISION (full source hash), MATHGRAPH_CONTRACT (64-hex adopted contract version), MATHGRAPH_READ_TOKEN (project read-only credential). The service must be accessible from that environment. Run MATHGRAPH/procedures/poll_assurance.py; it polls a pinned revision every five seconds after completion. Stop manually. Set up COSMOS packet staleness handling before relying on any display: stopping the script or failure to publish leaves the previous sample visible. POLL_SECONDS is publisher time; EVENT_SECONDS is service event time, not evidence freshness. Neither establishes that an operational system is running the pinned revision. The exact project, branch, revision, clean source, adopted contract and three claim IDs must match. An unavailable API, malformed payload, or unexpected identity yields UNKNOWN, not previous PASS. A genuine withdrawal retains unaffected statuses. No broader outcome is promoted. No credentials or raw responses in telemetry.
+
+Existing source lineage: https://github.com/metalogiclabs/mathgraph/pull/306 and https://github.com/metalogiclabs/mathgraph/pull/307. Service contract: mathgraph_check/assurance_store.py and assurance_client.py on main at 80ed399372a366418a922bb28cdb801bb20978ec. Documented COSMOS integration: https://docs.openc3.com/docs/guides/metadata and https://docs.openc3.com/docs/guides/scripting-api.
+
+## Verification
+
+`python -m unittest discover -s tests -v` exercises authored snapshots, malformed inputs, selective withdrawal, and local HTTP GET behavior; `gem build openc3-cosmos-mathgraph.gemspec` checks packaging. The real-service fixture test runs only with a MathGraph checkout; it is not a Nyx replay. The full COSMOS installation, telemetry decommutation, Script Runner execution, real service authentication/configuration, staleness response, and independent operator usability are unqualified in the local receipt. Run these in a disposable COSMOS instance before any store submission. No mission safety, live telemetry assurance or independent customer validation is claimed.
