@@ -142,5 +142,7 @@ jobs:
         if: always()
         with:
           name: cosmos-installed-demo-log
-          path: ${{ runner.temp }}/cosmos-demo.log
+          path: |
+            ${{ runner.temp }}/cosmos-demo.log
+            ${{ runner.temp }}/mathgraph-recorded-receipt.log
           if-no-files-found: warn

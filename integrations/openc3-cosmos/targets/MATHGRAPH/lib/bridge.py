@@ -93,14 +93,35 @@ def read_snapshot(origin, project_id, branch, revision, token):
     return json.loads(data)
 
 
+def read_token(env):
+    """Resolve an operator-provisioned file on every poll; never log its contents."""
+    token = env.get('MATHGRAPH_READ_TOKEN', '')
+    path = env.get('MATHGRAPH_READ_TOKEN_FILE', '')
+    if path:
+        if token:
+            raise ValueError('ambiguous credential source')
+        with open(path, 'rb') as stream:
+            raw = stream.read(4097)
+        if len(raw) > 4096:
+            raise ValueError('invalid credential')
+        if raw.endswith(b'\r\n'):
+            raw = raw[:-2]
+        elif raw.endswith(b'\n'):
+            raw = raw[:-1]
+        token = raw.decode('ascii')
+        if not re.fullmatch(r'[A-Za-z0-9._~+/-]+=*', token):
+            raise ValueError('invalid credential')
+    return token
+
+
 def poll(env=None, reader=read_snapshot):
     env = os.environ if env is None else env
-    origin, project_id, branch, revision, contract, token = (
-        env.get('MATHGRAPH_' + key, '') for key in ('URL', 'PROJECT', 'BRANCH', 'REVISION', 'CONTRACT', 'READ_TOKEN'))
+    origin, project_id, branch, revision, contract = (
+        env.get('MATHGRAPH_' + key, '') for key in ('URL', 'PROJECT', 'BRANCH', 'REVISION', 'CONTRACT'))
     if not digest(revision, (40, 64)) or not digest(contract):
         return packet(reason='PIN_REQUIRED')
     try:
-        return project(reader(origin, project_id, branch, revision, token), project_id, branch, revision, contract)
+        return project(reader(origin, project_id, branch, revision, read_token(env)), project_id, branch, revision, contract)
     except Exception:
         # Do not print credentials, response bodies or URLs. Never retain a prior PASS on failed polling.
         return packet(revision=revision, contract=contract, reason='READ_UNAVAILABLE')

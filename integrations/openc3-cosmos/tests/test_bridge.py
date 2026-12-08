@@ -75,6 +75,43 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(b.poll(env, bad)['REASON'], 'READ_UNAVAILABLE')
         self.assertEqual(b.poll({})['REASON'], 'PIN_REQUIRED')
 
+    def test_credential_file_lifecycle(self):
+        import tempfile
+        from unittest.mock import patch
+        seen = []
+        def reader(origin, project, branch, revision, token):
+            seen.append(token)
+            if token not in ('fixture-A', 'fixture-B'):
+                raise ValueError('read refused')
+            return snapshot()
+        with tempfile.TemporaryDirectory() as directory, patch.object(b.time, 'time', return_value=NOW):
+            path = Path(directory) / 'read-token'
+            env = dict(MATHGRAPH_REVISION=REV, MATHGRAPH_CONTRACT=CONTRACT,
+                       MATHGRAPH_READ_TOKEN_FILE=str(path))
+            def poll():
+                return b.poll(env, reader)
+            self.assertEqual(poll()['STATUS'], 0)
+            path.write_bytes(b'fixture-A\n')
+            self.assertEqual(poll()['STATUS'], 1)
+            path.write_bytes(b'fixture-B\r\n')
+            self.assertEqual(poll()['STATUS'], 1)
+            self.assertEqual(seen, ['fixture-A', 'fixture-B'])
+            env['MATHGRAPH_READ_TOKEN'] = 'fixture-A'
+            self.assertEqual(poll()['STATUS'], 0)
+            del env['MATHGRAPH_READ_TOKEN']
+            for invalid in (b'', b'a b', b'a\nb', b'\xff', b'x' * 4097, b'fixture-C'):
+                with self.subTest(invalid_length=len(invalid)):
+                    path.write_bytes(invalid)
+                    result = poll()
+                    self.assertEqual(result['REASON'], 'READ_UNAVAILABLE')
+                    self.assertEqual(result['STATUS'], 0)
+                    self.assertEqual(result['HEAD'], '')
+                    self.assertNotIn('fixture-', json.dumps(result))
+            path.unlink()
+            self.assertEqual(poll()['STATUS'], 0)
+            path.write_bytes(b'fixture-A')
+            self.assertEqual(poll()['STATUS'], 1)
+
     def test_http_get_and_no_redirect(self):
         seen = []
         class Handler(BaseHTTPRequestHandler):
