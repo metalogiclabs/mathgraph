@@ -1,0 +1,13 @@
+{
+  "arbitrary_symbolic_matrix_identity": "expanded acquired polynomial equals determinant exactly",
+  "boundary": "independent local byte/identity audit; not fresh Rust or independent selection",
+  "capability_digest_match": true,
+  "initial_failed_run_candidate_identical": true,
+  "nyx_prior_archive_crc": "PASS",
+  "nyx_prior_archive_members": 70,
+  "nyx_prior_archive_sha256": "559aadf195ecc6c5ca5b5197e4d19e60e0f60bb217f9f4d100bc115da70eb744",
+  "nyx_prior_build_error": "UNKNOWN",
+  "nyx_prior_expanded_detected": 4,
+  "nyx_prior_original_detected": 3,
+  "source_digest_match": true
+}
