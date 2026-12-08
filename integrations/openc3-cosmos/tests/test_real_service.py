@@ -1,6 +1,9 @@
 """Actual MathGraph service + native fixture; separate from the synthetic demo and COSMOS runtime."""
 import importlib.util
 import json
+import os
+import sqlite3
+from contextlib import closing
 import secrets
 import subprocess
 import sys
@@ -77,7 +80,21 @@ class RealServiceTest(unittest.TestCase):
                 parent = withdrawn['id']
                 data = project(withdrawn)
                 self.assertEqual([data[k] for k in ('STATUS','HOMOGENEOUS','MIXED','FILTERED')], [0,1,1,0])
-                self.assertEqual(project(observe('fresh replay'))['STATUS'], 1)
+                fresh = observe('fresh replay')
+                self.assertEqual(project(fresh)['STATUS'], 1)
                 self.assertEqual(project(restored)['OUTCOME'], 'UNRESOLVED')
+                # Optional, isolated CI-only fixture; never a release artifact or real credential.
+                export = os.environ.get('MATHGRAPH_QUALIFICATION_FIXTURE')
+                if export:
+                    directory = Path(export)
+                    directory.mkdir(mode=0o700)
+                    with closing(sqlite3.connect(Path(d) / 'assurance.sqlite')) as src:
+                        with closing(sqlite3.connect(directory / 'assurance.sqlite')) as dst:
+                            src.backup(dst)
+                    config = directory / 'pins.json'
+                    config.write_text(json.dumps({'revision': fresh['source']['commit'],
+                        'contract': fresh['contract_version'], 'head': fresh['id'],
+                        'read_token': creds['read_token']}))
+                    config.chmod(0o600)
             finally:
                 server.shutdown(); server.server_close(); thread.join()

@@ -16,4 +16,6 @@ while True:
     now = time.time()
     effective = effective_recorded(rows, revision, contract, now=now)
     print('MATHGRAPH_EFFECTIVE ' + json.dumps({'observed_at': now, 'lease_seconds': LEASE_SECONDS, **effective}))
+    if os.environ.get('MATHGRAPH_MONITOR_ONCE') == '1':
+        break
     wait(5)

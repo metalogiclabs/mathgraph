@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Sourced only by the disposable COSMOS CI job, after a successful synthetic replay.
+# No test credentials or service listener are shipped in the gem.
+set -euo pipefail
+fixture="$RUNNER_TEMP/mathgraph-recorded-fixture"
+MATHGRAPH_QUALIFICATION_FIXTURE="$fixture" PYTHONPATH="$GITHUB_WORKSPACE" \
+  python3 -m unittest discover -s "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests" -p test_real_service.py -v
+mapfile -t pins < <(python3 - "$fixture/pins.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    p = json.load(f)
+for k in ('revision', 'contract', 'head', 'read_token'):
+    print(p[k])
+PY
+)
+revision="${pins[0]}"
+contract="${pins[1]}"
+head="${pins[2]}"
+read_token="${pins[3]}"
+[[ "$revision" =~ ^[0-9a-f]{40}$ && "$contract" =~ ^[0-9a-f]{64}$ && "$head" =~ ^[0-9a-f]{64}$ && -n "$read_token" ]]
+echo "::add-mask::$read_token"
+# Run the real service only on loopback in the isolated Script Runner container.
+runner=$("${compose[@]}" ps -q openc3-cosmos-script-runner-api)
+test -n "$runner"
+docker exec "$runner" mkdir /tmp/mathgraph-qualification
+docker cp "$GITHUB_WORKSPACE/mathgraph_check" "$runner:/tmp/mathgraph-qualification/"
+docker cp "$fixture/assurance.sqlite" "$runner:/tmp/mathgraph-qualification/assurance.sqlite"
+docker exec -u 0 "$runner" chown -R "$(id -u):$(id -g)" /tmp/mathgraph-qualification
+docker exec -d -e PYTHONPATH=/tmp/mathgraph-qualification "$runner" python3 -c \
+  'import secrets; from mathgraph_check.assurance_service import make_server; make_server("/tmp/mathgraph-qualification/assurance.sqlite", secrets.token_urlsafe(32), host="127.0.0.1", port=18766).serve_forever()'
+ready=0
+for attempt in $(seq 1 10); do
+  if docker exec -e MATHGRAPH_READ_TOKEN="$read_token" -e MATHGRAPH_REVISION="$revision" \
+      -e MATHGRAPH_HEAD="$head" "$runner" python3 -c \
+      'import json, os, urllib.request as u; q=u.Request("http://127.0.0.1:18766/api/v1/projects/nyx-frames/branches/main?revision="+os.environ["MATHGRAPH_REVISION"], headers={"Authorization":"Bearer "+os.environ["MATHGRAPH_READ_TOKEN"]}); s=json.load(u.urlopen(q,timeout=2)); assert s["status"]=="PASS" and s["head"]==os.environ["MATHGRAPH_HEAD"]' >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+test "$ready" = 1
+echo "MATHGRAPH_RECORDED_SERVICE READY"
+
+spawn_publisher() {
+  cli script spawn MATHGRAPH/procedures/poll_assurance.py \
+    MATHGRAPH_URL=http://127.0.0.1:18766 MATHGRAPH_PROJECT=nyx-frames MATHGRAPH_BRANCH=main \
+    "MATHGRAPH_REVISION=$revision" "MATHGRAPH_CONTRACT=$contract" "MATHGRAPH_READ_TOKEN=$read_token" \
+    >"$RUNNER_TEMP/mathgraph-publisher-id.log" || return 1
+  local id
+  id=$(tail -n 1 "$RUNNER_TEMP/mathgraph-publisher-id.log" | tr -d '\r')
+  [[ "$id" =~ ^[[:alnum:]_-]+$ ]] || return 1
+  printf '%s\n' "$id"
+}
+
+read_effective() {
+  local expected="$1"
+  cli script --wait 60 run MATHGRAPH/procedures/monitor_assurance.py \
+    MATHGRAPH_MONITOR_ONCE=1 "MATHGRAPH_REVISION=$revision" "MATHGRAPH_CONTRACT=$contract" \
+    | tee "$RUNNER_TEMP/mathgraph-recorded-readback.log" || return 1
+  python3 - "$RUNNER_TEMP/mathgraph-recorded-readback.log" "$expected" "$head" <<'PY'
+import json, sys
+lines = open(sys.argv[1]).read().splitlines()
+markers = [json.loads(line.split('MATHGRAPH_EFFECTIVE ', 1)[1]) for line in lines if 'MATHGRAPH_EFFECTIVE ' in line]
+if len(markers) != 1:
+    raise SystemExit('Expected exactly one independent consumer read')
+r = markers[0]
+states = [r.get(k) for k in ('STATUS','HOMOGENEOUS','MIXED','FILTERED')]
+if sys.argv[2] == 'PASS':
+    ok = states == [1,1,1,1] and r.get('HEAD') == sys.argv[3] and r.get('REASON') == 'RECORDED_NOT_LIVE'
+elif sys.argv[2] == 'STALE':
+    ok = states == [0,0,0,0] and r.get('HEAD') == '' and r.get('REASON') == 'PUBLISHER_STALE'
+else:
+    ok = states == [0,0,0,0] and r.get('HEAD') == ''
+if not ok or r.get('OUTCOME') != 'UNRESOLVED' or r.get('lease_seconds') != 30:
+    raise SystemExit('Unexpected effective assurance state: '+str(r))
+PY
+}
+
+await_pass() {
+  local attempt
+  for attempt in $(seq 1 8); do
+    if read_effective PASS; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+
+read_effective EMPTY
+echo "MATHGRAPH_RECORDED_READBACK EMPTY"
+publisher=$(spawn_publisher)
+await_pass
+echo "MATHGRAPH_RECORDED_READBACK PASS"
+cli script stop "$publisher"
+# No replacement sample is injected: only the consumer's independent lease can expire.
+sleep 35
+read_effective STALE
+echo "MATHGRAPH_RECORDED_READBACK STALE"
+publisher=$(spawn_publisher)
+await_pass
+echo "MATHGRAPH_RECORDED_READBACK RESTORED"
+cli script stop "$publisher"
+rm -f "$fixture/pins.json"
+echo "Installed recorded service/publisher/reader lifecycle: 4/4"

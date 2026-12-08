@@ -127,6 +127,7 @@ jobs:
               raise SystemExit(f'Unexpected native freshness sequence: {freshness}')
           print('Native synthetic packet freshness and expiry: 2/2')
           PY
+          source "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_recorded.sh"
       - name: Diagnose failed isolated runtime before cleanup
         if: failure()
         working-directory: cosmos-project
