@@ -81,3 +81,31 @@ sys.exit(101 if failed else 0)
     assert report["harmless_control"] == "PASS"
     assert report["history"]["events"] == 13
     assert (output / "rejected-expansion.txt").is_file()
+
+
+def test_affine_completion_candidate_mechanics():
+    path = Path(__file__).parents[1] / "examples/nyx_affine_adequacy.py"
+    spec = importlib.util.spec_from_file_location("affine_candidate", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.completion([[2, 4], [3, 4]]) == {
+        "dimension": 2, "rank_before": 1, "rank_after": 2, "axes": [1]}
+    assert module.completion([[0, 0], [1, 0], [0, 1]])["axes"] == []
+    source = """Orbit::new(7000.0,400.0,100.0,0.0,7.6,0.1,epoch,frame)
+    spacecraft(epoch, EARTH_J2000)
+    spacecraft(epoch + 30.seconds(), second_frame)"""
+    p = module.plan(source)
+    assert p["rank_before"] == 0 and p["rank_after"] == 6
+    assert p["axes"] == list(range(6))
+    generated = module.render(p)
+    assert all(f"fn {n}()" in generated for n in p["names"])
+    assert all(f"orbit.{f} += 1.0" in generated for f in module.FIELDS)
+    names = p["names"]
+    log = "\n".join(f"test {name} ... ok" for name in names)
+    assert module.classify(names, log, 0)[0] == "PASS"
+    assert module.classify(names, log.replace("ok", "FAILED", 1), 101)[0] == "FAIL"
+    assert module.classify(names, log, 101)[0] == "UNKNOWN"
+    assert module.classify(names, log.splitlines()[0], 0)[0] == "UNKNOWN"
+    assert module.classify(names, log + "\n" + log, 0)[0] == "UNKNOWN"
+    assert module.classify(names, log.replace("ok", "ignored", 1), 0)[0] == "UNKNOWN"
+    assert module.classify([], "", 0)[0] == "UNKNOWN"

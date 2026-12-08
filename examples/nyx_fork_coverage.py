@@ -57,16 +57,22 @@ def mutants(accepted, historical):
             "seeded-vy-times-two": scaled("VY"), "seeded-vx-times-two": scaled("VX")}
 
 
-def run(root, output):
+def run(root, output, discover_affine=False):
     root, output = root.resolve(), output.resolve()
     require(not output.is_relative_to(root), "evidence must remain outside Nyx")
     output.mkdir(parents=True, exist_ok=False)
     declaration, original_tests = demo.instrument(root, output)
+    affine = None
+    if discover_affine:
+        import nyx_affine_adequacy as adequacy
+        p = adequacy.plan(original_tests.decode())
+        affine = {"status": "CANDIDATE", "plan": p, "measurements": {}, "native_calls": 0}
+        (output / "qualification.json").write_text(json.dumps({"status": "INCOMPLETE", "affine": affine}, indent=2))
     exporter = root / demo.EXPORTER
     accepted = exporter.read_text()
     historical = subprocess.check_output(["git", "-C", str(root), "show", demo.OLD + ":" + demo.EXPORTER], text=True)
     changes = mutants(accepted, historical)
-    (root / demo.TEST).write_bytes(original_tests + HOLDOUT.encode())
+    (root / demo.TEST).write_bytes(original_tests + (adequacy.render(p).encode() if affine else b"") + HOLDOUT.encode())
     (root / ".mathgraph/nyx-cases/holdout.json").write_text(json.dumps({"test": HOLDOUT_NAME}) + "\n")
     # Compile the exact upstream integration-test file as a small consumer crate.
     # This avoids unrelated Nyx dev-dependencies and platform linker settings.
@@ -147,12 +153,20 @@ incremental = false
                 "observation": json.loads(result.stdout) if result.returncode in (0, 1) else None,
                 "error": result.stderr if result.returncode not in (0, 1) else ""}
 
+    def measure_affine(label):
+        if affine is not None:
+            affine["measurements"][label] = adequacy.measure(root, output, demo, p)
+            affine["native_calls"] += 1
+            (output / "qualification.json").write_text(json.dumps({"status": "INCOMPLETE", "affine": affine}, indent=2))
+
     try:
         first = publish("original-baseline", reviewed=True)
         require(first["status"] == "PASS", "initial native baseline must pass")
+        measure_affine("baseline")
         for label, code in changes.items():
             source("SEEDED original coverage: " + label, code)
             current = publish("original:" + label)
+            measure_affine(label)
             matrices["original"][label] = {"declared_status": current["status"],
                                             "claims": events["original:" + label]["claims"], "holdout": holdout()}
         require(matrices["original"]["seeded-vx-times-two"]["declared_status"] == "PASS", "expected zero-VX coverage gap was not reproduced")
@@ -181,10 +195,13 @@ incremental = false
         demo.git(root, "add", "README.md")
         revisions.append(demo.commit(root, "Harmless documentation-only control"))
         harmless = publish("harmless-documentation")
+        measure_affine("harmless")
         source("SEEDED build-error control; no behavior verdict is warranted", accepted + "\nthis is intentionally invalid Rust\n")
         unknown = publish("native-build-error")
+        measure_affine("build-error")
         source("Restore exact repaired exporter after the bounded challenge", accepted)
         final = publish("final-restoration")
+        measure_affine("restored")
         original_detected = sum(row["declared_status"] == "FAIL" for row in matrices["original"].values())
         expanded_detected = sum(row["declared_status"] == "FAIL" for row in matrices["expanded"].values())
         require(original_detected == 3 and expanded_detected == 4, "unexpected mutation sensitivity")
@@ -202,7 +219,21 @@ incremental = false
             "matrix": matrices, "harmless_control": harmless["status"], "build_error_control": unknown["status"],
             "final_status": final["status"], "repository_adequacy": final["outcome_status"], "history": integrity,
             "events": events, "boundary": "Known and explicitly seeded changes on an instrumented own fork. The zero-VX holdout was deliberately chosen after inspecting fixture values, not blinded. Finite sensitivity and control classification only; not every bug or trajectory."}
+        if affine is not None:
+            m = affine["measurements"]
+            union = sum(m[label]["status"] == "FAIL" or matrices["original"][label]["declared_status"] == "FAIL" for label in changes)
+            affine["union_detected"] = union
+            affine["candidate_gate"] = (p["rank_after"] == p["dimension"] and
+                all(m[k]["status"] == "PASS" for k in ("baseline", "harmless", "restored")) and
+                all(m[k]["status"] == "FAIL" for k in ("seeded-vx-times-two", "seeded-vy-times-two")) and
+                all(m[k]["status"] != "UNKNOWN" for k in changes) and
+                m["build-error"]["status"] == "UNKNOWN" and union == 4 and affine["native_calls"] == 8)
+            affine["status"] = "DEVELOPMENT_NATIVE_PASS" if affine["candidate_gate"] else "NOT_QUALIFIED"
+            affine["boundary"] = "Exposed development panel; supplied Cartesian adapter and affine completion grammar. Conventional equal-information basis generation ties by construction. No automatic adoption, novel G2/G3 or general coverage claim."
+            report["affine"] = affine
         (output / "qualification.json").write_text(json.dumps(report, indent=2) + "\n")
+        if affine is not None:
+            require(affine["candidate_gate"], "affine development gate not qualified")
         return report
     finally:
         server.shutdown()
@@ -214,4 +245,4 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(run(args.root, args.output), indent=2))
+    print(json.dumps(run(args.root, args.output, discover_affine=True), indent=2))
