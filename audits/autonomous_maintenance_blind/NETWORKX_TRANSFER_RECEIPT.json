@@ -1,0 +1,71 @@
+{
+  "expected_blob": "1fd0eafdb1b30de7cc501144807f4c77ac8a7a08",
+  "groups": [
+    {
+      "group": "<module>",
+      "status": "OMITTED_NO_EXAMPLES"
+    },
+    {
+      "group": "has_path",
+      "status": "OMITTED_NO_EXAMPLES"
+    },
+    {
+      "attempted": 8,
+      "detail": "",
+      "failed": 0,
+      "group": "shortest_path",
+      "status": "PASS"
+    },
+    {
+      "attempted": 8,
+      "detail": "",
+      "failed": 0,
+      "group": "shortest_path_length",
+      "status": "PASS"
+    },
+    {
+      "examples": 4,
+      "expected_outputs": [
+        "2.0",
+        "1.0\n1.0"
+      ],
+      "group": "average_shortest_path_length",
+      "reason": "invalid syntax (<unknown>, line 2)",
+      "status": "OMITTED_UNSUPPORTED_LITERAL"
+    },
+    {
+      "attempted": 4,
+      "detail": "",
+      "failed": 0,
+      "group": "all_shortest_paths",
+      "status": "PASS"
+    },
+    {
+      "examples": 3,
+      "expected_outputs": [
+        "{0: [[0]], 1: [[0, 1]], 3: [[0, 3]], 2: [[0, 1, 2], [0, 3, 2]]}"
+      ],
+      "group": "single_source_all_shortest_paths",
+      "reason": "unsupported mapping key",
+      "status": "OMITTED_UNSUPPORTED_LITERAL"
+    },
+    {
+      "attempted": 3,
+      "detail": "",
+      "failed": 0,
+      "group": "all_pairs_all_shortest_paths",
+      "status": "PASS"
+    },
+    {
+      "group": "_build_paths_from_predecessors",
+      "status": "OMITTED_NO_EXAMPLES"
+    }
+  ],
+  "local_version": "3.6.1",
+  "module": "networkx.algorithms.shortest_paths.generic",
+  "observed_blob": "1fd0eafdb1b30de7cc501144807f4c77ac8a7a08",
+  "pin": "7530809bfa1ea7ed6fdf918a4d1431488953cb1f",
+  "protocol": "07ebbc81a5f56bbef51abf3d4c28596a595df951",
+  "status": "UNKNOWN_NO_NATURAL_WITNESS",
+  "subject": "networkx/networkx"
+}
