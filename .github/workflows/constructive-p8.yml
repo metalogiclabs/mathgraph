@@ -1,0 +1,38 @@
+name: P8 constructive verification diagnostic
+on:
+  push:
+    branches: [research/constructive-verification-p8-20261209]
+    paths:
+      - .github/workflows/constructive-p8.yml
+      - audits/autonomous_maintenance_blind/constructive_p8.py
+      - audits/autonomous_maintenance_blind/constructive_p8_result.json
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exact-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13.5'
+      - name: Replay frozen source
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd audits/autonomous_maintenance_blind
+          echo '7dc06107ee3729fec60d24156ebf8a6c6a44ee17373d0a24b994c3fffce9e0c8  constructive_p8.py' | sha256sum -c
+          echo '4f7ed11a87552112436d7b35a265912061bf711ed6c790dabb89685d00c71fc3  constructive_p8_result.json' | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/p8-evidence"
+          python constructive_p8.py > "$RUNNER_TEMP/p8-evidence/normal.json"
+          python -O constructive_p8.py > "$RUNNER_TEMP/p8-evidence/optimized.json"
+          cmp constructive_p8_result.json "$RUNNER_TEMP/p8-evidence/normal.json"
+          cmp "$RUNNER_TEMP/p8-evidence/normal.json" "$RUNNER_TEMP/p8-evidence/optimized.json"
+          cp constructive_p8.py "$RUNNER_TEMP/p8-evidence/"
+          sha256sum "$RUNNER_TEMP/p8-evidence/"*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: constructive-p8-exact-replay
+          path: ${{ runner.temp }}/p8-evidence
