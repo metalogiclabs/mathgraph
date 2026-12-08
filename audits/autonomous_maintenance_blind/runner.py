@@ -4,11 +4,13 @@ from pathlib import Path
 from mathgraph_check.claim_discovery import discover
 from mathgraph_check.claim_profile import profile
 from mathgraph_check.claim_impact import compare
+from doc_examples import documentation_examples, literal as documented_literal, cli as document_cli
 
 SCRIPT=Path(__file__).resolve()
 MG=SCRIPT.parents[2]
 PINS={"geospace-code/pymap3d":"033895e2f1cf6d1a132040d70143b8e893a06ca6",
-      "mapado/haversine":"e0daab1fcd8def37ac0449dd05814a64a93d357a"}
+      "mapado/haversine":"e0daab1fcd8def37ac0449dd05814a64a93d357a",
+      "brandon-rhodes/python-sgp4":"8e234f81a93b226689a8b67d80a4f1a82be7439b"}
 def dump(path,obj):
     path.write_text(json.dumps(obj,indent=2,sort_keys=True,allow_nan=False)+"\n")
 def sha(raw): return hashlib.sha256(raw).hexdigest()
@@ -28,15 +30,14 @@ def run(root,args,seconds):
         return {"exit":None,"stdout":"","stderr":"TIMEOUT"}
 def eligible_source(path):
     p=Path(path)
-    return p.suffix==".py" and not any(x.lower() in {"test","tests","docs","documentation","examples","benchmarks","scripts",".github"} or x.startswith(".") for x in p.parts[:-1]) and not p.name.startswith(("test_","setup","conftest"))
+    return p.suffix==".py" and not any(x.lower() in {"test","tests","docs","documentation","examples","benchmarks","scripts",".github"} or x.startswith(".") for x in p.parts[:-1]) and p.name not in {"tests.py","test.py"} and not p.name.startswith(("test_","setup","conftest")) and not p.name.endswith("_test.py")
 def module(path):
     parts=list(Path(path).with_suffix("").parts)
     if parts[0]=="src": parts.pop(0)
     if parts[-1]=="__init__": parts.pop()
     return ".".join(parts) if parts and all(p.isidentifier() for p in parts) else None
 def literal(want):
-    try: return True,ast.literal_eval(want.strip())
-    except (ValueError,SyntaxError): return False,None
+    return documented_literal(want)
 def extract(root,repo,rev):
     tracked=files(root)
     source=sorted(p for p in tracked if eligible_source(p))
@@ -56,6 +57,9 @@ def extract(root,repo,rev):
         else: segments=[raw]
         for i,s in enumerate(segments):
             if ">>>" in s: blocks.append((p,"block-"+str(i),s,None,None))
+        if Path(p).suffix==".md":
+            for symbol,converted in documentation_examples(raw):
+                blocks.append((p,symbol,converted,None,None))
     groups=[]; skipped=[]
     for p,symbol,body,cid,mod in blocks:
         if ">>>" not in body: continue
@@ -70,13 +74,13 @@ def extract(root,repo,rev):
         groups.append(group)
     groups.sort(key=lambda g:(g["path"],g["symbol"],g["id"]))
     return discovery,source,groups[:40],{"skipped":skipped,"eligible_total":len(groups),"truncated":max(0,len(groups)-40)}
-def equal(a,b):
+def equal(a,b,atol=1e-12):
     if isinstance(a,bool) or isinstance(b,bool): return type(a)==type(b) and a==b
     if isinstance(a,(int,float)) and isinstance(b,(int,float)):
         if isinstance(a,int) and isinstance(b,int): return a==b
-        return math.isclose(a,b,rel_tol=1e-12,abs_tol=1e-12)
+        return math.isclose(a,b,rel_tol=1e-12,abs_tol=atol)
     if isinstance(a,(tuple,list)) and isinstance(b,type(a)):
-        return len(a)==len(b) and all(equal(x,y) for x,y in zip(a,b))
+        return len(a)==len(b) and all(equal(x,y,atol) for x,y in zip(a,b))
     return type(a)==type(b) and a==b
 class Checker(doctest.OutputChecker):
     def check_output(self,want,got,flags):
@@ -84,7 +88,11 @@ class Checker(doctest.OutputChecker):
         # Accept numeric scalar wrappers only for ordinary repr from NumPy.
         got=re.sub(r"^(?:np|numpy)\.(?:float(?:32|64)|int(?:32|64))\((.*)\)\s*$",r"\1",got.strip())
         a,x=literal(want);b,y=literal(got)
-        return a and b and equal(x,y)
+        atol=1e-12
+        if re.match(r"(?:np\.|numpy\.)?array\(",want.strip()):
+            decimals=re.findall(r"\d+\.(\d+)(?:[eE]([-+]?\d+))?",want)
+            if decimals: atol=max(atol,max(0.5*10.0**(int(e or 0)-len(d)) for d,e in decimals))
+        return a and b and equal(x,y,atol)
 def probe_main(root,casefile,resultfile):
     data=json.loads(casefile.read_text()); rows=[]
     source=set(data["source"])
@@ -99,6 +107,7 @@ def probe_main(root,casefile,resultfile):
             return trace
         try:
             globs=dict(vars(importlib.import_module(group["module"]))) if group["module"] else {}
+            globs["__mg_cli"]=document_cli
             test=doctest.DocTestParser().get_doctest(group["text"],globs,group["id"],group["path"],0)
             output=io.StringIO(); runner=doctest.DocTestRunner(checker=Checker())
             sys.settrace(trace)
@@ -167,7 +176,7 @@ def candidates(root,trace):
 def search(root,source,groups,rows,mode,limit,exclude=None):
     attempts=[]
     for p,old,new,edit in candidates(root,traced(rows,mode=="repair")):
-        if exclude and (p,sha(new))==exclude: continue
+        if exclude and (p,edit["line"])==exclude: continue
         if len(attempts)>=limit: break
         path=root/p
         assert path.read_bytes()==old
@@ -183,8 +192,11 @@ def search(root,source,groups,rows,mode,limit,exclude=None):
 def agent(root,repo,out):
     # No original subject pin, seed edit, upstream history, hidden tests or repair location supplied.
     d,source,groups,meta=extract(root,repo,revision(root))
-    rows=probe(root,source,groups)
-    result={"discovery_counts":d["counts"],"groups":len(groups),"initial":rows,"selection":meta}
+    rows_all=probe(root,source,groups)
+    assessed={r["id"] for r in rows_all if r["status"]!="UNKNOWN"}
+    groups=[g for g in groups if g["id"] in assessed]
+    rows=[r for r in rows_all if r["id"] in assessed]
+    result={"discovery_counts":d["counts"],"groups":len(groups),"initial":rows_all,"assessed_ids":sorted(assessed),"selection":meta}
     if mismatch(rows):
         result["search"],_=search(root,source,groups,rows,"repair",120)
     else: result["search"]={"selected":None,"attempts":[]}
@@ -192,7 +204,12 @@ def agent(root,repo,out):
 def commit(root,message,*paths):
     git(root,"add","--",*paths); git(root,"commit","-m",message);return revision(root)
 def protected(root):
-    return run(root,[sys.executable,"-m","pytest","-q","--disable-warnings","-p","no:cacheprovider"],90)
+    args=[sys.executable,"-m","pytest","-q","--disable-warnings","-p","no:cacheprovider"]
+    result=run(root,args,90)
+    if result["exit"]==5:
+        unconventional=[p for p in files(root) if Path(p).name=="tests.py"]
+        if unconventional: result=run(root,args+unconventional,90)
+    return result
 def main(repo,subject,out):
     out.mkdir(parents=True,exist_ok=True)
     pin=revision(subject); assert pin==PINS[repo]
@@ -208,6 +225,12 @@ def main(repo,subject,out):
         dump(out/"discovery.json",d);dump(out/"frozen-groups.json",groups);dump(out/"selection.json",meta)
         baseline=probe(root,source,groups);dump(out/"natural-baseline.json",baseline)
         summary.update(discovery=d["counts"],groups=len(groups),natural={k:sum(r["status"]==k for r in baseline) for k in ("PASS","FAIL","UNKNOWN")})
+        assessed={r["id"] for r in baseline if r["status"]!="UNKNOWN"}
+        summary["assessed_groups"]=len(assessed)
+        dump(out/"all-native-groups.json",groups)
+        groups=[g for g in groups if g["id"] in assessed]
+        baseline=[r for r in baseline if r["id"] in assessed]
+        dump(out/"assessed-frozen-groups.json",groups)
         if not groups or not (allpass(baseline) or mismatch(baseline)):
             summary["reason"]="No assessable complete literal-output cohort";dump(out/"summary.json",summary);return
         suite_before=protected(root);dump(out/"protected-original.json",suite_before)
@@ -225,6 +248,9 @@ def main(repo,subject,out):
         labels={g["id"]:"Documented literal output: "+g["path"]+" "+g["symbol"] for g in groups}
         independent=next((p for p in files(root) if p.lower()=="readme.md"),None)
         labels["mission-accuracy"]="Owner-approved mission-specific accuracy (not supplied)"
+        all_groups=json.loads((out/"all-native-groups.json").read_text())
+        for g in all_groups:
+            if g["id"] not in assessed: labels[g["id"]]="Unassessed documented example: "+g["path"]+" "+g["symbol"]
         if independent: labels["documentation"]="Standalone documentation remains unchanged"
         manifest={"version":1,"claims":labels,"routes":[{"conclusion":g["id"],"inputs":sorted(set(source+[g["path"]]))} for g in groups]}
         if independent: manifest["routes"].append({"conclusion":"documentation","inputs":[independent]})
@@ -238,6 +264,8 @@ def main(repo,subject,out):
             summary["reason"]="Agent did not complete";dump(out/"summary.json",summary);return
         agent_report=json.loads((out/"agent.json").read_text());chosen=agent_report["search"]["selected"]
         summary["repair_attempts"]=len(agent_report["search"]["attempts"])
+        if set(agent_report["assessed_ids"])!=assessed:
+            summary["reason"]="Agent changed assessed requirement boundary";dump(out/"summary.json",summary);return
         if not chosen:
             summary["reason"]="No repair found within generic edit budget";dump(out/"summary.json",summary);return
         changed=[p for p in source if (root/p).read_bytes()!=faulty_bytes[p]]
@@ -259,7 +287,7 @@ def main(repo,subject,out):
         stale=profile(contract_raw,repaired["observation"],revision=withdrawn_rev);dump(out/"stale-profile.json",stale)
         os.chdir(root);impact=compare(repaired_rev,withdrawn_rev);dump(out/"withdrawal-impact.json",impact)
         (root/p).write_bytes(new);restored_rev=commit(root,"Restore selected repair",p);restored=arm("restored")
-        second_report,second=search(root,source,groups,restored["rows"],"seed",80,exclude=(p,sha(old)))
+        second_report,second=search(root,source,groups,restored["rows"],"seed",80,exclude=(p,chosen["line"]))
         dump(out/"judge-second-fault.json",second_report)
         second_ok=False
         if second:
@@ -288,4 +316,7 @@ def main(repo,subject,out):
 if __name__=="__main__":
     if sys.argv[1]=="--probe": probe_main(Path(sys.argv[2]).resolve(),Path(sys.argv[3]),Path(sys.argv[4]))
     elif sys.argv[1]=="--agent": agent(Path(sys.argv[2]).resolve(),sys.argv[3],Path(sys.argv[4]).resolve())
-    else: main(sys.argv[1],Path(sys.argv[2]).resolve(),Path(sys.argv[3]).resolve())
+    else:
+        target=Path(sys.argv[3]).resolve()
+        main(sys.argv[1],Path(sys.argv[2]).resolve(),target)
+        print("FINAL_SUMMARY "+(target/"summary.json").read_text(),flush=True)
