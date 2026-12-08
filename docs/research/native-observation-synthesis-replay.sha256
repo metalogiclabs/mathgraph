@@ -1,0 +1,2 @@
+b9123255b719003a97304f5aec6f09a06b96288da67c41bfab8e00e95b7b7aaa  experiment.py
+Original frozen script c11040699df7b2e059b7b211f2893659b06bdcd69ca6574b7a6e02fff9d4ed68 reached native assertions; JSON serialization failed on numpy.int64. Correction casts two counters to Python int and records the actual Rotation Cython module rather than its Python dispatcher. No inputs, algorithms, thresholds or candidate selection changed. Same cohort replay; no independent new holdout claim.
