@@ -1,0 +1,46 @@
+name: Blind autonomous maintenance v1
+on:
+  push:
+    branches: [research/autonomous-maintenance-blind-20261208]
+    paths: ['.github/workflows/autonomous-maintenance-blind.yml', 'audits/autonomous_maintenance_blind/**']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - subject: geospace-code/pymap3d
+            pin: 033895e2f1cf6d1a132040d70143b8e893a06ca6
+            name: pymap3d
+          - subject: mapado/haversine
+            pin: e0daab1fcd8def37ac0449dd05814a64a93d357a
+            name: haversine
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ${{ matrix.subject }}
+          ref: ${{ matrix.pin }}
+          path: subject
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          mkdir -p receipts
+          python -m pip install pytest numpy scipy pandas xarray astropy
+          python -m pip install -e subject
+          python -m pip freeze > receipts/environment.txt
+      - run: PYTHONPATH="$PWD" python audits/autonomous_maintenance_blind/runner.py "${{ matrix.subject }}" subject receipts
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: blind-maintenance-${{ matrix.name }}
+          path: receipts/
+          if-no-files-found: warn
