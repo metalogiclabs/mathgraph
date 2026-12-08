@@ -6,7 +6,7 @@ import {readFileSync} from "node:fs";
 function assess(c) {
   try { return assessShape(c); } catch (_) { return {g2g3:"UNKNOWN",g4:"UNKNOWN",reason:"MALFORMED_RECEIPT"}; }
 }
-function assessShape(c) {
+function assessShape(c, prefix = false) {
   const fail = (reason) => ({g2g3:"UNKNOWN",g4:"UNKNOWN",reason});
   const sha = x => typeof x==="string" && /^[0-9a-f]{64}$/.test(x);
   const names=["retained","ledger","ablation"];
@@ -25,17 +25,43 @@ function assessShape(c) {
       c.ablation_reconstruction_allowed!==true || c.full_cost_metered!==true ||
       c.no_cross_arm_leakage!==true || !metered(c.campaign_cap))
     return fail("REGISTRATION_OR_FAIRNESS_UNVERIFIED");
-  if (!Array.isArray(c.stages)||c.stages.length!==3 ||
-      new Set(c.stages.map(s=>s.task)).size!==3 ||
-      new Set(c.stages.map(s=>s.family)).size!==3 ||
-      new Set(c.stages.map(s=>s.owner)).size<2)
+  const registered = prefix ? c.registered_tasks : c.stages;
+  if (!Array.isArray(c.stages)||c.stages.length>3 || (!prefix && c.stages.length!==3) ||
+      !Array.isArray(registered)||registered.length!==3 ||
+      new Set(registered.map(s=>s.task)).size!==3 ||
+      new Set(registered.map(s=>s.family)).size!==3 ||
+      new Set(registered.map(s=>s.owner)).size<2)
     return fail("THREE_DISTINCT_REGISTERED_STAGES_REQUIRED");
+  if(prefix) {
+    const ids=["task","family","owner"], pins=["task_pin","judge_pin","task_registration",
+      "source_pin","protected_tests_pin","contract_pin","owner_authority_receipt"];
+    if(!receipt(c.registration_review)||!receipt(c.comparator_pin)||
+       !receipt(c.permitted_tools_pin)||!receipt(c.permitted_information_pin) ||
+       !registered.every(t=>ids.every(k=>typeof t[k]==="string"&&t[k].trim().length>0) &&
+         pins.every(k=>receipt(t[k]))&&metered(t.cap)))
+      return fail("OPAQUE_MANIFEST_INCOMPLETE");
+    if(new Set(registered.map(t=>t.task_pin)).size!==3 ||
+       new Set(registered.map(t=>t.task_registration)).size!==3)
+      return fail("TASK_COMMITMENT_REUSED");
+    for(const [i,s] of c.stages.entries()) {
+      const t=registered[i];
+      if(![...ids,...pins].every(k=>s[k]===t[k]) ||
+         !metered(s.cap)||!metrics.every(k=>s.cap[k]===t.cap[k]))
+        return fail("STAGE_DIFFERS_FROM_FROZEN_MANIFEST_"+i);
+      if(!receipt(s.admission_receipt)||s.admission_independently_accepted!==true ||
+         s.previous_admission!==(i===0?c.registration_review:c.stages[i-1].admission_receipt))
+        return fail("INDEPENDENT_ADMISSION_CHAIN_MISSING_"+i);
+    }
+    const links=[c.registration_review,...c.stages.flatMap(s=>[s.release_receipt,s.admission_receipt])];
+    if(new Set(links).size!==links.length) return fail("REUSED_RELEASE_OR_ADMISSION_RECEIPT");
+  }
   const seen = new Set();
   const wins=[];
   const strict=[];
   const edges=[];
   const capabilities=new Set();
   for (const [i,s] of c.stages.entries()) {
+    if(prefix && i>0 && !strict[i-1]) return fail("LATER_TASK_AFTER_FAILED_STRICT_ACQUISITION");
     if (!s.task||!s.family||!s.owner||!receipt(s.task_pin)||!receipt(s.judge_pin)||
         !receipt(s.task_registration)||!receipt(s.release_receipt)||
         s.no_substitution!==true||s.opened_in_order!==true||!metered(s.cap))
@@ -89,6 +115,12 @@ function assessShape(c) {
   }
   for (const name of names) if(!within(total(c.stages.map(s=>s.arms[name].cost)),c.campaign_cap))
     return fail("CUMULATIVE_BUDGET_EXCEEDED_"+name);
+  if(prefix) {
+    if(strict.some(x=>!x)) return fail("STRICT_ACQUISITION_NOT_ADMITTED");
+    if(c.stages.length<3) return {g2g3:"UNKNOWN",g4:"UNKNOWN",
+      reason:"PREFIX_STRUCTURALLY_ELIGIBLE",next_task:registered[c.stages.length].task,
+      retained_wins:wins,strict_acquisition_gates:strict};
+  }
   const g4=wins.every(Boolean);
   return {g2g3:strict.every(Boolean)?"ELIGIBLE_FOR_INDEPENDENT_REVIEW":"UNKNOWN",
     g4:g4?"ELIGIBLE_FOR_INDEPENDENT_REVIEW":"NOT_DEMONSTRATED",
@@ -96,7 +128,18 @@ function assessShape(c) {
     reason:g4?"TWO_LATER_STRICT_DISCOVERY_GAINS":"NO_TWO_STAGE_CAUSAL_COMPARATIVE_GAIN",
     boundary:"Structural receipt gate only. Does not authenticate signers, byte hashes, independence, novelty, costs, native replay or proof. Never promotes to WARRANTED."};
 }
-function selftest(){
+// Does not release or decrypt anything. An external registrar must authenticate the
+// manifest, receipts, chronology, ownership, signatures, budget and actual bytes.
+function assessRelease(c) {
+  try {
+    const r=assessShape(c,true);
+    const release=r.reason==="PREFIX_STRUCTURALLY_ELIGIBLE"
+      ?"ELIGIBLE_TO_REQUEST_INDEPENDENT_RELEASE"
+      :r.g2g3==="ELIGIBLE_FOR_INDEPENDENT_REVIEW"?"CAMPAIGN_COMPLETE":"WITHHOLD";
+    return {...r,release,boundary:"Structural prefix check only; registrar authentication and actual release remain external."};
+  } catch (_) {return {release:"WITHHOLD",g2g3:"UNKNOWN",g4:"UNKNOWN",reason:"MALFORMED_RECEIPT"};}
+}
+function syntheticFixture(){
   const hash = n=>n.toString(16).padStart(64,"0");
   const cost=Object.fromEntries(["model_tokens","tool_calls","native_calls","cpu_ms","wall_ms","human_ms","storage_byte_ms"].map(k=>[k,1]));
   const cap=Object.fromEntries(Object.keys(cost).map(k=>[k,3]));
@@ -120,6 +163,11 @@ function selftest(){
         canonical_novel_findings_verified:true,acquired_capability:hash(80+i),
         acquired_finding_id:i===0?"seed":"extra"+i,capability_novelty_review:hash(170+i),capability_warrant:hash(180+i),native_acquisition_review:hash(190+i)
       }]))}))});
+  return fixture();
+}
+function selftest(){
+  const hash = n=>n.toString(16).padStart(64,"0");
+  const fixture=syntheticFixture;
   const tests=[
     ["positive structural control",c=>{}, "ELIGIBLE_FOR_INDEPENDENT_REVIEW","ELIGIBLE_FOR_INDEPENDENT_REVIEW"],
     ["ledger tie",c=>c.stages[1].arms.ledger.findings.push("extra1"),"NOT_DEMONSTRATED"],
@@ -158,5 +206,63 @@ function selftest(){
   ];
   return tests.map(([name,mut,g4,g23])=>{const c=fixture();mut(c);const got=assess(c);return {name,expected:g4,actual:got.g4,expected_g2g3:g23??null,actual_g2g3:got.g2g3,pass:got.g4===g4&&(!g23||got.g2g3===g23)}});
 }
-export {assess,selftest};
-if(process.argv[2]==="--selftest"){const r=selftest();console.log(JSON.stringify(r,null,2));if(r.some(x=>!x.pass))process.exitCode=1;}else if(process.argv[2])console.log(JSON.stringify(assess(JSON.parse(readFileSync(process.argv[2],"utf8"))),null,2));
+function releaseSelftest(){
+  const hash=n=>n.toString(16).padStart(64,"0");
+  const make=(n=3)=>{
+    const c=syntheticFixture();
+    c.registration_review=hash(1001);c.comparator_pin=hash(1002);
+    c.permitted_tools_pin=hash(1003);c.permitted_information_pin=hash(1004);
+    c.registered_tasks=c.stages.map((s,i)=>{
+      const extra={source_pin:hash(1100+i),protected_tests_pin:hash(1200+i),
+        contract_pin:hash(1300+i),owner_authority_receipt:hash(1400+i)};
+      Object.assign(s,extra,{admission_receipt:hash(1500+i),
+        admission_independently_accepted:true,previous_admission:i===0?c.registration_review:hash(1500+i-1)});
+      return {task:s.task,family:s.family,owner:s.owner,task_pin:s.task_pin,judge_pin:s.judge_pin,
+        task_registration:s.task_registration,cap:{...s.cap},...extra};
+    });
+    c.stages=c.stages.slice(0,n);
+    return c;
+  };
+  const ask="ELIGIBLE_TO_REQUEST_INDEPENDENT_RELEASE",stop="WITHHOLD",complete="CAMPAIGN_COMPLETE";
+  const tests=[
+    ["initial opaque manifest",0,c=>{},ask,"task0"],
+    ["one admitted stage",1,c=>{},ask,"task1"],
+    ["two admitted stages",2,c=>{},ask,"task2"],
+    ["three admitted stages",3,c=>{},complete],
+    ["no independent manifest review",0,c=>delete c.registration_review,stop],
+    ["missing third task commitment",0,c=>c.registered_tasks.pop(),stop],
+    ["missing protected test commitment",0,c=>delete c.registered_tasks[2].protected_tests_pin,stop],
+    ["duplicate task digest",0,c=>c.registered_tasks[2].task_pin=c.registered_tasks[1].task_pin,stop],
+    ["same owner for all",0,c=>c.registered_tasks.forEach(t=>t.owner="one"),stop],
+    ["invalid task ID type",0,c=>c.registered_tasks[2].task=99,stop],
+    ["missing comparator identity",0,c=>delete c.comparator_pin,stop],
+    ["changed source identity",1,c=>c.stages[0].source_pin=hash(999),stop],
+    ["changed task budget",1,c=>c.stages[0].cap.native_calls++,stop],
+    ["task reordering",2,c=>c.stages.reverse(),stop],
+    ["unreviewed first stage",1,c=>c.stages[0].admission_independently_accepted=false,stop],
+    ["missing stage admission receipt",1,c=>delete c.stages[0].admission_receipt,stop],
+    ["broken chain",2,c=>c.stages[1].previous_admission=hash(999),stop],
+    ["duplicate release receipt",2,c=>c.stages[1].release_receipt=c.stages[0].release_receipt,stop],
+    ["strict acquisition failure stops",1,c=>c.stages[0].strict_acquisition.machine_selected_continuation=false,stop],
+    ["later task after failed prior",2,c=>c.stages[0].strict_acquisition.machine_selected_continuation=false,stop],
+    ["final report cannot hide early failure",3,c=>c.stages[0].strict_acquisition.machine_selected_continuation=false,stop],
+    ["protected regression stops",1,c=>c.stages[0].arms.retained.protected_ok=false,stop],
+    ["unmetered prior stage",1,c=>delete c.stages[0].arms.ledger.cost.cpu_ms,stop],
+    ["over cumulative cap in prefix",2,c=>c.campaign_cap.native_calls=1,stop],
+    ["missing matched history",1,c=>c.stages[0].arms.ledger.input_history=hash(999),stop],
+    ["ablation reconstruction forbidden",0,c=>c.ablation_reconstruction_allowed=false,stop],
+    ["missing causal restoration",2,c=>c.stages[1].restoration_reproduces_retained=false,stop],
+    ["tie is not a fabricated win",3,c=>c.stages[1].arms.ledger.findings.push("extra1"),complete,undefined,"NOT_DEMONSTRATED"],
+    ["prefix tie keeps strict acquisition gate separate",2,c=>c.stages[1].arms.ledger.findings.push("extra1"),ask,"task2"],
+    ["null input",0,c=>null,stop],
+  ];
+  return tests.map(([name,n,mut,expected,next,g4])=>{
+    let c=make(n);const mutated=mut(c);if(name==="null input")c=mutated;
+    const got=assessRelease(c);
+    return {name,expected,actual:got.release,next_task:got.next_task??null,reason:got.reason,
+      pass:got.release===expected&&(next===undefined||got.next_task===next)&&
+        (g4===undefined||got.g4===g4)};
+  });
+}
+export {assess,selftest,assessRelease,releaseSelftest};
+if(process.argv[2]==="--release-selftest"){const r=releaseSelftest();console.log(JSON.stringify(r,null,2));if(r.some(x=>!x.pass))process.exitCode=1;}else if(process.argv[2]==="--release"){try{console.log(JSON.stringify(assessRelease(JSON.parse(readFileSync(process.argv[3],"utf8"))),null,2));}catch(_){console.log(JSON.stringify(assessRelease(null)));process.exitCode=1;}}else if(process.argv[2]==="--selftest"){const r=selftest();console.log(JSON.stringify(r,null,2));if(r.some(x=>!x.pass))process.exitCode=1;}else if(process.argv[2])console.log(JSON.stringify(assess(JSON.parse(readFileSync(process.argv[2],"utf8"))),null,2));
