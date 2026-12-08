@@ -5,12 +5,11 @@ from mathgraph_check.claim_discovery import discover
 from mathgraph_check.claim_profile import profile
 from mathgraph_check.claim_impact import compare
 from doc_examples import documentation_examples, literal as documented_literal, cli as document_cli
+from relation_compiler import compile_relations, relation
 
 SCRIPT=Path(__file__).resolve()
 MG=SCRIPT.parents[2]
-PINS={"geospace-code/pymap3d":"033895e2f1cf6d1a132040d70143b8e893a06ca6",
-      "mapado/haversine":"e0daab1fcd8def37ac0449dd05814a64a93d357a",
-      "brandon-rhodes/python-sgp4":"8e234f81a93b226689a8b67d80a4f1a82be7439b"}
+PINS_PATH=SCRIPT.with_name("PINS_V4.json")
 def dump(path,obj):
     path.write_text(json.dumps(obj,indent=2,sort_keys=True,allow_nan=False)+"\n")
 def sha(raw): return hashlib.sha256(raw).hexdigest()
@@ -73,7 +72,8 @@ def extract(root,repo,rev):
         group["id"]=sha(json.dumps([p,symbol,body],ensure_ascii=True).encode())[:24]
         groups.append(group)
     groups.sort(key=lambda g:(g["path"],g["symbol"],g["id"]))
-    return discovery,source,groups[:40],{"skipped":skipped,"eligible_total":len(groups),"truncated":max(0,len(groups)-40)}
+    relations,relation_meta=compile_relations(root,source,tracked)
+    return discovery,source,groups[:40]+relations,{"skipped":skipped,"eligible_total":len(groups),"truncated":max(0,len(groups)-40),"relations":relation_meta}
 def equal(a,b,atol=1e-12):
     if isinstance(a,bool) or isinstance(b,bool): return type(a)==type(b) and a==b
     if isinstance(a,(int,float)) and isinstance(b,(int,float)):
@@ -108,6 +108,7 @@ def probe_main(root,casefile,resultfile):
         try:
             globs=dict(vars(importlib.import_module(group["module"]))) if group["module"] else {}
             globs["__mg_cli"]=document_cli
+            globs["__mg_relation"]=relation
             test=doctest.DocTestParser().get_doctest(group["text"],globs,group["id"],group["path"],0)
             output=io.StringIO(); runner=doctest.DocTestRunner(checker=Checker())
             sys.settrace(trace)
@@ -222,8 +223,8 @@ def protected(root):
     return result
 def main(repo,subject,out):
     out.mkdir(parents=True,exist_ok=True)
-    pin=revision(subject); assert pin==PINS[repo]
-    summary={"subject":repo,"pin":pin,"status":"UNKNOWN","boundary":"Deterministic literal documentation examples; no owner adoption or general semantic correctness."}
+    pin=revision(subject); assert pin==json.loads(PINS_PATH.read_text())[repo]
+    summary={"subject":repo,"pin":pin,"status":"UNKNOWN","boundary":"Natural-only discovery; literal examples and candidate conversion relations; independent semantic adjudication required."}
     dump(out/"summary.json",summary)
     with tempfile.TemporaryDirectory() as td:
         root=Path(td)/"source";root.mkdir()
@@ -237,6 +238,8 @@ def main(repo,subject,out):
         summary.update(discovery=d["counts"],groups=len(groups),natural={k:sum(r["status"]==k for r in baseline) for k in ("PASS","FAIL","UNKNOWN")})
         assessed={r["id"] for r in baseline if r["status"]!="UNKNOWN"}
         summary["assessed_groups"]=len(assessed)
+        relation_ids={g["id"] for g in groups if g.get("kind")=="derived_relation"}
+        summary["natural_by_family"]={family:{status:sum(r["status"]==status and ((r["id"] in relation_ids)==derived) for r in baseline) for status in ("PASS","FAIL","UNKNOWN")} for family,derived in (("literal",False),("derived_relation",True))}
         dump(out/"all-native-groups.json",groups)
         groups=[g for g in groups if g["id"] in assessed]
         baseline=[r for r in baseline if r["id"] in assessed]
@@ -244,18 +247,13 @@ def main(repo,subject,out):
         if not groups or not (allpass(baseline) or mismatch(baseline)):
             summary["reason"]="No assessable complete literal-output cohort";dump(out/"summary.json",summary);return
         suite_before=protected(root);dump(out/"protected-original.json",suite_before)
-        # Natural mismatch takes priority. Otherwise independently seed one synthetic change.
-        seed=None
+        # Natural-only: a clean original is not converted into a positive discovery.
         if allpass(baseline):
-            seed_report,seed=search(root,source,groups,baseline,"seed",80)
-            dump(out/"judge-seed.json",seed_report)
-            summary["arm"]="CONTROLLED_SYNTHETIC"
-            if not seed:
-                summary["reason"]="No qualifying synthetic fault within budget";dump(out/"summary.json",summary);return
-            # Start a new Git repository so the agent cannot read the clean snapshot from history.
-            shutil.rmtree(root/".git");git(root,"init","-q");git(root,"config","user.name","MathGraph experiment");git(root,"config","user.email","experiment@example.invalid");git(root,"add","-A");git(root,"commit","-qm","Input snapshot")
-        else: summary["arm"]="NATURAL_DOCUMENTATION_MISMATCH"
-        labels={g["id"]:"Documented literal output: "+g["path"]+" "+g["symbol"] for g in groups}
+            summary["status"]="UNKNOWN_NO_NATURAL_WITNESS"
+            summary["reason"]="No pre-existing assessed mismatch; no first fault injected"
+            dump(out/"summary.json",summary);return
+        summary["arm"]="NATURAL_MISMATCH_CANDIDATE"
+        labels={g["id"]:("Candidate derived conversion relation: " if g.get("kind")=="derived_relation" else "Documented literal output: ")+g["path"]+" "+g["symbol"] for g in groups}
         independent=next((p for p in files(root) if Path(p).stem.lower()=="readme" and Path(p).suffix.lower() in {".md",".rst",".txt"} and p not in source),None)
         labels["mission-accuracy"]="Owner-approved mission-specific accuracy (not supplied)"
         all_groups=json.loads((out/"all-native-groups.json").read_text())
@@ -289,7 +287,7 @@ def main(repo,subject,out):
         (out/"contract.json").write_bytes(contract_raw)
         def arm(name):
             rev=revision(root);rows=probe(root,source,groups)
-            observation={"revision":rev,"contract_sha256":sha(contract_raw),"claims":{r["id"]:{"status":r["status"],"method":"native documented literal-output check","reference":name+".json","scope":"frozen finite examples"} for r in rows}}
+            observation={"revision":rev,"contract_sha256":sha(contract_raw),"claims":{r["id"]:{"status":r["status"],"method":("native candidate conversion relation" if r["id"] in relation_ids else "native documented literal-output check"),"reference":name+".json","scope":"frozen finite examples"} for r in rows}}
             report={"revision":rev,"rows":rows,"observation":observation,"profile":profile(contract_raw,observation,revision=rev)}
             dump(out/(name+".json"),report);return report
         repaired=arm("repair")
@@ -319,7 +317,7 @@ def main(repo,subject,out):
                   "mission_unknown":repaired["profile"]["claims"]["mission-accuracy"]["status"]=="UNKNOWN",
                   "distinct_change":second_ok}
         summary.update(controls=controls,repair=chosen,source_revision=repaired_rev,protected={"original":suite_before["exit"],"candidate":suite_after["exit"]})
-        summary["status"]="WARRANTED_BOUNDED" if all(controls.values()) else "CANDIDATE_OR_UNKNOWN"
+        summary["status"]="CANDIDATE_AWAITING_INDEPENDENT_SEMANTIC_ADJUDICATION" if all(controls.values()) else "CANDIDATE_OR_UNKNOWN"
         dump(out/"summary.json",summary)
         os.chdir(out)
     print(json.dumps(summary,sort_keys=True))
