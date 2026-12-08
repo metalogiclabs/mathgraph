@@ -4,6 +4,9 @@
 // All test fixtures are synthetic; no holdout is opened by this module.
 import {readFileSync} from "node:fs";
 function assess(c) {
+  try { return assessShape(c); } catch (_) { return {g2g3:"UNKNOWN",g4:"UNKNOWN",reason:"MALFORMED_RECEIPT"}; }
+}
+function assessShape(c) {
   const fail = (reason) => ({g2g3:"UNKNOWN",g4:"UNKNOWN",reason});
   const sha = x => typeof x==="string" && /^[0-9a-f]{64}$/.test(x);
   const names=["retained","ledger","ablation"];
@@ -25,12 +28,13 @@ function assess(c) {
   if (!Array.isArray(c.stages)||c.stages.length!==3 ||
       new Set(c.stages.map(s=>s.task)).size!==3 ||
       new Set(c.stages.map(s=>s.family)).size!==3 ||
-      new Set(c.stages.map(s=>s.owner)).size!==3)
+      new Set(c.stages.map(s=>s.owner)).size<2)
     return fail("THREE_DISTINCT_REGISTERED_STAGES_REQUIRED");
   const seen = new Set();
   const wins=[];
   const strict=[];
   const edges=[];
+  const capabilities=new Set();
   for (const [i,s] of c.stages.entries()) {
     if (!s.task||!s.family||!s.owner||!receipt(s.task_pin)||!receipt(s.judge_pin)||
         !receipt(s.task_registration)||!receipt(s.release_receipt)||
@@ -40,7 +44,7 @@ function assess(c) {
       const a=s.arms?.[name];
       if (!a||!receipt(a.run)||!receipt(a.independent_native_review)||
           !receipt(a.input_history)||!receipt(a.cost_ledger)||
-          a.complete!==true||a.protected_ok!==true||a.unknown_count!==0||
+          a.complete!==true||typeof a.protected_ok!=="boolean"||a.unknown_count!==0||
           !within(a.cost,s.cap)||!Array.isArray(a.findings)||
           new Set(a.findings).size!==a.findings.length||
           !a.findings.every(x=>typeof x==="string"&&x.length>0)||
@@ -48,6 +52,13 @@ function assess(c) {
         return fail("ARM_INCOMPLETE_OR_INVALID_"+i+"_"+name);
     }
     const r=s.arms.retained,l=s.arms.ledger,a=s.arms.ablation;
+    if (names.some(n=>s.arms[n].protected_ok===false))
+      return {g2g3:"UNKNOWN",g4:r.protected_ok===false?"REJECTED_PROTECTED_REGRESSION":"UNKNOWN",reason:"PROTECTED_CONTROL_FAILURE_"+i};
+    if (!receipt(r.acquired_capability)||capabilities.has(r.acquired_capability)||
+        !receipt(r.capability_novelty_review)||!receipt(r.capability_warrant)||
+        !receipt(r.native_acquisition_review)||!r.findings.includes(r.acquired_finding_id))
+      return fail("NEW_WARRANTED_CAPABILITY_WITNESS_REQUIRED_"+i);
+    capabilities.add(r.acquired_capability);
     if (new Set(names.map(n=>s.arms[n].input_history)).size!==1 ||
         (i===0 && r.input_history!==c.common_history))
       return fail("HISTORY_INFORMATION_MISMATCH");
@@ -56,7 +67,7 @@ function assess(c) {
     if (i>0) {
       if (!receipt(s.selected_predecessor)||s.selected_predecessor!==c.stages[i-1].arms.retained.acquired_capability||
           !receipt(s.physical_withdrawal)||!receipt(s.restoration)||
-          s.withdrawal_scope_only_predecessor!==true||
+          s.withdrawal_scope_only_predecessor!==true||!receipt(s.predecessor_use_trace)||
           s.restoration_reproduces_retained!==true)
         return fail("CAUSAL_INTERVENTION_UNVERIFIED");
     }
@@ -65,7 +76,7 @@ function assess(c) {
     for(const x of all) seen.add(x);
     const R=set(r.findings),L=set(l.findings),A=set(a.findings);
     if (i>0) wins.push(sup(R,L)&&sup(R,A)&&R.size>L.size&&R.size>A.size&&
-      [...R].some(x=>!L.has(x)&&!A.has(x)));
+      !L.has(r.acquired_finding_id)&&!A.has(r.acquired_finding_id));
     const v=s.strict_acquisition;
     strict.push(!!v&&receipt(v.old_language_obstruction)&&receipt(v.machine_emitted_code)&&
       receipt(v.independent_warrant)&&receipt(v.native_fail_repair_pass)&&
@@ -97,7 +108,7 @@ function selftest(){
     stages:[0,1,2].map(i=>({task:"task"+i,family:"family"+i,owner:"owner"+i,task_pin:hash(10+i),
       judge_pin:hash(20+i),task_registration:hash(30+i),release_receipt:hash(40+i),
       no_substitution:true,opened_in_order:true,cap:{...cap},
-      selected_predecessor:i>0?hash(80+i-1):null,physical_withdrawal:hash(50+i),restoration:hash(60+i),
+      selected_predecessor:i>0?hash(80+i-1):null,physical_withdrawal:hash(50+i),restoration:hash(60+i),predecessor_use_trace:hash(65+i),
       withdrawal_scope_only_predecessor:true,restoration_reproduces_retained:true,
       strict_acquisition:{old_language_obstruction:hash(70+i),machine_emitted_code:hash(80+i),
         independent_warrant:hash(90+i),native_fail_repair_pass:hash(100+i),protected_replay:hash(110+i),
@@ -106,19 +117,21 @@ function selftest(){
         run:hash(120+i*3+j),independent_native_review:hash(130+i*3+j),input_history:i===0?hash(3):hash(140+i),
         cost_ledger:hash(150+i*3+j),complete:true,protected_ok:true,unknown_count:0,cost:{...cost},
         findings:i===0?["seed"]:name==="retained"?["common"+i,"extra"+i]:["common"+i],
-        canonical_novel_findings_verified:true,acquired_capability:hash(80+i)
+        canonical_novel_findings_verified:true,acquired_capability:hash(80+i),
+        acquired_finding_id:i===0?"seed":"extra"+i,capability_novelty_review:hash(170+i),capability_warrant:hash(180+i),native_acquisition_review:hash(190+i)
       }]))}))});
   const tests=[
     ["positive structural control",c=>{}, "ELIGIBLE_FOR_INDEPENDENT_REVIEW","ELIGIBLE_FOR_INDEPENDENT_REVIEW"],
     ["ledger tie",c=>c.stages[1].arms.ledger.findings.push("extra1"),"NOT_DEMONSTRATED"],
     ["ablation reconstructs",c=>c.stages[2].arms.ablation.findings.push("extra2"),"NOT_DEMONSTRATED"],
-    ["only one downstream win",c=>c.stages[2].arms.retained.findings=["common2"],"NOT_DEMONSTRATED"],
+    ["only one downstream win",c=>{c.stages[2].arms.retained.findings=["common2"];c.stages[2].arms.retained.acquired_finding_id="common2"},"NOT_DEMONSTRATED"],
     ["retained loses comparator finding",c=>c.stages[1].arms.ledger.findings=["other"],"NOT_DEMONSTRATED"],
-    ["different extras, no common causal gain",c=>{c.stages[1].arms.retained.findings=["a","b"];c.stages[1].arms.ledger.findings=["a"];c.stages[1].arms.ablation.findings=["b"]},"NOT_DEMONSTRATED"],
+    ["different extras, no common causal gain",c=>{c.stages[1].arms.retained.findings=["a","b"];c.stages[1].arms.retained.acquired_finding_id="a";c.stages[1].arms.ledger.findings=["a"];c.stages[1].arms.ablation.findings=["b"]},"NOT_DEMONSTRATED"],
     ["unrestricted ledger missing",c=>c.comparator_unrestricted=false,"UNKNOWN"],
     ["reconstruction forbidden",c=>c.ablation_reconstruction_allowed=false,"UNKNOWN"],
     ["task selected after reveal",c=>c.registration_precedes_reveal=false,"UNKNOWN"],
-    ["same owner",c=>c.stages[2].owner=c.stages[1].owner,"UNKNOWN"],
+    ["two distinct owners allowed",c=>c.stages[2].owner=c.stages[1].owner,"ELIGIBLE_FOR_INDEPENDENT_REVIEW"],
+    ["one owner only",c=>{c.stages[2].owner=c.stages[0].owner;c.stages[1].owner=c.stages[0].owner},"UNKNOWN"],
     ["same family",c=>c.stages[2].family=c.stages[1].family,"UNKNOWN"],
     ["missing judge",c=>delete c.stages[1].judge_pin,"UNKNOWN"],
     ["task substituted",c=>c.stages[1].no_substitution=false,"UNKNOWN"],
@@ -127,14 +140,21 @@ function selftest(){
     ["unmetered human time",c=>delete c.stages[1].arms.ledger.cost.human_ms,"UNKNOWN"],
     ["exceeds per task budget",c=>c.stages[1].arms.retained.cost.native_calls=4,"UNKNOWN"],
     ["exceeds whole campaign budget",c=>c.stages[1].arms.retained.cost.native_calls=2,"UNKNOWN"],
-    ["protected regression",c=>c.stages[1].arms.retained.protected_ok=false,"UNKNOWN"],
+    ["protected regression",c=>c.stages[1].arms.retained.protected_ok=false,"REJECTED_PROTECTED_REGRESSION"],
+    ["comparator protected regression",c=>c.stages[1].arms.ledger.protected_ok=false,"UNKNOWN"],
     ["unknown outcome",c=>c.stages[2].arms.ledger.unknown_count=1,"UNKNOWN"],
     ["wrong predecessor removed",c=>c.stages[2].selected_predecessor=hash(999),"UNKNOWN"],
     ["restoration fails",c=>c.stages[2].restoration_reproduces_retained=false,"UNKNOWN"],
     ["new kind supplied by investigator",c=>c.stages[1].strict_acquisition.no_investigator_supplied_new_kind=false,"ELIGIBLE_FOR_INDEPENDENT_REVIEW","UNKNOWN"],
     ["discovery lineage not warrant",c=>delete c.stages[2].strict_acquisition.independent_warrant,"ELIGIBLE_FOR_INDEPENDENT_REVIEW","UNKNOWN"],
     ["no independent audit",c=>delete c.independent_audit,"UNKNOWN"],
-    ["malformed hash",c=>c.stages[1].arms.retained.run="green","UNKNOWN"]
+    ["malformed hash",c=>c.stages[1].arms.retained.run="green","UNKNOWN"],
+    ["malformed stage",c=>c.stages[1]=null,"UNKNOWN"],
+    ["missing successor capability",c=>delete c.stages[2].arms.retained.acquired_capability,"UNKNOWN"],
+    ["same capability counted again",c=>c.stages[2].arms.retained.acquired_capability=c.stages[1].arms.retained.acquired_capability,"UNKNOWN"],
+    ["missing acquisition review",c=>delete c.stages[2].arms.retained.native_acquisition_review,"UNKNOWN"],
+    ["missing predecessor use",c=>delete c.stages[2].predecessor_use_trace,"UNKNOWN"],
+    ["extra unrelated discovery not successor",c=>c.stages[2].arms.retained.acquired_finding_id="common2","NOT_DEMONSTRATED"]
   ];
   return tests.map(([name,mut,g4,g23])=>{const c=fixture();mut(c);const got=assess(c);return {name,expected:g4,actual:got.g4,expected_g2g3:g23??null,actual_g2g3:got.g2g3,pass:got.g4===g4&&(!g23||got.g2g3===g23)}});
 }
