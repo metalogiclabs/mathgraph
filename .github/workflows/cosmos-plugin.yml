@@ -74,7 +74,8 @@ jobs:
           cp openc3-cosmos-mathgraph-0.1.0.pre.1.gem ../../../cosmos-project/
       - name: Provision isolated browser qualification
         run: |
-          python3 -m pip install playwright==1.51.0
+          # Match the browser generation pinned by COSMOS v7.4.1 upstream browser tests.
+          python3 -m pip install playwright==1.63.0
           python3 -m playwright install --with-deps chromium
       - name: Validate, install and replay synthetic telemetry via actual Script Runner
         working-directory: cosmos-project
