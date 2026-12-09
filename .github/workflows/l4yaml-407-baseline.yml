@@ -1,0 +1,75 @@
+name: L4YAML 407 frozen baseline
+on:
+  push:
+    branches:
+      - research/devin-l4yaml-407-comparison
+    paths:
+      - '.github/workflows/l4yaml-407-baseline.yml'
+      - 'experiments/devin-l4yaml-407/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout exact issue-era source
+        uses: actions/checkout@v4
+        with:
+          repository: nasa-jpl/L4YAML
+          ref: 0ec52c6192e1b6a5c2b891c38a4f35bbb9cdc1c9
+          path: source
+          persist-credentials: false
+      - name: Verify source identity
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/l4yaml-407-evidence"
+          test "$(git rev-parse HEAD)" = "0ec52c6192e1b6a5c2b891c38a4f35bbb9cdc1c9"
+          test "$(git rev-parse HEAD^{tree})" = "2493f76b82c696377cbf676ab9f7030ce4550f1f"
+          test "$(git hash-object Tests/Guards/Proofs/DispatchPrice.lean)" = "6db6d7be45b07902853894e179db8b6f7643b7bc"
+          test "$(cat lean-toolchain)" = "leanprover/lean4:v4.36.0"
+          git show -s --format='%H%n%T%n%cI' HEAD > "$RUNNER_TEMP/l4yaml-407-evidence/source.txt"
+          cp lean-toolchain "$RUNNER_TEMP/l4yaml-407-evidence/lean-toolchain"
+      - name: Install declared Lean toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sha256sum "$RUNNER_TEMP/elan-init.sh" > "$RUNNER_TEMP/l4yaml-407-evidence/installer.sha256"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Native frozen guard and Rule 9
+        working-directory: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/l4yaml-407-evidence"
+          elan toolchain install "$(cat lean-toolchain)" 2>&1 | tee "$evidence/toolchain.log"
+          lean --version | tee "$evidence/lean-version.txt"
+          lake --version | tee "$evidence/lake-version.txt"
+          lake build Tests.Guards.Proofs.DispatchPrice 2>&1 | tee "$evidence/build.log"
+          lake env lean Tests/Guards/Proofs/DispatchPrice.lean 2>&1 | tee "$evidence/dispatch-price.log"
+          grep -F 'DispatchPrice prodTyped=' "$evidence/dispatch-price.log"
+          lake run check-scripts-lean 2>&1 | tee "$evidence/rule9.log"
+          git diff --exit-code HEAD --
+          printf 'PASS: frozen guard and Rule 9 only\n' > "$evidence/disposition.txt"
+      - name: Hash evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/l4yaml-407-evidence"
+          mkdir -p "$evidence"
+          cd "$evidence"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - name: Retain public baseline evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: l4yaml-407-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/l4yaml-407-evidence/
+          if-no-files-found: error
+          retention-days: 90
