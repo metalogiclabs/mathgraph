@@ -5,6 +5,10 @@ on:
     paths:
       - 'integrations/openc3-cosmos/experiments/**'
       - '.github/workflows/cosmos-targeted-requalification.yml'
+  pull_request:
+    paths:
+      - 'integrations/openc3-cosmos/experiments/**'
+      - '.github/workflows/cosmos-targeted-requalification.yml'
   workflow_dispatch:
 permissions:
   contents: read
