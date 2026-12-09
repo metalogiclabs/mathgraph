@@ -1,0 +1,17 @@
+<% [['DEMO_STATUS', 1], ['RECORDED_STATUS', 2]].each do |name, id| %>
+TELEMETRY MATHGRAPH <%= name %> BIG_ENDIAN "Bounded assurance; not a flight safety verdict"
+  APPEND_ID_ITEM PACKET_ID 8 UINT <%= id %>
+<% ['STATUS', 'HOMOGENEOUS', 'MIXED', 'FILTERED'].each do |item| %>
+  APPEND_ITEM <%= item %> 8 UINT "Recorded claim verdict"
+    STATE UNKNOWN 0 YELLOW
+    STATE PASS 1 GREEN
+    STATE FAIL 2 RED
+<% end %>
+  APPEND_ITEM HEAD 512 STRING "Assurance event digest"
+  APPEND_ITEM REVISION 512 STRING "Requested source revision"
+  APPEND_ITEM CONTRACT 512 STRING "Pinned contract identity"
+  APPEND_ITEM EVENT_SECONDS 64 UINT "Event time, not native evidence freshness"
+  APPEND_ITEM POLL_SECONDS 64 UINT "Publisher wall clock time"
+  APPEND_ITEM REASON 256 STRING "Projection reason"
+  APPEND_ITEM OUTCOME 256 STRING "Broader outcome assessment"
+<% end %>
