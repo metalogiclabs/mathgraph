@@ -1,0 +1,80 @@
+"""Clean native COSMOS browser journey, not a mocked DOM or direct API injection."""
+import os
+from pathlib import Path
+import time
+from playwright.sync_api import sync_playwright, expect
+
+base = 'http://localhost:2900/tools/tlmviewer/MATHGRAPH/ASSURANCE_DEMO'
+receipt = Path(os.environ['RUNNER_TEMP']) / 'mathgraph-console-browser.log'
+shots = receipt.parent / 'mathgraph-console-screens'
+shots.mkdir(exist_ok=True)
+start = time.monotonic()
+
+
+def mark(text):
+    with receipt.open('a') as log:
+        log.write(text + '\n')
+    print(text, flush=True)
+
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    context = browser.new_context(viewport={'width': 1440, 'height': 1000})
+    page = context.new_page()
+    try:
+        page.goto(base, wait_until='domcontentloaded', timeout=90000)
+        password = page.get_by_label('Password', exact=True)
+        # CLI setpassword has already configured the isolated Core instance.
+        password.wait_for(state='visible', timeout=90000)
+        password.fill(os.environ['OPENC3_API_PASSWORD'])
+        page.get_by_role('button', name='Login', exact=True).click()
+        panel = page.locator('[data-test="mathgraph-console"]')
+        panel.wait_for(state='visible', timeout=90000)
+        state = panel.locator('[data-test="mathgraph-effective"]')
+        reason = panel.locator('[data-test="mathgraph-reason"]')
+        expect(state).to_have_text('UNKNOWN', timeout=15000)
+        mark('INITIAL UNKNOWN')
+
+        for button, expected, explanation, filename in [
+            ('Start / baseline','PASS','Supporting evidence is available','01-pass'),
+            ('Introduce violation','FAIL','Frame identity and mixed-frame rejection failed','02-fail'),
+            ('Withdraw evidence','UNKNOWN','Filtered-frame evidence was withdrawn','03-withdrawn'),
+            ('Restore evidence','PASS','Admissible synthetic evidence restored','04-restored'),
+        ]:
+            page.get_by_role('button', name=button, exact=True).click()
+            expect(state).to_have_text(expected, timeout=25000)
+            expect(reason).to_contain_text(explanation, timeout=25000)
+            if button == 'Withdraw evidence':
+                expect(panel.locator('[data-test="mathgraph-claim-0"]')).to_have_text('PASS')
+                expect(panel.locator('[data-test="mathgraph-claim-1"]')).to_have_text('PASS')
+                expect(panel.locator('[data-test="mathgraph-claim-2"]')).to_have_text('UNKNOWN')
+            panel.screenshot(path=str(shots / (filename+'.png')))
+            mark(button + ' ' + expected)
+            if button == 'Start / baseline':
+                mark('FIRST_PASS_SECONDS %.3f' % (time.monotonic()-start))
+
+        # Raw telemetry remains PASS; the browser must independently withdraw it.
+        expect(state).to_have_text('UNKNOWN', timeout=35000)
+        expect(reason).to_contain_text('expired', timeout=5000)
+        panel.screenshot(path=str(shots / '05-expired.png'))
+        mark('PUBLISHER EXPIRY UNKNOWN')
+
+        page.get_by_role('button', name='Start / baseline', exact=True).click()
+        expect(state).to_have_text('PASS', timeout=25000)
+        context.set_offline(True)
+        expect(state).to_have_text('UNKNOWN', timeout=7000)
+        expect(reason).to_contain_text('No fresh browser readback', timeout=5000)
+        mark('BROWSER POLL LOSS UNKNOWN')
+        context.set_offline(False)
+        page.get_by_role('button', name='Restore evidence', exact=True).click(timeout=25000)
+        expect(state).to_have_text('PASS', timeout=25000)
+        expect(reason).to_contain_text('Admissible synthetic evidence restored')
+        mark('BROWSER RECOVERY PASS')
+        mark('JOURNEY_SECONDS %.3f' % (time.monotonic()-start))
+
+        page.goto(base.replace('ASSURANCE_DEMO','ASSURANCE_RECORDED'), wait_until='domcontentloaded')
+        expect(page.locator('[data-test="mathgraph-effective"]')).to_have_text('UNKNOWN', timeout=60000)
+        mark('RECORDED MODE NOT POPULATED BY DEMO')
+    finally:
+        context.close()
+        browser.close()

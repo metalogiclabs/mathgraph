@@ -24,18 +24,19 @@ jobs:
           python -c 'import mathgraph_check'
           python -m unittest discover -s integrations/openc3-cosmos/tests -v
           python -O -m unittest discover -s integrations/openc3-cosmos/tests -v
+          node --test integrations/openc3-cosmos/tests/test_console.cjs
       - name: Build and inspect gem
         working-directory: integrations/openc3-cosmos
         run: |
           gem build openc3-cosmos-mathgraph.gemspec
-          gem unpack openc3-cosmos-mathgraph-0.1.0.pre.1.gem --target "$RUNNER_TEMP"
+          gem unpack openc3-cosmos-mathgraph-0.1.0.pre.2.gem --target "$RUNNER_TEMP"
           python - <<'PY'
           import os
           from pathlib import Path
           base = Path('.')
-          unpack = Path(os.environ['RUNNER_TEMP']) / 'openc3-cosmos-mathgraph-0.1.0.pre.1'
+          unpack = Path(os.environ['RUNNER_TEMP']) / 'openc3-cosmos-mathgraph-0.1.0.pre.2'
           actual = {p.relative_to(unpack) for p in unpack.rglob('*') if p.is_file()}
-          expected = {Path('README.md'), Path('plugin.txt')} | {p for p in (base/'targets').rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
+          expected = {Path('README.md'), Path('plugin.txt')} | {p for p in [*(base/'targets').rglob('*'), *(base/'tools').rglob('*')] if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
           if actual != expected or any((unpack/p).read_bytes() != (base/p).read_bytes() for p in actual):
               raise SystemExit('Gem contents differ from source')
           print('Byte-matched gem members:', len(actual))
@@ -43,11 +44,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mathgraph-cosmos-gem
-          path: integrations/openc3-cosmos/openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+          path: integrations/openc3-cosmos/openc3-cosmos-mathgraph-0.1.0.pre.2.gem
           if-no-files-found: error
   installed-demo:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -62,7 +63,11 @@ jobs:
         run: |
           cd integrations/openc3-cosmos
           gem build openc3-cosmos-mathgraph.gemspec
-          cp openc3-cosmos-mathgraph-0.1.0.pre.1.gem ../../cosmos-project/
+          cp openc3-cosmos-mathgraph-0.1.0.pre.2.gem ../../cosmos-project/
+      - name: Provision isolated browser qualification
+        run: |
+          python3 -m pip install playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
       - name: Validate, install and replay synthetic telemetry via actual Script Runner
         working-directory: cosmos-project
         shell: bash
@@ -91,9 +96,9 @@ jobs:
           timeout 60 "${compose[@]}" ps -a
           cli list
           echo "COSMOS plugin validation"
-          cli validate openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+          cli validate openc3-cosmos-mathgraph-0.1.0.pre.2.gem
           echo "COSMOS plugin installation"
-          cli load openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+          cli load openc3-cosmos-mathgraph-0.1.0.pre.2.gem
           cli list | tee "$RUNNER_TEMP/cosmos-installed-plugins.log"
           grep -F 'openc3-cosmos-mathgraph' "$RUNNER_TEMP/cosmos-installed-plugins.log"
           cli setpassword
@@ -127,6 +132,7 @@ jobs:
               raise SystemExit(f'Unexpected native freshness sequence: {freshness}')
           print('Native synthetic packet freshness and expiry: 2/2')
           PY
+          python3 "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_console_browser.py"
           source "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_recorded.sh"
       - name: Diagnose failed isolated runtime before cleanup
         if: failure()
@@ -145,4 +151,6 @@ jobs:
           path: |
             ${{ runner.temp }}/cosmos-demo.log
             ${{ runner.temp }}/mathgraph-recorded-receipt.log
+            ${{ runner.temp }}/mathgraph-console-browser.log
+            ${{ runner.temp }}/mathgraph-console-screens/
           if-no-files-found: warn
