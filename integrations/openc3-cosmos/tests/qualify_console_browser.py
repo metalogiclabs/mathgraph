@@ -51,7 +51,10 @@ with sync_playwright() as p:
             panel.screenshot(path=str(shots / (filename+'.png')))
             mark(button + ' ' + expected)
             if button == 'Start / baseline':
-                mark('FIRST_PASS_SECONDS %.3f' % (time.monotonic()-start))
+                elapsed = time.monotonic()-start
+                mark('FIRST_PASS_SECONDS %.3f' % elapsed)
+                if elapsed > 120:
+                    raise RuntimeError('First meaningful PASS exceeded 120 seconds')
 
         # Raw telemetry remains PASS; the browser must independently withdraw it.
         expect(state).to_have_text('UNKNOWN', timeout=35000)
@@ -70,7 +73,10 @@ with sync_playwright() as p:
         expect(state).to_have_text('PASS', timeout=25000)
         expect(reason).to_contain_text('Admissible synthetic evidence restored')
         mark('BROWSER RECOVERY PASS')
-        mark('JOURNEY_SECONDS %.3f' % (time.monotonic()-start))
+        elapsed = time.monotonic()-start
+        mark('JOURNEY_SECONDS %.3f' % elapsed)
+        if elapsed > 300:
+            raise RuntimeError('Scripted journey exceeded 300 seconds')
 
         page.goto(base.replace('ASSURANCE_DEMO','ASSURANCE_RECORDED'), wait_until='domcontentloaded')
         expect(page.locator('[data-test="mathgraph-effective"]')).to_have_text('UNKNOWN', timeout=60000)

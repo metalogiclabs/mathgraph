@@ -98,10 +98,49 @@ await_pass() {
   return 1
 }
 
+# Keep one real browser session across the installed recorded lifecycle.
+control="$RUNNER_TEMP/mathgraph-recorded-browser-control"
+mkdir -p "$control"
+MATHGRAPH_BROWSER_CONTROL="$control" MATHGRAPH_TEST_REVISION="$revision" \
+  MATHGRAPH_TEST_CONTRACT="$contract" MATHGRAPH_TEST_HEAD="$head" \
+  python3 "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_recorded_browser.py" \
+  >"$RUNNER_TEMP/mathgraph-recorded-browser.log" 2>&1 &
+browser_pid=$!
+trap 'kill "$browser_pid" 2>/dev/null || true' EXIT
+browser_stage() {
+  local stage="$1" expected="$2" attempt
+  touch "$control/$stage.request"
+  for attempt in $(seq 1 120); do
+    if [[ -f "$control/$stage.ack" ]]; then
+      grep -Fx "$expected" "$control/$stage.ack"
+      return 0
+    fi
+    if ! kill -0 "$browser_pid" 2>/dev/null; then
+      cat "$RUNNER_TEMP/mathgraph-recorded-browser.log"
+      return 1
+    fi
+    sleep 1
+  done
+  cat "$RUNNER_TEMP/mathgraph-recorded-browser.log"
+  return 1
+}
+spawn_console() {
+  cli script spawn MATHGRAPH/procedures/console_monitor.py \
+    "MATHGRAPH_REVISION=$revision" "MATHGRAPH_CONTRACT=$contract" \
+    >"$RUNNER_TEMP/mathgraph-console-id.log" || return 1
+  local id
+  id=$(tail -n 1 "$RUNNER_TEMP/mathgraph-console-id.log" | tr -d '\r')
+  [[ "$id" =~ ^[[:alnum:]_-]+$ ]] || return 1
+  printf '%s\n' "$id"
+}
+
 read_effective EMPTY
+browser_stage EMPTY UNKNOWN
 echo "MATHGRAPH_RECORDED_READBACK EMPTY"
 publisher=$(spawn_publisher)
+console_monitor=$(spawn_console)
 await_pass
+browser_stage PASS PASS
 echo "MATHGRAPH_RECORDED_READBACK PASS"
 # Remove and restore the file while the same publisher is running.
 docker exec "$runner" mv "$token_file" "$token_file.disabled"
@@ -111,18 +150,33 @@ for attempt in $(seq 1 8); do
   sleep 2
 done
 test "$credential_withdrawn" = 1
+browser_stage CREDENTIAL_WITHDRAWN UNKNOWN
 echo "MATHGRAPH_CREDENTIAL_READBACK WITHDRAWN"
 docker exec "$runner" mv "$token_file.disabled" "$token_file"
 await_pass
+browser_stage CREDENTIAL_RESTORED PASS
 echo "MATHGRAPH_CREDENTIAL_READBACK RESTORED"
+# Publisher stays active; a stopped display monitor must lose displayed authority.
+cli script stop "$console_monitor"
+sleep 10
+read_effective PASS
+browser_stage MONITOR_STOPPED UNKNOWN
+console_monitor=$(spawn_console)
+browser_stage MONITOR_RESTARTED PASS
 cli script stop "$publisher"
 # No replacement sample is injected: only the consumer's independent lease can expire.
 sleep 35
 read_effective STALE
+browser_stage PUBLISHER_STOPPED UNKNOWN
 echo "MATHGRAPH_RECORDED_READBACK STALE"
 publisher=$(spawn_publisher)
 await_pass
+browser_stage PUBLISHER_RESTORED PASS
 echo "MATHGRAPH_RECORDED_READBACK RESTORED"
+wait "$browser_pid"
+trap - EXIT
+cat "$RUNNER_TEMP/mathgraph-recorded-browser.log"
+cli script stop "$console_monitor"
 cli script stop "$publisher"
 docker exec "$runner" rm -f "$token_file"
 rm -f "$fixture/pins.json"

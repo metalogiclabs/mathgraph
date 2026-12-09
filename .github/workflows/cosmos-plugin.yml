@@ -48,7 +48,7 @@ jobs:
           if-no-files-found: error
   installed-demo:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,11 +59,19 @@ jobs:
           ref: cd01c9bb8848f7811b46580e1074fef9ab976162
           path: cosmos-project
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b4d77f000852b0b1bc8a5bd1b3b53cf2a39373b2
+          path: cosmos-predecessor
+          persist-credentials: false
       - name: Build gem for isolated COSMOS 7.4.1
         run: |
           cd integrations/openc3-cosmos
           gem build openc3-cosmos-mathgraph.gemspec
           cp openc3-cosmos-mathgraph-0.1.0.pre.2.gem ../../cosmos-project/
+          cd ../../cosmos-predecessor/integrations/openc3-cosmos
+          gem build openc3-cosmos-mathgraph.gemspec
+          cp openc3-cosmos-mathgraph-0.1.0.pre.1.gem ../../../cosmos-project/
       - name: Provision isolated browser qualification
         run: |
           python3 -m pip install playwright==1.51.0
@@ -134,6 +142,37 @@ jobs:
           PY
           python3 "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_console_browser.py"
           source "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_recorded.sh"
+          # Replay actual native uninstall, predecessor install, auto-upgrade and uninstall.
+          {
+            uninstall_mathgraph() {
+              local plugin
+              plugin=$(cli list | grep '^openc3-cosmos-mathgraph-')
+              test "$(printf '%s\n' "$plugin" | wc -l)" = 1
+              cli unload "$plugin"
+              cli list >"$RUNNER_TEMP/cosmos-after-uninstall.log"
+              if grep -q 'openc3-cosmos-mathgraph-' "$RUNNER_TEMP/cosmos-after-uninstall.log"; then
+                echo "Plugin still present after uninstall"; return 1
+              fi
+              cli script list >"$RUNNER_TEMP/cosmos-after-uninstall-scripts.log"
+              if grep -q 'MATHGRAPH/procedures/' "$RUNNER_TEMP/cosmos-after-uninstall-scripts.log"; then
+                echo "MathGraph scripts still present after uninstall"; return 1
+              fi
+              echo "MATHGRAPH_UNINSTALL PASS"
+            }
+            uninstall_mathgraph
+            cli validate openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+            cli load openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+            cli list | grep 'openc3-cosmos-mathgraph-0.1.0.pre.1'
+            cli script list | grep 'MATHGRAPH/procedures/demo_assurance.py'
+            echo "MATHGRAPH_PREDECESSOR_INSTALL PASS"
+            cli load openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+            cli list >"$RUNNER_TEMP/cosmos-after-upgrade.log"
+            grep 'openc3-cosmos-mathgraph-0.1.0.pre.2' "$RUNNER_TEMP/cosmos-after-upgrade.log"
+            test "$(grep -c 'openc3-cosmos-mathgraph-' "$RUNNER_TEMP/cosmos-after-upgrade.log")" = 1
+            cli script list | grep 'MATHGRAPH/procedures/console_demo.py'
+            python3 "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_upgrade_browser.py"
+            uninstall_mathgraph
+          } | tee "$RUNNER_TEMP/mathgraph-upgrade-receipt.log"
       - name: Diagnose failed isolated runtime before cleanup
         if: failure()
         working-directory: cosmos-project
@@ -152,5 +191,7 @@ jobs:
             ${{ runner.temp }}/cosmos-demo.log
             ${{ runner.temp }}/mathgraph-recorded-receipt.log
             ${{ runner.temp }}/mathgraph-console-browser.log
+            ${{ runner.temp }}/mathgraph-recorded-browser.log
+            ${{ runner.temp }}/mathgraph-upgrade-receipt.log
             ${{ runner.temp }}/mathgraph-console-screens/
           if-no-files-found: warn
