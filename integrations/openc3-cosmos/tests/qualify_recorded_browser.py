@@ -34,7 +34,19 @@ with sync_playwright() as p:
                 if time.monotonic() >= until:
                     raise RuntimeError('No request for '+stage)
                 page.wait_for_timeout(250)
-            expect(state).to_have_text(expected, timeout=25000)
+            try:
+                expect(state).to_have_text(expected, timeout=25000)
+            except AssertionError:
+                # Diagnose stale/missing/malformed display evidence without
+                # weakening the verdict gate or recording any credentials.
+                print('MATHGRAPH_RECORDED_BROWSER_FAILURE', stage,
+                      'expected='+expected,
+                      'actual='+state.inner_text(),
+                      'reason='+str(panel.get_attribute('data-observation-reason')),
+                      'issued_ms='+str(panel.get_attribute('data-observation-issued-ms')),
+                      'browser_now_ms='+str(page.evaluate('Date.now()')), flush=True)
+                panel.screenshot(path=str(shots / ('recorded-failure-'+stage.lower()+'.png')))
+                raise
             if explanation:
                 expect(reason).to_contain_text(explanation, timeout=25000)
             if expected == 'PASS':

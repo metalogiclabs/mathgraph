@@ -2,7 +2,10 @@
 import json
 import os
 import time
-from openc3.script import get_tlm_packet, load_utility, wait
+from openc3.script import get_tlm_packet, load_utility, wait, set_line_delay
+# Keep Script Runner tracing and stop controls, but remove the default
+# per-line pacing from the freshness-critical continuous observation.
+set_line_delay(0.0)
 load_utility('MATHGRAPH/lib/freshness.py')
 
 # This consumer never injects telemetry and does not need a service credential.
