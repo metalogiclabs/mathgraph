@@ -60,15 +60,42 @@ with sync_playwright() as p:
 
         page.get_by_role('button', name='Start / baseline', exact=True).click()
         expect(state).to_have_text('PASS', timeout=25000)
+        expect(reason).to_contain_text('Supporting evidence is available', timeout=25000)
+        expect(panel).to_have_attribute('data-observation-reason', 'SYNTHETIC_BASELINE')
+        baseline_issued = int(panel.get_attribute('data-observation-issued-ms'))
+        if baseline_issued <= 0:
+            raise AssertionError('Missing baseline observation identity')
+        mark(f'SECOND BASELINE issued_ms={baseline_issued}')
         context.set_offline(True)
         expect(state).to_have_text('UNKNOWN', timeout=7000)
         expect(reason).to_contain_text('No fresh browser readback', timeout=5000)
+        expect(panel).to_have_attribute('data-observation-reason', 'MONITOR_STALE')
+        expect(panel).to_have_attribute('data-observation-issued-ms', '')
         mark('BROWSER POLL LOSS UNKNOWN')
         context.set_offline(False)
+
+        # A recovered browser readback is not a new evidence publication.
+        expect(state).to_have_text('PASS', timeout=25000)
+        expect(reason).to_contain_text('Supporting evidence is available', timeout=25000)
+        expect(panel).to_have_attribute('data-observation-reason', 'SYNTHETIC_BASELINE')
+        expect(panel).to_have_attribute('data-observation-issued-ms', str(baseline_issued))
+        panel.screenshot(path=str(shots / '06-reconnected-baseline.png'))
+        mark(f'BROWSER CONNECTIVITY RECOVERED BASELINE issued_ms={baseline_issued}')
+
+        # Only now request restoration. Require the exact newly issued stage,
+        # not an already-valid PASS or the identical human-readable wording
+        # of the earlier synthetic restored stage.
         page.get_by_role('button', name='Restore evidence', exact=True).click(timeout=25000)
         expect(state).to_have_text('PASS', timeout=25000)
-        expect(reason).to_contain_text('Admissible synthetic evidence restored')
-        mark('BROWSER RECOVERY PASS')
+        expect(reason).to_contain_text('Admissible synthetic evidence restored', timeout=25000)
+        expect(panel).to_have_attribute('data-observation-reason', 'SYNTHETIC_FRESH', timeout=25000)
+        restored_issued = int(panel.get_attribute('data-observation-issued-ms'))
+        if restored_issued <= baseline_issued:
+            raise AssertionError('Restoration did not issue a newer observation')
+        for index in range(3):
+            expect(panel.locator(f'[data-test="mathgraph-claim-{index}"]')).to_have_text('PASS')
+        panel.screenshot(path=str(shots / '07-reconnected-restored.png'))
+        mark(f'BROWSER RECOVERY PASS SYNTHETIC_FRESH issued_ms={restored_issued}')
         elapsed = time.monotonic()-start
         mark('JOURNEY_SECONDS %.3f' % elapsed)
         if elapsed > 300:
