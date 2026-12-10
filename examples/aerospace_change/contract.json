@@ -1,0 +1,400 @@
+{
+  "schema": 2,
+  "external_repository": "https://github.com/nyx-space/anise",
+  "pull_request": 933,
+  "base": "d677715f3827dddf07f6bf7c64a6c49b6c998621",
+  "head": "d9c5b467ffa4f4bd25b173df38227479ae4c72f6",
+  "selection_exposure": "Public PR listing metadata only: title, author and base/head identities. No PR body, implementation diff or added tests inspected before committing this contract. This is a prospective public-change check, not a blinded or team-run pilot.",
+  "requirement": "For finite nonzero perpendicular seed vectors passed as Unit(Fixed(seed)) expressions, OrthogonalFrame construction returns a proper three-dimensional rotation: transpose(R) R equals I and determinant(R) equals +1.",
+  "target_variant": "XZ",
+  "control_variants": [
+    "XY",
+    "YZ"
+  ],
+  "tolerance_absolute": 1e-10,
+  "fixtures": [
+    {
+      "id": "axis-0--1-1--1",
+      "primary": [
+        -1,
+        0,
+        0
+      ],
+      "secondary": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "axis-0--1-1-1",
+      "primary": [
+        -1,
+        0,
+        0
+      ],
+      "secondary": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "id": "axis-0-1-1--1",
+      "primary": [
+        1,
+        0,
+        0
+      ],
+      "secondary": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "axis-0-1-1-1",
+      "primary": [
+        1,
+        0,
+        0
+      ],
+      "secondary": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "id": "axis-0--1-2--1",
+      "primary": [
+        -1,
+        0,
+        0
+      ],
+      "secondary": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "id": "axis-0--1-2-1",
+      "primary": [
+        -1,
+        0,
+        0
+      ],
+      "secondary": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "axis-0-1-2--1",
+      "primary": [
+        1,
+        0,
+        0
+      ],
+      "secondary": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "id": "axis-0-1-2-1",
+      "primary": [
+        1,
+        0,
+        0
+      ],
+      "secondary": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "axis-1--1-0--1",
+      "primary": [
+        0,
+        -1,
+        0
+      ],
+      "secondary": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "axis-1--1-0-1",
+      "primary": [
+        0,
+        -1,
+        0
+      ],
+      "secondary": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "axis-1-1-0--1",
+      "primary": [
+        0,
+        1,
+        0
+      ],
+      "secondary": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "axis-1-1-0-1",
+      "primary": [
+        0,
+        1,
+        0
+      ],
+      "secondary": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "axis-1--1-2--1",
+      "primary": [
+        0,
+        -1,
+        0
+      ],
+      "secondary": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "id": "axis-1--1-2-1",
+      "primary": [
+        0,
+        -1,
+        0
+      ],
+      "secondary": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "axis-1-1-2--1",
+      "primary": [
+        0,
+        1,
+        0
+      ],
+      "secondary": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "id": "axis-1-1-2-1",
+      "primary": [
+        0,
+        1,
+        0
+      ],
+      "secondary": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "axis-2--1-0--1",
+      "primary": [
+        0,
+        0,
+        -1
+      ],
+      "secondary": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "axis-2--1-0-1",
+      "primary": [
+        0,
+        0,
+        -1
+      ],
+      "secondary": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "axis-2-1-0--1",
+      "primary": [
+        0,
+        0,
+        1
+      ],
+      "secondary": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "axis-2-1-0-1",
+      "primary": [
+        0,
+        0,
+        1
+      ],
+      "secondary": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "axis-2--1-1--1",
+      "primary": [
+        0,
+        0,
+        -1
+      ],
+      "secondary": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "axis-2--1-1-1",
+      "primary": [
+        0,
+        0,
+        -1
+      ],
+      "secondary": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "id": "axis-2-1-1--1",
+      "primary": [
+        0,
+        0,
+        1
+      ],
+      "secondary": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "axis-2-1-1-1",
+      "primary": [
+        0,
+        0,
+        1
+      ],
+      "secondary": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "id": "oblique-0",
+      "primary": [
+        1,
+        1,
+        0
+      ],
+      "secondary": [
+        0,
+        0,
+        2
+      ]
+    },
+    {
+      "id": "oblique-1",
+      "primary": [
+        1,
+        2,
+        3
+      ],
+      "secondary": [
+        2,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "oblique-2",
+      "primary": [
+        -2,
+        1,
+        0
+      ],
+      "secondary": [
+        1,
+        2,
+        0
+      ]
+    },
+    {
+      "id": "oblique-3",
+      "primary": [
+        0,
+        1,
+        1
+      ],
+      "secondary": [
+        2,
+        0,
+        0
+      ]
+    }
+  ],
+  "oracle": "Independent scalar 3x3 determinant and Gram-matrix arithmetic over the actual returned matrix. No copied expected matrices or PR-authored tests.",
+  "classification": "Native successful observations satisfying every invariant PASS; native matrices violating an invariant FAIL; missing API, build errors, non-executed or incomplete cases UNKNOWN. Fixtures, tolerance and requirement remain identical between base and head.",
+  "unresolved": [
+    "Author confirmation of requirement interpretation",
+    "Representative mission trajectories and frame consumers",
+    "Independent-team evaluation and comparative engineer effort",
+    "Effects outside these finite matrix-construction cases"
+  ],
+  "supersedes_contract_commit": "0b623dcb4cdff5a605cfdaacee6b4fdefea20283",
+  "api_binding_review": "Base source only inspected after selection contract freeze; external PR body, diff and added tests remain unread. Base API docs explicitly require Unit expressions. Initial selection listed three nonexistent variants; these are outside the available API, not failed behavior.",
+  "unsupported_variants": {
+    "YX": "NOT_EXPOSED_BY_BASE_API",
+    "ZX": "NOT_EXPOSED_BY_BASE_API",
+    "ZY": "NOT_EXPOSED_BY_BASE_API"
+  },
+  "api_preconditions": [
+    "Use VectorExpr::Unit around each Fixed seed vector as documented by the base API.",
+    "Seeds are finite, nonzero and perpendicular; no collinear or normalization-of-raw-input claim is made."
+  ]
+}

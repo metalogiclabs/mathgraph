@@ -1,0 +1,57 @@
+name: External aerospace rotation change
+on:
+  pull_request:
+    paths:
+      - 'examples/aerospace_change/**'
+      - 'tests/test_aerospace_change.py'
+      - '.github/workflows/aerospace-external-change.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TARGET_DIR: /tmp/anise-change-target
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned execution tools
+        run: |
+          python -m pip install . pytest playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          rustup toolchain install 1.100.1 --profile minimal
+      - name: Oracle and service regressions
+        run: python -m pytest -q tests/test_aerospace_change.py tests/test_nyx_assurance_demo.py tests/test_assurance_service.py tests/test_mathgraph_codex_hook.py
+      - name: Test frozen base and independent external head
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/nyx-space/anise.git "$RUNNER_TEMP/anise"
+          git -C "$RUNNER_TEMP/anise" fetch origin d9c5b467ffa4f4bd25b173df38227479ae4c72f6
+          git -C "$RUNNER_TEMP/anise" checkout --detach d677715f3827dddf07f6bf7c64a6c49b6c998621
+          cd "$RUNNER_TEMP"
+          python "$GITHUB_WORKSPACE/examples/aerospace_change/run.py" --root "$RUNNER_TEMP/anise" --output "$RUNNER_TEMP/anise-evidence" --lockfile "$GITHUB_WORKSPACE/examples/aerospace_change/Cargo.lock" --browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: external-anise-rotation-evidence
+          path: |
+            ${{ runner.temp }}/anise-evidence/qualification.json
+            ${{ runner.temp }}/anise-evidence/base-observations.json
+            ${{ runner.temp }}/anise-evidence/head-observations.json
+            ${{ runner.temp }}/anise-evidence/base-build.stdout
+            ${{ runner.temp }}/anise-evidence/base-build.stderr
+            ${{ runner.temp }}/anise-evidence/head-build.stdout
+            ${{ runner.temp }}/anise-evidence/head-build.stderr
+            ${{ runner.temp }}/anise-evidence/native-logs
+            ${{ runner.temp }}/anise-evidence/history.json
+            ${{ runner.temp }}/anise-evidence/change-diff.json
+            ${{ runner.temp }}/anise-evidence/consumer.bundle
+            ${{ runner.temp }}/anise-evidence/review.png
+          if-no-files-found: error
