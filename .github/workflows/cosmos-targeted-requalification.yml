@@ -42,8 +42,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: nyx-source
-          cache-on-failure: true
-          shared-key: nyx-parquet-assurance-v1
+          cache-on-failure: false
+          cache-targets: false
+          shared-key: nyx-parquet-assurance-portable-v2
       - name: Install and qualify existing resolver
         run: |
           python -m pip install . pytest
