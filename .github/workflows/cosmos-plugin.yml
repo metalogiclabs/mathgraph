@@ -29,14 +29,14 @@ jobs:
         working-directory: integrations/openc3-cosmos
         run: |
           gem build openc3-cosmos-mathgraph.gemspec
-          gem unpack openc3-cosmos-mathgraph-0.1.0.pre.2.gem --target "$RUNNER_TEMP"
+          gem unpack openc3-cosmos-mathgraph-0.1.0.pre.3.gem --target "$RUNNER_TEMP"
           python - <<'PY'
           import os
           from pathlib import Path
           base = Path('.')
-          unpack = Path(os.environ['RUNNER_TEMP']) / 'openc3-cosmos-mathgraph-0.1.0.pre.2'
+          unpack = Path(os.environ['RUNNER_TEMP']) / 'openc3-cosmos-mathgraph-0.1.0.pre.3'
           actual = {p.relative_to(unpack) for p in unpack.rglob('*') if p.is_file()}
-          expected = {Path('README.md'), Path('plugin.txt')} | {p for p in [*(base/'targets').rglob('*'), *(base/'tools').rglob('*')] if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
+          expected = {Path('README.md'), Path('plugin.txt'), Path('LICENSE.md'), Path('public/store_img.png')} | {p for p in [*(base/'targets').rglob('*'), *(base/'tools').rglob('*')] if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
           if actual != expected or any((unpack/p).read_bytes() != (base/p).read_bytes() for p in actual):
               raise SystemExit('Gem contents differ from source')
           print('Byte-matched gem members:', len(actual))
@@ -44,7 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: mathgraph-cosmos-gem
-          path: integrations/openc3-cosmos/openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+          path: integrations/openc3-cosmos/openc3-cosmos-mathgraph-0.1.0.pre.3.gem
           if-no-files-found: error
   installed-demo:
     runs-on: ubuntu-24.04
@@ -61,17 +61,17 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: b4d77f000852b0b1bc8a5bd1b3b53cf2a39373b2
+          ref: 8fdf0188ee6e71665c4f29044a2a2d743a0304d0
           path: cosmos-predecessor
           persist-credentials: false
       - name: Build gem for isolated COSMOS 7.4.1
         run: |
           cd integrations/openc3-cosmos
           gem build openc3-cosmos-mathgraph.gemspec
-          cp openc3-cosmos-mathgraph-0.1.0.pre.2.gem ../../cosmos-project/
+          cp openc3-cosmos-mathgraph-0.1.0.pre.3.gem ../../cosmos-project/
           cd ../../cosmos-predecessor/integrations/openc3-cosmos
           gem build openc3-cosmos-mathgraph.gemspec
-          cp openc3-cosmos-mathgraph-0.1.0.pre.1.gem ../../../cosmos-project/
+          cp openc3-cosmos-mathgraph-0.1.0.pre.2.gem ../../../cosmos-project/
       - name: Provision isolated browser qualification
         run: |
           # Match the browser generation pinned by COSMOS v7.4.1 upstream browser tests.
@@ -105,9 +105,9 @@ jobs:
           timeout 60 "${compose[@]}" ps -a
           cli list
           echo "COSMOS plugin validation"
-          cli validate openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+          cli validate openc3-cosmos-mathgraph-0.1.0.pre.3.gem
           echo "COSMOS plugin installation"
-          cli load openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+          cli load openc3-cosmos-mathgraph-0.1.0.pre.3.gem
           cli list | tee "$RUNNER_TEMP/cosmos-installed-plugins.log"
           grep -F 'openc3-cosmos-mathgraph' "$RUNNER_TEMP/cosmos-installed-plugins.log"
           cli setpassword
@@ -161,14 +161,14 @@ jobs:
               echo "MATHGRAPH_UNINSTALL PASS"
             }
             uninstall_mathgraph
-            cli validate openc3-cosmos-mathgraph-0.1.0.pre.1.gem
-            cli load openc3-cosmos-mathgraph-0.1.0.pre.1.gem
-            cli list | grep 'openc3-cosmos-mathgraph-0.1.0.pre.1'
+            cli validate openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+            cli load openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+            cli list | grep 'openc3-cosmos-mathgraph-0.1.0.pre.2'
             cli script list | grep 'MATHGRAPH/procedures/demo_assurance.py'
             echo "MATHGRAPH_PREDECESSOR_INSTALL PASS"
-            cli load openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+            cli load openc3-cosmos-mathgraph-0.1.0.pre.3.gem
             cli list >"$RUNNER_TEMP/cosmos-after-upgrade.log"
-            grep 'openc3-cosmos-mathgraph-0.1.0.pre.2' "$RUNNER_TEMP/cosmos-after-upgrade.log"
+            grep 'openc3-cosmos-mathgraph-0.1.0.pre.3' "$RUNNER_TEMP/cosmos-after-upgrade.log"
             test "$(grep -c 'openc3-cosmos-mathgraph-' "$RUNNER_TEMP/cosmos-after-upgrade.log")" = 1
             cli script list | grep 'MATHGRAPH/procedures/console_demo.py'
             python3 "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_upgrade_browser.py"
