@@ -4,6 +4,7 @@ on:
     branches: [research/ct3-constructor-bootstrap]
     paths:
       - examples/native_observation_synthesis/CertifiedConstructor.lean
+      - examples/native_observation_synthesis/ConstructorSearch.lean
       - .github/workflows/ct3-certified-constructor.yml
   workflow_dispatch:
 permissions:
@@ -35,6 +36,15 @@ jobs:
           nix develop -c lake build LeanLLVM.Pipeline
           /usr/bin/time -v nix develop -c lake env lean CertifiedConstructor.lean 2>&1 | tee ../ct3-receipt/kernel.txt
           if grep -Eq 'sorryAx|uses .sorry.' ../ct3-receipt/kernel.txt; then exit 1; fi
+      - name: Execute residual-selected constructor search
+        working-directory: lean-llvm
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp ../examples/native_observation_synthesis/ConstructorSearch.lean .
+          nix develop -c lake build LeanLLVM
+          /usr/bin/time -v nix develop -c lake env lean --run ConstructorSearch.lean tests/constfold.ll tests/constfold.ll 2>&1 | tee ../ct3-receipt/search.txt
+          if grep -Eq 'sorryAx|uses .sorry.' ../ct3-receipt/search.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
