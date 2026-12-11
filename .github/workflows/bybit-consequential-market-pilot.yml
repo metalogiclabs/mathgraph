@@ -1,0 +1,184 @@
+name: Bybit consequential market pilot
+on:
+  push:
+    branches: ['research/bybit-consequential-market-pilot-20261212']
+    paths: ['.github/workflows/bybit-consequential-market-pilot.yml']
+permissions:
+  contents: read
+jobs:
+  historical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned analysis dependencies
+        run: pip install numpy==2.2.6 pandas==2.2.3 scikit-learn==1.6.1 requests==2.32.3
+      - name: Acquire public prints and execute frozen evaluation
+        shell: bash
+        env:
+          OMP_NUM_THREADS: '2'
+          OPENBLAS_NUM_THREADS: '2'
+        run: |
+          mkdir -p receipt
+          cat > receipt/pilot.py <<'PY'
+          import concurrent.futures as cf
+          import hashlib, json, math, os, tempfile, time
+          from datetime import date, timedelta
+          import numpy as np
+          import pandas as pd
+          import requests
+          from sklearn.ensemble import HistGradientBoostingRegressor
+
+          # Fixed before acquisition; three disjoint calendar blocks.
+          DATES = [[str(date(2025,m,1)+timedelta(days=i)) for i in range(7)]
+                   for m in (1,4,7)]
+          COST = 15.0
+          THRESHOLDS = [15,20,25,35,50,75,100,1e9]
+          BASE = ['r1','r5','r15','r60','vol5','vol15','flow1','flow5',
+                  'flow15','range5','count5','logvolume5']
+          def acquire(day):
+              url=f'https://public.bybit.com/trading/BTCUSDT/BTCUSDT{day}.csv.gz'
+              with tempfile.TemporaryDirectory() as d:
+                  path=os.path.join(d,'trades.csv.gz')
+                  h=hashlib.sha256()
+                  with requests.get(url,stream=True,timeout=(20,90)) as response:
+                      response.raise_for_status()
+                      with open(path,'wb') as f:
+                          for c in response.iter_content(1024*1024):
+                              f.write(c); h.update(c)
+                  a=pd.read_csv(path,usecols=['timestamp','price','size','side'])
+              assert len(a)>10000 and a.notna().all().all()
+              assert a.side.isin(['Buy','Sell']).all() and (a[['price','size']]>0).all().all()
+              start=int(pd.Timestamp(day,tz='UTC').timestamp())
+              assert ((a.timestamp>=start)&(a.timestamp<start+86400)).all()
+              a=a.sort_values('timestamp',kind='stable')
+              a['minute']=((a.timestamp-start)//60).astype(int)
+              a['notional']=a.price*a['size']
+              a['signed']=a.notional*np.where(a.side=='Buy',1.,-1.)
+              b=a.groupby('minute').agg(o=('price','first'),c=('price','last'),
+                  high=('price','max'),low=('price','min'),volume=('notional','sum'),
+                  signed=('signed','sum'),count=('price','size'))
+              assert b.index.tolist()==list(range(1440)), (day,'missing minute')
+              meta={'day':day,'url':url,'sha256':h.hexdigest(),'prints':len(a)}
+              # The decision at minute t uses only completed prints through t-1.
+              p=np.log(b.c)
+              x=pd.DataFrame(index=b.index)
+              for k in (1,5,15,60):
+                  x[f'r{k}']=p.diff(k)*1e4
+              for k in (5,15):
+                  x[f'vol{k}']=p.diff().rolling(k).std()*1e4
+              for k in (1,5,15):
+                  x[f'flow{k}']=b.signed.rolling(k).sum()/b.volume.rolling(k).sum()
+              x['range5']=np.log(b.high.rolling(5).max()/b.low.rolling(5).min())*1e4
+              x['count5']=np.log1p(b['count'].rolling(5).sum())
+              x['logvolume5']=np.log1p(b.volume.rolling(5).sum())
+              x=x.shift(1)
+              # Entry one minute AFTER the decision, hold ten minutes.
+              x['target']=np.log(b.o.shift(-11)/b.o.shift(-1))*1e4
+              # Exclude standard 8-hour funding boundaries; actual rates not acquired.
+              t=x.index.to_numpy()
+              valid=(t%10==0)&(t>=70)&(t+11<1440)&((t+1)//480==(t+11)//480)
+              x=x.loc[valid].dropna().copy()
+              assert len(x)>100 and np.isfinite(x.to_numpy()).all()
+              x['day']=day
+              print('ACQUIRED',day,meta['prints'],meta['sha256'],flush=True)
+              return x,meta
+
+          # Finite, predeclared grammar, not unrestricted constructor genesis.
+          # Signed interactions represent the observed price response to order flow.
+          def construct(x):
+              z=x.copy()
+              for f in ('flow1','flow5','flow15'):
+                  for r in ('r1','r5','r15','r60'):
+                      z[f'{f}*{r}']=z[f]*z[r]
+                      z[f'{f}/response({r})']=z[f]/(1+abs(z[r]))
+                      z[f'{r}/flow({f})']=z[r]/(.1+abs(z[f]))
+                  for v in ('vol5','vol15','range5','count5','logvolume5'):
+                      z[f'{f}*{v}']=z[f]*z[v]
+              for r in ('r1','r5','r15','r60'):
+                  for v in ('vol5','vol15','range5'):
+                      z[f'{r}/scale({v})']=z[r]/(1+z[v])
+              return z
+          def fit(a,features):
+              start=time.perf_counter()
+              model=HistGradientBoostingRegressor(max_iter=100,max_leaf_nodes=15,
+                  learning_rate=.06,min_samples_leaf=30,l2_regularization=2,
+                  early_stopping=False,random_state=17)
+              model.fit(a[features],a.target)
+              return model,time.perf_counter()-start
+          def score(p,y,k,threshold,days):
+              action=np.where(abs(p)>=threshold,np.sign(p),0)
+              pnl=action*y-k*abs(action)
+              # Log price change in bps is a small-return proxy; no leverage.
+              equity=np.r_[0,np.cumsum(pnl)]
+              n=int(np.count_nonzero(action))
+              return {'trades':n,'net_bps_fixed_notional':float(pnl.sum()),
+                      'gross_bps_fixed_notional':float((action*y).sum()),
+                      'mean_bps_per_trade':float(pnl.sum()/n) if n else None,
+                      'max_drawdown_bps':float((np.maximum.accumulate(equity)-equity).max()),
+                      'daily_net_bps':{str(d):float(pnl[days==d].sum()) for d in sorted(set(days))}}
+          def evaluate(name,features,train,val,test):
+              model,seconds=fit(train,features)
+              vp=model.predict(val[features]); tp=model.predict(test[features])
+              vy=val.target.to_numpy(); ty=test.target.to_numpy()
+              vd=val.day.to_numpy(); td=test.day.to_numpy()
+              trials=[score(vp,vy,COST,k,vd) for k in THRESHOLDS]
+              best=max(range(len(trials)),key=lambda i:(trials[i]['net_bps_fixed_notional'],-trials[i]['trades']))
+              k=THRESHOLDS[best]
+              return {'name':name,'features':features,'fit_seconds':seconds,
+                      'chosen_threshold_bps':k,'validation':trials[best],
+                      'test':{str(c):score(tp,ty,c,k,td) for c in (11.,15.,25.)},
+                      'test_prediction_mae_bps':float(np.mean(abs(tp-ty)))}
+
+          if __name__=='__main__':
+              started=time.perf_counter()
+              with cf.ThreadPoolExecutor(max_workers=3) as ex:
+                  pairs=list(ex.map(acquire,sum(DATES,[])))
+              all_data=pd.concat([p[0] for p in pairs],ignore_index=True)
+              data=construct(all_data)
+              train,val,test=[data[data.day.isin(ds)].copy() for ds in DATES]
+              assert max(train.day)<min(val.day)<max(val.day)<min(test.day)
+              assert len(data)==len(train)+len(val)+len(test)
+              derived=[c for c in data.columns if c not in BASE+['target','day']]
+              # Residual ranking uses only the training block, chronologically held-out.
+              pre=train[train.day.isin(DATES[0][:4])]
+              probe=train[train.day.isin(DATES[0][4:])]
+              base,_=fit(pre,BASE)
+              residual=probe.target-base.predict(probe[BASE])
+              candidates=[]
+              for c in derived:
+                  v=abs(probe[c].corr(residual,method='pearson'))
+                  if np.isfinite(v): candidates.append((float(v),c))
+              selected=[c for _,c in sorted(candidates,reverse=True)[:6]]
+              assert len(selected)==6 and not set(selected)&set(BASE)
+              # Simple return model, raw flow model, selected synthesized observations,
+              # and a deliberately informed comparator with the entire same grammar.
+              configs=[('return_only',['r1','r5','r15','r60']),
+                       ('raw_flow',BASE),('residual_selected',BASE+selected),
+                       ('informed_all',BASE+derived)]
+              results=[evaluate(n,f,train,val,test) for n,f in configs]
+              report={'status':'PILOT_EXECUTED_NOT_LIVE_QUALIFIED','splits':DATES,
+                  'n':[len(train),len(val),len(test)],'cost_bps':COST,
+                  'candidate_count':len(derived),'selected':selected,
+                  'residual_rank':sorted(candidates,reverse=True),'results':results,
+                  'input_receipts':[p[1] for p in pairs],
+                  'wall_seconds':time.perf_counter()-started,
+                  'limits':['trade print proxy, no actual fill/quote or orderbook',
+                            'assumed 4 bps combined slippage plus 11 bps taker fees',
+                            'standard funding boundary exclusion, funding schedule not verified',
+                            'historical single asset, seven test days, no independent prospective test',
+                            'finite grammar, no recursive development or actual MathGraph runtime',
+                            'feature acquisition and comparator compute not equalized']}
+              with open('receipt/result.json','w') as f: json.dump(report,f,indent=2,allow_nan=False)
+              data.to_csv('receipt/observations.csv.gz',index=False,compression='gzip')
+              print('RESULT',json.dumps(report,allow_nan=False),flush=True)
+          PY
+          python receipt/pilot.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bybit-pilot-receipt
+          path: receipt/
+          retention-days: 14
