@@ -1,0 +1,62 @@
+name: COSMOS targeted requalification controls
+on:
+  push:
+    branches: [research/cosmos-targeted-requalification]
+    paths:
+      - 'integrations/openc3-cosmos/experiments/**'
+      - '.github/workflows/cosmos-targeted-requalification.yml'
+  pull_request:
+    paths:
+      - 'integrations/openc3-cosmos/experiments/**'
+      - '.github/workflows/cosmos-targeted-requalification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-comparison:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: nyx-space/nyx
+          ref: 7d3253506471a7b9ff58e87fbee50e4a025e0b3f
+          path: nyx-source
+          persist-credentials: false
+          lfs: false
+      - name: Fetch pinned historical exporter
+        run: git -C nyx-source fetch --no-tags --depth=1 origin 09ab47dd4233ad3b80efc64479bf5339739b5570
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: nyx-source
+          cache-on-failure: false
+          cache-targets: false
+          shared-key: nyx-parquet-assurance-portable-v2
+      - name: Install and qualify existing resolver
+        run: |
+          python -m pip install . pytest
+          python -m pytest -q tests/test_mathgraph_claim_impact.py tests/test_mathgraph_codex_hook.py tests/test_nyx_assurance_demo.py
+          python -m py_compile integrations/openc3-cosmos/experiments/targeted_requalification.py
+      - name: Compare full and selective native witnesses
+        run: |
+          cd "$RUNNER_TEMP"
+          python "$GITHUB_WORKSPACE/integrations/openc3-cosmos/experiments/targeted_requalification.py" --root "$GITHUB_WORKSPACE/nyx-source" --output "$RUNNER_TEMP/cosmos-requalification"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-targeted-requalification
+          path: ${{ runner.temp }}/cosmos-requalification/
+          if-no-files-found: error
