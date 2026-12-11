@@ -41,7 +41,9 @@ def main():
     for i,(name,expr) in enumerate(b.FAMILIES):
         rows,ys=b.make_data(expr,93731+i)
         results={}
-        inherited=[(tuple(c),s) for c,s in state.O["symmetry-policy"]["rules"]] if "symmetry-policy" in state.closure([]) else []
+        previous=f"symmetry-policy/{i-1}"
+        inherited=[(tuple(c),s) for c,s in state.O[previous]["rules"]] if previous in state.closure([]) else []
+        assert inherited==prior
         for arm in ("passive","fresh_residual","retained","informed"):
             start=time.perf_counter()
             rules,checks,rejected=(complete_scan(rows,ys) if arm=="passive" else parity_residual(rows,ys,inherited if arm=="retained" else prior if arm=="informed" else [],True))
@@ -53,12 +55,21 @@ def main():
         assert len({v["expression"] for v in results.values()})==1
         prior=results["retained"]["rules"]
         ev=d.record("stage_"+str(i),results)
-        state.install_capability("symmetry-policy",{"requires":[],"provides":["symmetry-policy"],"rules":json.loads(json.dumps(prior))},ev)
-        state=d.restart(state)
-        assert "symmetry-policy" in state.closure([])
-        stages.append({"family":name,"arms":results})
+        # Version each verified policy; preserve prior capability and evidence lineage.
+        policy_id=f"symmetry-policy/{i}"
+        previous=f"symmetry-policy/{i-1}"
+        requires=[previous] if i else []
+        state.install_capability(policy_id,{"requires":requires,"provides":[policy_id],"rules":json.loads(json.dumps(prior))},ev)
+        assert state.verify_event_chain()
+        warm=d.restart(state)
+        assert warm.state_hash()==state.state_hash()
+        assert warm.verify_event_chain() and policy_id in warm.closure([])
+        assert warm.O[policy_id]["rules"]==json.loads(json.dumps(prior))
+        state=warm
+        stages.append({"family":name,"arms":results,"state_hash":state.state_hash(),"event_hash":state.events[-1].event_hash})
     totals={a:sum(s["arms"][a]["checks"] for s in stages) for a in stages[0]["arms"]}
     receipt={"status":"PASS","scope":"authored polynomial parity ordering and short-circuit work; exact symbolic certification","stages":stages,"totals":totals,"ct2":"UNKNOWN","limitations":["no protected task boundary","no constructor genesis","candidate fitter still receives target for certification","counts only sign comparisons not full economics","informed comparator receives identical prior rules","no strict advantage assumed"]}
+    d.record("ct2_e_state",state.snapshot())
     d.record("ct2_e_receipt",receipt)
     print(json.dumps(receipt,indent=2))
 if __name__=="__main__":main()
