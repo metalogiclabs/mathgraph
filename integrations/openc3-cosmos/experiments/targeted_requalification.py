@@ -138,8 +138,10 @@ def run(root, output):
 
 # Research-only: use exact source edits and actual baseline path observations to
 # propose a narrower recheck set inside one shared file. Never publish reused PASS.
-def run_behavioral(root, output):
+def run_behavioral(root, output, economic=False):
     import re
+    import os
+    import shutil
 
     root, output = root.resolve(), output.resolve()
     require(not output.is_relative_to(root), "evidence must be outside the subject")
@@ -162,7 +164,9 @@ def run_behavioral(root, output):
     checker.chmod(0o755)
     state = output / "adoption"
     baseline = commit(root, "Pinned Nyx exporter observation instrumentation")
+    acquisition_start = time.monotonic()
     hook.adopt(root, state, checker, 1600)
+    acquisition_seconds = time.monotonic() - acquisition_start
     adoption = hook.read_json(state / "adoption.json")
     require(all(row["status"] == "PASS" for row in adoption["baseline"].values()),
             "instrumented native baseline must pass")
@@ -201,6 +205,14 @@ def run_behavioral(root, output):
          subprocess.check_output(["git", "-C", str(root), "show", OLD + ":" + EXPORTER]).decode(),
          None, full_set, {"homogeneous": "PASS", "mixed": "FAIL", "filtered": "FAIL"}),
     ]
+    if economic:
+        variants = [(
+            "combined-explicit-and-mixed-regression",
+            variants[0][1].replace(guard, guard.replace("state.frame() != frame",
+                                                         "false && state.frame() != frame"), 1),
+            (0, 1), {"filtered", "mixed"},
+            {"homogeneous": "PASS", "mixed": "FAIL", "filtered": "FAIL"},
+        )]
     report = {"status": "INCOMPLETE", "baseline": baseline, "upstream": FIXED,
               "baseline_paths": observations, "controls": {},
               "boundary": "Exact constructed edits in one instrumented Rust file, three fixed native witnesses; no general dependency completeness, unseen-edit or customer savings claim."}
@@ -251,9 +263,12 @@ def run_behavioral(root, output):
         # Selection is fixed BEFORE either fresh result. Exact guarded edit
         # families use the corresponding baseline path coordinate; all other
         # edits conservatively select every witness.
-        predicted = (full_set if coordinate is None else
-                     {cid for cid, paths in observations.items()
-                      if any(path[coordinate] == "true" for path in paths)})
+        def select():
+            coordinates = coordinate if isinstance(coordinate, tuple) else (coordinate,)
+            return (full_set if coordinate is None else
+                    {cid for cid, paths in observations.items()
+                     if any(path[k] == "true" for path in paths for k in coordinates)})
+        predicted = select()
         require(predicted == expected_selection, "prospective selection differs")
         row = {"revision": revision, "source_sha256": hashlib.sha256(exporter.read_bytes()).hexdigest(),
                "changed_path": EXPORTER, "candidate_coordinate": coordinate,
@@ -262,6 +277,64 @@ def run_behavioral(root, output):
                "patch": git(root, "diff", baseline, revision, "--", EXPORTER)}
         report["controls"][name] = row
         persist()
+        if economic:
+            # A reviewed ledger receives the same predeclared subset, not oracle results.
+            # Every arm begins from an independent byte-identical baseline target copy.
+            # Snapshot preparation is reported separately and charged in trial totals.
+            target = Path(os.environ.get("CARGO_TARGET_DIR", str(root / "target"))).resolve()
+            require(target.is_dir(), "baseline build target missing")
+            snapshot_root = output / "build-snapshots"
+            snapshot_root.mkdir()
+            def manifest(directory):
+                entries = {}
+                for path in sorted(directory.rglob("*")):
+                    key = str(path.relative_to(directory))
+                    if path.is_symlink():
+                        entries[key] = ["link", os.readlink(path)]
+                    elif path.is_file():
+                        with path.open("rb") as stream:
+                            entries[key] = ["file", hashlib.file_digest(stream, "sha256").hexdigest()]
+                return hashlib.sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()
+            baseline_digest = manifest(target)
+            row["baseline_target_manifest"] = baseline_digest
+            row["baseline_acquisition_seconds"] = acquisition_seconds
+            row["orders"] = []
+            for order in (("full", "selective", "ledger"), ("ledger", "selective", "full")):
+                trial = {"order": order, "arms": {}}
+                row["orders"].append(trial)
+                for arm in order:
+                    # Restore the original target path for Cargo fingerprint compatibility.
+                    # Move the original aside without changing its contents.
+                    saved = snapshot_root / "original"
+                    start = time.monotonic()
+                    target.rename(saved)
+                    try:
+                        shutil.copytree(saved, target, symlinks=True, copy_function=shutil.copy2)
+                        require(manifest(target) == baseline_digest, "build snapshot bytes differ")
+                        setup = time.monotonic() - start
+                        start = time.monotonic()
+                        chosen = full_set if arm == "full" else (select() if arm == "selective" else expected_selection)
+                        selection_seconds = time.monotonic() - start
+                        verdicts, meta = invoke(name + "-" + str(len(row["orders"])) + "-" + arm, chosen)
+                        require(verdicts == {cid: expected_verdicts[cid] for cid in chosen},
+                                "economic arm verdict differs")
+                        require(all(expected_verdicts[cid] == adoption["baseline"][cid]["status"]
+                                    for cid in full_set - chosen), "unsafe omission")
+                        require(not git(root, "status", "--porcelain"), "dirty economic source")
+                        trial["arms"][arm] = {"verdicts": verdicts, "native": meta,
+                            "snapshot_seconds": setup, "selection_seconds": selection_seconds,
+                            "charged_trial_seconds": setup + selection_seconds + meta["seconds"]}
+                        persist()
+                    finally:
+                        if target.exists():
+                            shutil.rmtree(target)
+                        saved.rename(target)
+                require(trial["arms"]["full"]["verdicts"] == expected_verdicts,
+                        "full oracle differs")
+            row["economic_boundary"] = "Constructed combined mutation; equal byte manifests, OS cache not controlled; human acquisition and maintenance unmeasured."
+            row["economic_status"] = "MEASURED_BOUNDED"
+            persist()
+            continue
         # Alternating order is descriptive; counts, not elapsed time, are primary.
         if index % 2:
             full, full_meta = invoke(name + "-full", full_set)
@@ -284,6 +357,11 @@ def run_behavioral(root, output):
     git(root, "bundle", "create", str(bundle), *refs, "^" + FIXED)
     git(root, "bundle", "verify", str(bundle))
     report["consumer_bundle_sha256"] = hashlib.sha256(bundle.read_bytes()).hexdigest()
+    if economic:
+        report["status"] = "BOUNDED_ECONOMIC_COMPARISON_PASS"
+        persist()
+        print(json.dumps(report, indent=2))
+        return
     report["full_executions"] = sum(r["full"]["executions"] for r in report["controls"].values())
     report["selective_executions"] = sum(r["selective"]["executions"] for r in report["controls"].values())
     require(report["full_executions"] == 9 and report["selective_executions"] == 5,
@@ -298,6 +376,4 @@ if __name__ == "__main__":
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    run(args.root, args.output)
-    git(args.root, "checkout", "--detach", FIXED)
-    run_behavioral(args.root, args.output / "behavioral")
+    run_behavioral(args.root, args.output, economic=True)
