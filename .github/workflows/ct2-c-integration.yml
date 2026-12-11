@@ -1,0 +1,30 @@
+name: CT2-C runtime integration
+on:
+  push:
+    branches: [research/ct2-internal-plasticity]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: heathsanchez/triskelion
+          ref: ecaea81279000d226562eb11abfe18178ece89bf
+          path: triskelion-runtime
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy scipy sympy opencv-python-headless
+      - run: PYTHONPATH="$PWD/triskelion-runtime" python examples/native_observation_synthesis/ct2_c.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ct2-c-artifacts
+          path: ct2_c_artifacts/
+          if-no-files-found: error
