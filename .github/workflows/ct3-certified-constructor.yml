@@ -1,0 +1,43 @@
+name: CT3 certified constructor bridge
+on:
+  push:
+    branches: [research/ct3-constructor-bootstrap]
+    paths:
+      - examples/native_observation_synthesis/CertifiedConstructor.lean
+      - .github/workflows/ct3-certified-constructor.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  certify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: scidonia/lean-llvm
+          ref: cb362a32a7b4fe73e8d2add3cf358a1c8cafec71
+          path: lean-llvm
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Check constructor certificates
+        working-directory: lean-llvm
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ../ct3-receipt
+          cp ../examples/native_observation_synthesis/CertifiedConstructor.lean .
+          git rev-parse HEAD > ../ct3-receipt/upstream.txt
+          sha256sum CertifiedConstructor.lean > ../ct3-receipt/source.sha256
+          nix develop -c lake build LeanLLVM.Pipeline
+          /usr/bin/time -v nix develop -c lake env lean CertifiedConstructor.lean 2>&1 | tee ../ct3-receipt/kernel.txt
+          if grep -Eq 'sorryAx|uses .sorry.' ../ct3-receipt/kernel.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ct3-constructor-receipt
+          path: ct3-receipt/
+          if-no-files-found: error
