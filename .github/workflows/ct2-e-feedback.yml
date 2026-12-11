@@ -1,0 +1,30 @@
+name: CT2-E executable inheritance
+on:
+  push:
+    branches: [research/ct2-e-executable-inheritance]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  feedback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: heathsanchez/triskelion
+          ref: ecaea81279000d226562eb11abfe18178ece89bf
+          path: triskelion-runtime
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install numpy==2.4.6 scipy==1.17.1 sympy==1.14.0 opencv-python-headless==5.1.0.95
+      - run: PYTHONPATH="$PWD/triskelion-runtime" python examples/native_observation_synthesis/ct2_e.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ct2-e-artifacts
+          path: ct2_d_artifacts/
+          if-no-files-found: error
