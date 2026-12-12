@@ -41,7 +41,13 @@ case "$1" in
  *)
    echo "$MATHGRAPH_DEVIN_STATE"
    [ "$TEST" = hang ] && sleep 30
-   echo changed > Tests/Guards/Proofs/DispatchPrice.lean
+   if [ "$TEST" = denied ]; then
+     echo "warning: rejected a tool call that requires confirmation."
+   elif [ -f Probe.lean ]; then
+     [ "$TEST" = noop ] || echo 'def probe : Nat := 42' > Probe.lean
+   else
+     echo changed > Tests/Guards/Proofs/DispatchPrice.lean
+   fi
    while [ "$1" != --export ]; do shift; done
    if [ "$TEST" != missing ]; then echo '{}' > "$2"; fi ;;
 esac
@@ -58,7 +64,7 @@ esac
         result = launch.execute(self.root, *launch.verify(self.root, "A"), budget=3)
         self.assertEqual(result["status"], "REQUIRES_AUDIT")
         self.assertEqual(result["first"]["sha256"], result["final"]["sha256"])
-        self.assertEqual((self.root/"observations/output.txt").read_text().strip(), "")
+        self.assertEqual((self.root/"observations-v2/output.txt").read_text().strip(), "")
         with self.assertRaises(SystemExit):
             launch.verify(self.root, "A")
 
@@ -66,7 +72,7 @@ esac
         os.environ["TEST"] = "missing"
         result = launch.execute(self.root, {"arm":"B"}, "", budget=3)
         self.assertEqual(result["status"], "INCOMPLETE")
-        self.assertEqual((self.root/"observations/output.txt").read_text().strip(),
+        self.assertEqual((self.root/"observations-v2/output.txt").read_text().strip(),
                          str(self.root/"state"))
 
     def test_timeout(self):
@@ -80,3 +86,28 @@ esac
         (self.root/"prompt.txt").write_text("changed")
         with self.assertRaises(SystemExit):
             launch.verify(self.root, "A")
+
+    def test_probe_and_prior_preservation(self):
+        previous = self.root/"observations"
+        previous.mkdir()
+        (previous/"receipt.json").write_text("original")
+        setup, plugins = launch.verify(self.root, "A")
+        folder = launch.probe(self.root, setup, plugins)
+        self.assertTrue(launch.verified_probe(self.root, setup, plugins))
+        self.assertEqual((previous/"receipt.json").read_text(), "original")
+        self.assertEqual((self.src/launch.GUARD).read_text(), "initial")
+        (folder/"conversation.json").write_text("changed")
+        with self.assertRaises(SystemExit):
+            launch.verified_probe(self.root, setup, plugins)
+
+    def test_probe_rejects_exit_zero_no_edit(self):
+        for mode in ("denied", "noop", "missing"):
+            os.environ["TEST"] = mode
+            with self.assertRaises(SystemExit):
+                launch.probe(self.root, *launch.verify(self.root, "A"))
+
+    def test_confirmation_rejected(self):
+        os.environ["TEST"] = "denied"
+        result = launch.execute(self.root, *launch.verify(self.root, "A"), budget=3)
+        self.assertEqual(result["status"], "PERMISSION_REVIEW")
+        self.assertEqual(result["final"]["bytes"], 0)

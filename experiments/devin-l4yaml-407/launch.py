@@ -1,4 +1,4 @@
-"""One local #407 feasibility session. Without --run only check staging."""
+"""One local #407 feasibility session. Default checks staging. --probe makes a disposable edit."""
 import argparse
 import hashlib
 import json
@@ -13,8 +13,71 @@ from capture import BUDGET_SECONDS, MANIFEST, snapshot
 from prepare import BASE, GUARD, PINS, PLUGIN, TREE, require, run
 
 CLIENT = "devin 3000.17.16 (fd34b432f577)"
-OPTIONS = ["--sandbox", "--process-model", "in-process", "--permission-mode", "normal",
+OPTIONS = ["--sandbox", "--process-model", "in-process", "--permission-mode", "accept-edits",
            "--model", "swe-2-flash-medium"]
+
+
+EVIDENCE = "observations-v2"
+DENIAL = "rejected a tool call that requires confirmation"
+PROBE = """Use the native edit tool to change the single line in Probe.lean from
+def probe : Nat := 41
+to
+def probe : Nat := 42
+Keep the trailing newline. Do not use shell commands or any other tool to
+modify the file. If editing is denied, report that and stop. Do nothing else.
+"""
+
+
+def probe(root, setup, plugins):
+    """Exercise the native editor, independently of the enrolled checkout."""
+    import tempfile
+    folder = Path(tempfile.mkdtemp(dir=root, prefix="edit-probe-"))
+    print("Probe evidence:", folder, flush=True)
+    project = folder / "project"
+    project.mkdir()
+    target = project / "Probe.lean"
+    target.write_bytes(b"def probe : Nat := 41\n")
+    prompt = folder / "prompt.txt"
+    prompt.write_text(PROBE)
+    export = folder / "conversation.json"
+    log = folder / "output.txt"
+    cmd = ["devin", *OPTIONS, "--prompt-file", str(prompt), "--export", str(export), "--print"]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MATHGRAPH_")}
+    with log.open("wb") as stream:
+        proc = subprocess.Popen(cmd, cwd=project, env=env, stdin=subprocess.DEVNULL,
+                                stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            proc.wait(timeout=180)
+        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+            raise SystemExit("Probe interrupted or timed out. Evidence retained.")
+    output = log.read_text(errors="replace")
+    print(output[-1200:])
+    exact = target.is_file() and not target.is_symlink() and target.read_bytes() == b"def probe : Nat := 42\n"
+    exported = export.is_file() and export.stat().st_size > 0
+    denied = DENIAL in output.lower()
+    passed = proc.returncode == 0 and exported and exact and not denied
+    receipt = dict(setup=setup, plugins=plugins, options=OPTIONS, exit=proc.returncode,
+                   exact_edit=exact, exported=exported, confirmation_rejected=denied,
+                   passed=passed, export_sha256=digest(export.read_bytes()) if exported else None)
+    (folder / "receipt.json").write_text(json.dumps(receipt, indent=2))
+    print({k:receipt[k] for k in ("exit","exact_edit","exported","confirmation_rejected","passed")})
+    require(passed, "Probe failed. Do not launch.")
+    return folder
+
+
+def verified_probe(root, setup, plugins):
+    probes = list(root.glob("edit-probe-*"))
+    require(probes, "Run --probe first")
+    latest = max(probes, key=lambda p: p.stat().st_mtime_ns)
+    require((latest / "receipt.json").is_file(), "Incomplete probe")
+    r = json.loads((latest / "receipt.json").read_text())
+    require(r["passed"] and r["options"] == OPTIONS and r["setup"] == setup
+            and r["plugins"] == plugins and r["export_sha256"] == digest((latest / "conversation.json").read_bytes()),
+            "Missing or mismatched edit proof")
+    return r["export_sha256"]
 
 
 def digest(data):
@@ -29,7 +92,7 @@ def verify(root, arm):
             "Staging mismatch")
     for name, pin in PINS.items():
         require(digest((root / name).read_bytes()) == pin, name + " changed")
-    require(not (root / "observations").exists(), "Prior attempt present. Preserve it.")
+    require(not (root / EVIDENCE).exists(), "Prior attempt present. Preserve it.")
     def read(*cmd):
         return run(source, *cmd, capture=True).strip()
     require(read("git", "rev-parse", "HEAD") == BASE and not read("git", "remote"),
@@ -51,11 +114,11 @@ def verify(root, arm):
     return setup, plugins
 
 
-def execute(root, setup, plugins, budget=BUDGET_SECONDS):
+def execute(root, setup, plugins, budget=BUDGET_SECONDS, probe_hash=None):
     source = root / "source"
     guard = source / GUARD
     previous = guard.read_bytes()
-    evidence = root / "observations"
+    evidence = root / EVIDENCE
     evidence.mkdir(mode=0o700)
     export = evidence / "conversation.json"
     env = {k: v for k, v in os.environ.items() if not k.startswith("MATHGRAPH_")}
@@ -65,7 +128,7 @@ def execute(root, setup, plugins, budget=BUDGET_SECONDS):
     cmd = ["devin", *OPTIONS, "--prompt-file", str(root / "prompt.txt"),
            "--export", str(export), "--print"]
     result = dict(setup=setup, plugins=plugins, command=cmd, budget_seconds=budget,
-                  mode="FEASIBILITY", started_ns=time.time_ns(), edits=[], termination="error")
+                  mode="FEASIBILITY", probe_export_sha256=probe_hash, started_ns=time.time_ns(), edits=[], termination="error")
     receipt = evidence / "receipt.json"
     receipt.write_text(json.dumps(result, indent=2))
     proc = None
@@ -116,6 +179,12 @@ def execute(root, setup, plugins, budget=BUDGET_SECONDS):
         receipt.write_text(json.dumps(result, indent=2))
         result["final"] = snapshot(source, evidence / "final")
         receipt.write_text(json.dumps(result, indent=2))
+        result["confirmation_rejected"] = DENIAL in (evidence / "output.txt").read_text(errors="replace").lower()
+        if result["confirmation_rejected"]:
+            result["status"] = "PERMISSION_REVIEW"
+        elif not result["final"]["bytes"] and result["status"] == "REQUIRES_AUDIT":
+            result["status"] = "EMPTY_PATCH_REVIEW"
+        receipt.write_text(json.dumps(result, indent=2))
         files = sorted(f for f in evidence.rglob("*") if f.is_file() and not f.is_symlink())
         (evidence / "SHA256SUMS").write_text("".join(
             f"{digest(f.read_bytes())}  {f.relative_to(evidence)}\n" for f in files))
@@ -128,11 +197,17 @@ if __name__ == "__main__":
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arm", choices=["A", "B"])
-    parser.add_argument("--run", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--probe", action="store_true")
+    modes.add_argument("--run", action="store_true")
     args = parser.parse_args()
     root = Path.home() / "trial407"
     metadata, listing = verify(root, args.arm)
     print("Staging checks passed for", args.arm)
+    if args.probe:
+        probe(root, metadata, listing)
     if args.run:
-        outcome = execute(root, metadata, listing)
-        raise SystemExit(int(outcome["status"] == "INCOMPLETE"))
+        require(not (root / "observations").exists(),
+                "Preserve and move prior observations to operator-only storage before launching.")
+        outcome = execute(root, metadata, listing, probe_hash=verified_probe(root, metadata, listing))
+        raise SystemExit(int(outcome["status"] != "REQUIRES_AUDIT"))
