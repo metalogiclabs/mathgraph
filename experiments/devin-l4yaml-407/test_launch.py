@@ -1,0 +1,82 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import capture
+import launch
+
+
+class LaunchTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.src = self.root / "source"
+        guard = self.src / launch.GUARD
+        guard.parent.mkdir(parents=True)
+        guard.write_text("initial")
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=self.src, text=True).strip()
+        git("init", "-q")
+        git("add", launch.GUARD)
+        git("-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-qm", "base")
+        base = git("rev-parse", "HEAD")
+        for module in (launch, capture):
+            p = patch.object(module, "BASE", base)
+            p.start()
+            self.addCleanup(p.stop)
+        for name in launch.PINS:
+            (self.root/name).write_bytes(Path(name).read_bytes())
+        (self.root/'setup.json').write_text(json.dumps(dict(
+            arm="A", pins=launch.PINS, base=base, tree=launch.TREE, plugin=None,
+            devin=launch.CLIENT, lean="test")))
+        for name, body in (("lake", "echo test"), ("devin", """
+case "$1" in
+ --version) echo 'devin 3000.17.16 (fd34b432f577)' ;;
+ plugins) echo 'Plugins 1 installed'; echo '  devin-playbooks  v0.1.0  account-upload:devin_playbooks' ;;
+ *)
+   echo "$MATHGRAPH_DEVIN_STATE"
+   [ "$TEST" = hang ] && sleep 30
+   echo changed > Tests/Guards/Proofs/DispatchPrice.lean
+   while [ "$1" != --export ]; do shift; done
+   if [ "$TEST" != missing ]; then echo '{}' > "$2"; fi ;;
+esac
+""")):
+            file = self.root/name
+            file.write_text("#!/bin/sh\n" + body)
+            file.chmod(0o700)
+        p = patch.dict(os.environ, PATH=str(self.root)+":"+os.environ["PATH"],
+                       MATHGRAPH_DEVIN_STATE="stale", TEST="normal")
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_control(self):
+        result = launch.execute(self.root, *launch.verify(self.root, "A"), budget=3)
+        self.assertEqual(result["status"], "REQUIRES_AUDIT")
+        self.assertEqual(result["first"]["sha256"], result["final"]["sha256"])
+        self.assertEqual((self.root/"observations/output.txt").read_text().strip(), "")
+        with self.assertRaises(SystemExit):
+            launch.verify(self.root, "A")
+
+    def test_treatment_state(self):
+        os.environ["TEST"] = "missing"
+        result = launch.execute(self.root, {"arm":"B"}, "", budget=3)
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertEqual((self.root/"observations/output.txt").read_text().strip(),
+                         str(self.root/"state"))
+
+    def test_timeout(self):
+        os.environ["TEST"] = "hang"
+        result = launch.execute(self.root, *launch.verify(self.root, "A"), budget=0.4)
+        self.assertEqual(result["termination"], "budget")
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertLess(result["seconds"], 5)
+
+    def test_prompt_changed(self):
+        (self.root/"prompt.txt").write_text("changed")
+        with self.assertRaises(SystemExit):
+            launch.verify(self.root, "A")

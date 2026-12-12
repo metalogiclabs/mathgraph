@@ -47,3 +47,11 @@ Seal the first and final patches and status files, transcript, usage, terminatio
 ```
 
 A history audit alone does not establish model delivery. Keep raw evidence private and never send login information. Score only in the independent environment after sealing both sessions. Report exact correctness, protected regressions and unsupported claims before efficiency. Record ties and setup failures separately.
+
+## Automated feasibility run on CLI 3000.17.16
+
+Use this path instead of running capture.py and submitting the prompt manually. Keep the original staging, isolation checks, randomized order and budget. The sandboxed in-process print command was exercised on a disposable B calibration. No confirmation of network exclusion or enforceable token parity was obtained. Record those limits as unknown and treat this as one feasibility pair only. Keep the same sandbox, model and normal permission mode. Record quota before each arm. Do not supply manual input or rerun an incomplete attempt.
+
+From the prepared helper directory, run `python3.12 launch.py A` for preflight only. Repeat with B in the treatment profile. Both must have devin-playbooks 0.1.0. Only B should have mathgraph-assurance 0.1.0. Confirm the plugin list shows no blocked entries. Launch A first using `caffeinate -i python3.12 launch.py A --run` and later B with the same command substituting B. The launcher sets the treatment environment only in B and redirects Devin output to observations/output.txt. At the deadline it requests termination of the client process group, allowing three seconds before forced termination if the client is still running. This is a local wall-clock limit. It does not meter service usage or control detached processes.
+
+Preserve the entire observations directory outside both profiles, including SHA256SUMS, exported conversation, log, observed changes, and tracked patches. Preserve B state separately. The launcher checks for nonempty export only. Verify its contents, actual permissions, feedback delivery, transcript alignment and any untracked source manually before independent grading. An edit seen at the last poll can be the only observed edit. Neither a zero exit nor a captured patch establishes correctness.
