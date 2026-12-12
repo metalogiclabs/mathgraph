@@ -111,3 +111,30 @@ esac
         result = launch.execute(self.root, *launch.verify(self.root, "A"), budget=3)
         self.assertEqual(result["status"], "PERMISSION_REVIEW")
         self.assertEqual(result["final"]["bytes"], 0)
+
+
+    def test_interactive_trust_and_retry_share_directory(self):
+        setup, plugins = launch.verify(self.root, "A")
+        os.environ["TEST"] = "denied"
+        with self.assertRaises(SystemExit):
+            launch.probe(self.root, setup, plugins)
+        old, = self.root.glob("edit-probe-*")
+        failed = (old/"receipt.json").read_bytes()
+        with patch("launch.subprocess.run") as client:
+            launch.trust_probe(self.root)
+        cwd = client.call_args.kwargs["cwd"]
+        self.assertNotIn("--print", client.call_args.args[0])
+        self.assertNotIn("MATHGRAPH_DEVIN_STATE", client.call_args.kwargs["env"])
+        os.environ["TEST"] = "normal"
+        new = launch.probe(self.root, setup, plugins)
+        self.assertNotEqual(old, new)
+        self.assertEqual((old/"receipt.json").read_bytes(), failed)
+        self.assertEqual((cwd/"Probe.lean").read_text(), "def probe : Nat := 42\n")
+        self.assertTrue(launch.verified_probe(self.root, setup, plugins))
+
+    def test_unexpected_project_content_preserved(self):
+        project = launch.probe_project(self.root)
+        (project/"unexpected").write_text("keep")
+        with self.assertRaises(SystemExit):
+            launch.trust_probe(self.root)
+        self.assertEqual((project/"unexpected").read_text(), "keep")

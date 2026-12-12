@@ -28,15 +28,37 @@ modify the file. If editing is denied, report that and stop. Do nothing else.
 """
 
 
+def probe_project(root):
+    """Keep the workspace stable for Devin trust, separate from per-attempt evidence."""
+    project = root / "probe-workspace"
+    target = project / "Probe.lean"
+    initial = b"def probe : Nat := 41\n"
+    if not project.exists():
+        project.mkdir(mode=0o700)
+        target.write_bytes(initial)
+    require(not project.is_symlink() and project.is_dir()
+            and list(project.iterdir()) == [target] and not target.is_symlink()
+            and target.is_file() and target.read_bytes() == initial,
+            "Unexpected probe workspace contents. No files overwritten.")
+    return project
+
+
+def trust_probe(root):
+    project = probe_project(root)
+    print("Trust only this disposable workspace:", project, flush=True)
+    print("After accepting, exit Devin without submitting a prompt.", flush=True)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("MATHGRAPH_")}
+    subprocess.run(["devin", *OPTIONS], cwd=project, env=env)
+    probe_project(root)
+
+
 def probe(root, setup, plugins):
     """Exercise the native editor, independently of the enrolled checkout."""
     import tempfile
+    project = probe_project(root)
+    target = project / "Probe.lean"
     folder = Path(tempfile.mkdtemp(dir=root, prefix="edit-probe-"))
     print("Probe evidence:", folder, flush=True)
-    project = folder / "project"
-    project.mkdir()
-    target = project / "Probe.lean"
-    target.write_bytes(b"def probe : Nat := 41\n")
     prompt = folder / "prompt.txt"
     prompt.write_text(PROBE)
     export = folder / "conversation.json"
@@ -198,12 +220,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("arm", choices=["A", "B"])
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--trust-probe", action="store_true")
     modes.add_argument("--probe", action="store_true")
     modes.add_argument("--run", action="store_true")
     args = parser.parse_args()
     root = Path.home() / "trial407"
     metadata, listing = verify(root, args.arm)
     print("Staging checks passed for", args.arm)
+    if args.trust_probe:
+        trust_probe(root)
     if args.probe:
         probe(root, metadata, listing)
     if args.run:
