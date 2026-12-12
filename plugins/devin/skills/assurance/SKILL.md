@@ -4,11 +4,13 @@ description: Explain and use a maintainer-enrolled MathGraph behavioral assuranc
 ---
 # MathGraph assurance
 
-This skill does not enroll or modify requirements by itself. A maintainer must review the claim, witness, dependencies, expected observations and passing baseline independently of the editing agent.
+This skill does not enroll or modify requirements by itself. A maintainer must review the claim, witness, dependencies, expected observations and baseline independently of the editing agent. Standard claims and task preservation checks must start passing. Each reviewed achievement must start with a reproduced failure.
 
 Use the project-local MathGraph engine and state designated by the maintainer. If no state is configured, report NOT ENROLLED; do not invent a PASS.
 
-After a hook reports FAIL, inspect the adopted claim and observed mismatch before choosing the next edit. Preserve the checker, expected observations and casebook. UNKNOWN means evidence is unavailable or invalidated, not that the behavior is correct. PENDING, if present in a project-local deferred hook, is not PASS.
+After a hook reports FAIL, inspect the adopted claim and observed mismatch before choosing the next edit. Preserve the checker, expected observations and casebook. UNKNOWN means evidence is unavailable or invalidated, not that the behavior is correct. PENDING means the latest snapshot is still being checked. Use the designated interpreter with `-I -m mathgraph_check.codex_hook status --state "$MATHGRAPH_DEVIN_STATE" --session SESSION_ID` when the actual session ID is available.
+
+For a task review, distinguish preservation failures from unmet achievements. During an intentional negative test restore the test change before diagnosing the clean version. Check the reported observations before acting on suggested next steps. READY_FOR_REVIEW covers only the enrolled checks. Describe any remaining gaps, including unassessed obligations. Never interpret a catalogue link as evidence.
 
 For an explicitly enrolled project, use `mathgraph-assure check --state "$MATHGRAPH_DEVIN_STATE"` or the designated Python interpreter with `-I -m mathgraph_check.codex_hook check --state "$MATHGRAPH_DEVIN_STATE"`. A maintainer-controlled gate must independently recheck the final revision. Do not alter the state or re-adopt the claim merely to remove a failure. Do not claim that a hook alone enforces merge, publishing or completion.
 

@@ -19,6 +19,7 @@ import tempfile
 from pathlib import Path
 
 from . import assurance_history as history
+from . import task
 from . import casebook as cases
 from .claim_impact import (
     ALTERNATIVE,
@@ -220,10 +221,11 @@ def controller_intact(config):
         fingerprint(Path(config["root"]) / MANIFEST) == config["manifest_mark"]
         and fingerprint(Path(config["checker"])) == config["checker_mark"]
         and casebook_intact(config)
+        and ("task" not in config or fingerprint(Path(config["task_path"])) == config["task_mark"])
     )
 
 
-def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
+def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, task_file=None):
     root = root.resolve(strict=True)
     checker = checker.resolve(strict=True)
     if not os.access(checker, os.X_OK) or state.resolve().is_relative_to(root):
@@ -269,12 +271,23 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
             if mark is None:
                 raise ValueError("casebook must be a regular file")
             book = {"path": str(path), "mark": mark, "claims": cases.load(path, labels)}
+        if task_file is not None:
+            task_path = task_file.resolve(strict=True)
+            task_mark = fingerprint(task_path)
+            raw = task_path.read_bytes()
+            if not task_mark or digest(raw) != task_mark[0] or task_path.is_relative_to(root):
+                raise ValueError("use a reviewed task file outside the worktree")
+            contract = task.load(raw, labels)
         baseline = {cid: check(root, checker, cid, timeout) for cid in sorted(labels)}
         if book:
             for cid, examples in book["claims"].items():
                 observed = cases.observe(root, checker, cid, examples, timeout)
                 baseline[cid] = cases.combine(baseline[cid], observed)
-        if any(row["status"] != "PASS" for row in baseline.values()):
+        if task_file is not None:
+            task.verify_baseline(contract, baseline)
+            if fingerprint(task_path) != task_mark:
+                raise ValueError("task changed during enrollment")
+        elif any(row["status"] != "PASS" for row in baseline.values()):
             raise ValueError("baseline did not pass: " + dump(baseline))
         if (
             before != snapshot(root, paths, imports)
@@ -294,6 +307,8 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
             "baseline": baseline,
             "inputs": before,
         }
+        if task_file is not None:
+            config.update(task=contract, task_path=str(task_path), task_mark=task_mark)
         if book:
             config["casebook"] = book
         if imports:
@@ -303,6 +318,9 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
         config["id"] = digest(dump(config).encode())
         history.archive_adoption(state, config, save)
         save(state / "adoption.json", config)
+        if task_file is not None:
+            return {"adoption": config["id"], "task": task.summarize(contract, baseline),
+                    "baseline": {k: v["status"] for k, v in baseline.items()}}
         return {"adoption": config["id"], "passed": sorted(baseline)}
 
 
@@ -347,6 +365,8 @@ def inspect_edit(state, event, *, replay=False, only=None):
             return receipt
 
         if not controller_intact(config):
+            if "task" in config and fingerprint(Path(config["task_path"])) != config["task_mark"]:
+                return uncertain("task contract changed since adoption")
             return uncertain(
                 "adopted casebook changed"
                 if not casebook_intact(config)
@@ -382,8 +402,8 @@ def inspect_edit(state, event, *, replay=False, only=None):
             cid = row["id"]
             if only is not None and cid != only:
                 continue
-            if replay or cid in pending or row["status"] in (RECHECK, UNKNOWN):
-                if cid in unsupported:
+            if "task" in config or replay or cid in pending or row["status"] in (RECHECK, UNKNOWN):
+                if cid in unsupported or ("task" in config and None in current.values()):
                     outcome = {
                         "status": "UNKNOWN",
                         "reason": "no complete route with available source inputs",
@@ -446,6 +466,8 @@ def inspect_edit(state, event, *, replay=False, only=None):
             "surviving_routes": alternatives,
             "recheck_reasons": reasons,
         }
+        if "task" in config:
+            receipt["task"] = task.summarize(config["task"], outcomes)
         directory_changes = {}
         for name in sorted(changed):
             if name.endswith("/") and current[name] is not None:
@@ -545,11 +567,15 @@ def trace(state, claim=None, withdraw=()):
             "current_changes": sorted(changed),
             "hypothetical_withdrawals": sorted(set(withdraw)),
             "claims": selected,
+            **({"task": config["task"], "scope": "dependency impact only, not task satisfaction"}
+               if "task" in config else {}),
         }
 
 
 def replay_status(receipt):
     if not receipt or receipt.get("status") == "UNKNOWN" or not receipt.get("results"):
+        return 2
+    if receipt.get("task", {}).get("status") == "UNKNOWN":
         return 2
     if any(cases.needs_retry(row) for row in receipt["results"].values()):
         return 2
@@ -727,6 +753,8 @@ def contextualize(result):
         + dump(compact or result.get("status", "route update"))
         + "\n"
     )
+    if "task" in result:
+        description += "Task review. " + dump(result["task"]) + "\n"
     for cid, finding in result.get("results", {}).items():
         if finding["status"] != "PASS":
             # Keep the adopted meaning visible even when source excerpts fill the raw receipt.
@@ -810,7 +838,14 @@ def main():
     discovery.add_argument("--out", type=Path, required=True)
     discovery.add_argument("--python", default=sys.executable)
     discovery.add_argument("--timeout", type=int, default=30)
+    planning = sub.add_parser("task-plan", help="review documentation and the 104 catalogue questions")
+    planning.add_argument("--root", type=Path, default=Path.cwd())
+    planning.add_argument("--task", type=Path, required=True)
+    planning.add_argument("--path", action="append", required=True)
+    planning.add_argument("--repository", required=True)
+    planning.add_argument("--revision", required=True)
     enrollment = sub.add_parser("adopt")
+    enrollment.add_argument("--task", type=Path, help="reviewed local preservation and achievement contract")
     enrollment.add_argument("--root", type=Path, default=Path.cwd())
     enrollment.add_argument("--checker", type=Path, required=True)
     enrollment.add_argument(
@@ -844,10 +879,10 @@ def main():
         sub.add_parser("stop"),
         guard,
     ]
-    for mode in ("check", "gate", "fix", "trace", "audit", "monitor", "status"):
+    for mode in ("check", "gate", "fix", "trace", "audit", "monitor", "status", "withdrawal"):
         cmd = sub.add_parser(mode)
         commands.append(cmd)
-        if mode in ("check", "gate", "fix", "audit", "monitor", "status"):
+        if mode in ("check", "gate", "fix", "audit", "monitor", "status", "withdrawal"):
             cmd.add_argument("--session", default="manual")
         if mode in ("fix", "trace"):
             cmd.add_argument("--claim", required=(mode == "fix"))
@@ -858,6 +893,14 @@ def main():
     for cmd in commands:
         cmd.add_argument("--state", type=Path, required=True)
     args = parser.parse_args()
+    if args.mode == "task-plan":
+        try:
+            result = task.plan(args.root, args.path, args.repository, args.revision, args.task)
+        except (ValueError, OSError) as exc:
+            print(dump({"status": "UNKNOWN", "reason": str(exc)[:300]}))
+            return 2
+        print(dump(result))
+        return 2 if result["extraction_issues"] else 0
     if args.mode == "discover":
         from .call_discovery import discover
 
@@ -880,6 +923,7 @@ def main():
                     args.timeout,
                     args.explain_input,
                     casebook=args.casebook,
+                    task_file=args.task,
                 )
             )
         )
@@ -908,6 +952,16 @@ def main():
             )
             print(dump(result))
             return replay_status(result)
+        if args.mode == "withdrawal":
+            with locked(state):
+                config = read_json(state / "adoption.json")
+                history.archive_adoption(state, config, save)
+                result = task.withdrawal(config, history.read_session(state, args.session))
+                current = snapshot(Path(config["root"]), config["inputs"], config.get("python_imports"))
+                if not controller_intact(config) or history.identifier(current) != result["snapshot"]:
+                    raise ValueError("withdrawal evidence is stale")
+            print(dump(result))
+            return 0
         if args.mode == "audit":
             with locked(state):
                 rows = history.read_session(state, args.session)

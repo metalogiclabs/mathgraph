@@ -4,6 +4,8 @@ on:
     paths:
       - 'plugins/devin/**'
       - 'tests/test_devin_plugin.py'
+      - 'tests/test_devin_task.py'
+      - 'examples/devin_task.py'
       - '.github/workflows/devin-plugin-contract.yml'
       - 'mathgraph_check/**'
   workflow_dispatch:
@@ -19,5 +21,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install .
-      - run: python -m unittest discover -s tests -p test_devin_plugin.py -v
+      - run: python -m pip install . pytest
+      - run: python -m pytest -q tests/test_devin_plugin.py tests/test_devin_task.py
+      - run: python examples/devin_task.py

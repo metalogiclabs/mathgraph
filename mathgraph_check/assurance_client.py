@@ -54,6 +54,8 @@ def collect(state, *, previous=None, purpose=None, conditions=None, unresolved=N
     state = Path(state).resolve()
     config = hook.read_json(state / "adoption.json")
     root = Path(config["root"])
+    if "task" in config:
+        raise ValueError("task contracts are local only")
     before = git_identity(root)
     session = "assurance-service"
     receipt = hook.inspect_edit(state, hook.event_for_command(state, session, "Replay"), replay=True)

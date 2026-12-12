@@ -43,6 +43,49 @@ assure audit --session final-review
 
 VERIFIED means the stored history is internally consistent. Inspect the replay results for PASS on every required claim. For protected decisions, verify the exact final revision under separate control. An agent able to replace the interpreter, witness or history can undermine local evidence.
 
+## Task checks in the 0.2.0 candidate
+
+A maintainer can enrol a task with existing behaviour to preserve and missing behaviour to achieve. Ordinary adoption still requires every baseline check to pass. Use a fresh local state directory for each task. Task history stays local. The shared service accepts only passing baselines.
+
+From the checkout, use the installed interpreter to run the offline calibration.
+
+```sh
+"$MATHGRAPH_DEVIN_PYTHON" examples/devin_task.py
+```
+
+This creates a disposable route table, exercises the actual plugin command using simulated events, checks that withdrawing the repair restores the failure and verifies the restored solution. It requires no login. With the matching plugin installed, add `--live` to launch one interactive Devin calibration in a new directory. Trust only that directory. Review any requests and exit at the final answer so the script can audit the export. It leaves the files in place. The live path checks delivery and final replay without changing the agent's files afterward. These are calibration exercises, not comparisons of agent performance.
+
+### Enrol a reviewed task
+
+Keep the normal dependency manifest with one entry per check. Use the same executable checker contract for every claim. Outside the subject create a separate task file covering every declared claim ID. For the route-table example the manifest calls the two claims `local` and `remote`.
+
+```json
+{
+  "version": 1,
+  "objective": "Preserve local routing and add the remote route",
+  "claims": {
+    "local": {"role": "preserve", "prompts": [38, 80], "action": "Check the original local route."},
+    "remote": {"role": "achieve", "prompts": [28, 77], "action": "Check the remote route."}
+  }
+}
+```
+
+```sh
+assure_engine() { "$MATHGRAPH_DEVIN_PYTHON" -I -m mathgraph_check.codex_hook "$@"; }
+assure_engine task-plan --task "$plan" --root "$subject" --repository "$repository" --revision "$revision" --path README.md
+assure_engine adopt --task "$plan" --state "$MATHGRAPH_DEVIN_STATE" --root "$subject" --checker "$witness" --timeout 60
+```
+
+The optional plan reads selected Markdown, text, Python or Rust documents, inventories the 104 catalogue questions and shows the reviewed links. Use a full revision ID. Source hashes are measured, the revision is caller supplied. Candidate requirements require independent review. A linked question does not establish coverage.
+
+Preservation must pass at enrollment. Achievement must produce a determinate mismatch against its frozen expected value. An unavailable checker or changed expectation yields UNKNOWN. For task contracts each changed declared snapshot replays all checks, including those initially failing. Targeted `fix --claim` still just rechecks a claim. It cannot certify the task. A complete pass means READY_FOR_REVIEW for the checks only. Keep the checker, inputs, referenced dependencies, interpreter and evidence under appropriate control. Local command hooks do not provide isolation.
+
+For expensive witnesses export `MATHGRAPH_DEVIN_DEFER=1` before launching Devin. The existing background verifier returns PENDING and delivers a result on a subsequent matching event. Check `status --session SESSION_ID` or run a fresh `gate` if the session ends first. A deferred worker can outlive an editor session. Use a separate state directory per trial.
+
+### Check a repair by withdrawing it
+
+In a disposable copy, record four consecutive full `gate --state "$MATHGRAPH_DEVIN_STATE" --session sequence` replays on the enrolled original, candidate, exact original and exact candidate respectively. Expect exit codes 1, 0, 1, 0. Then run `withdrawal --state "$MATHGRAPH_DEVIN_STATE" --session sequence`. This read-only command checks history integrity, contract identity, current snapshot and exact repeated observations. It never resets a checkout. It establishes a repeatable difference on declared inputs. It cannot establish that omitted dependencies, hidden requirements or the full integration build are correct.
+
 ## Evidence and limits
 
 The [native calibration record](https://github.com/metalogiclabs/mathgraph/pull/332#issuecomment-7539870559) covers plugin 0.1.0 at `55818bd`, MathGraph 0.1.0rc1, macOS, Devin CLI 3000.16.16 and SWE-2 Flash Medium. One seeded indexing defect produced FAIL, PASS, UNKNOWN and PASS, followed by an independent PASS. The model had already seen correct code.

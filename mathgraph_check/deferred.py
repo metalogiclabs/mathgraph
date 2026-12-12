@@ -80,7 +80,7 @@ def inspect(state, event, *, submit):
                 "reason": reason,
             }
         if not same:
-            if job.get("adoption") != config["id"] and current == config["inputs"]:
+            if "task" not in config and job.get("adoption") != config["id"] and current == config["inputs"]:
                 return None
             job = {
                 "snapshot": signature,
