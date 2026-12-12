@@ -1,6 +1,6 @@
 {
   "name": "mathgraph-assurance",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Opt-in independent evidence feedback for preservation and achievement checks between Devin edits.",
   "homepage": "https://github.com/metalogiclabs/mathgraph",
   "keywords": [

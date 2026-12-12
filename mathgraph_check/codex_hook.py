@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import assurance_history as history
 from . import task
-from . import casebook as cases
+from . import casebook as cases, change_scope
 from .claim_impact import (
     ALTERNATIVE,
     MANIFEST,
@@ -225,7 +225,7 @@ def controller_intact(config):
     )
 
 
-def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, task_file=None):
+def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, task_file=None, scope=None):
     root = root.resolve(strict=True)
     checker = checker.resolve(strict=True)
     if not os.access(checker, os.X_OK) or state.resolve().is_relative_to(root):
@@ -278,6 +278,18 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, ta
             if not task_mark or digest(raw) != task_mark[0] or task_path.is_relative_to(root):
                 raise ValueError("use a reviewed task file outside the worktree")
             contract = task.load(raw, labels)
+        if scope is not None:
+            if book or task_file is None:
+                raise ValueError("scope requires --task and replaces --casebook")
+            path = scope.resolve(strict=True)
+            mark = fingerprint(path)
+            raw = path.read_bytes()
+            if path.is_relative_to(root) or not mark or digest(raw) != mark[0]:
+                raise ValueError("use a pinned scope outside the worktree")
+            claims, (cid, original), info = change_scope.compile_scope(raw, contract)
+            if cases.observe(root, checker, cid, original, timeout)["status"] != "PASS":
+                raise ValueError("achievement inputs disagree with the reviewed baseline")
+            book = {"path": str(path), "mark": mark, "claims": claims, "scope": info}
         baseline = {cid: check(root, checker, cid, timeout) for cid in sorted(labels)}
         if book:
             for cid, examples in book["claims"].items():
@@ -468,6 +480,16 @@ def inspect_edit(state, event, *, replay=False, only=None):
         }
         if "task" in config:
             receipt["task"] = task.summarize(config["task"], outcomes)
+            scope = config.get("casebook", {}).get("scope")
+            if scope:
+                change_scope.review(scope, receipt["task"], outcomes, reasons)
+                if same_adoption and previous.get("head") and only is None:
+                    prior = history.read_object(state, "observations", previous["head"])
+                    if prior["session"] != session or prior["receipt"]["adoption"] != config["id"]:
+                        raise ValueError("scope history belongs to another session or adoption")
+                    changes = change_scope.transitions(prior["receipt"], receipt)
+                    if changes:
+                        receipt["task"]["history"] = {"previous": previous["head"], **changes}
         directory_changes = {}
         for name in sorted(changed):
             if name.endswith("/") and current[name] is not None:
@@ -851,6 +873,7 @@ def main():
     enrollment.add_argument(
         "--casebook", type=Path, help="reviewed inputs and expected values by claim"
     )
+    enrollment.add_argument("--scope", type=Path, help="reviewed finite change contract outside project")
     enrollment.add_argument("--timeout", type=int, default=10)
     enrollment.add_argument(
         "--explain-input", action="append", default=[], metavar="PATH"
@@ -922,6 +945,7 @@ def main():
                     args.checker,
                     args.timeout,
                     args.explain_input,
+                    scope=args.scope,
                     casebook=args.casebook,
                     task_file=args.task,
                 )

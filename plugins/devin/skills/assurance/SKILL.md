@@ -15,3 +15,5 @@ For a task review, distinguish preservation failures from unmet achievements. Du
 For an explicitly enrolled project, use `mathgraph-assure check --state "$MATHGRAPH_DEVIN_STATE"` or the designated Python interpreter with `-I -m mathgraph_check.codex_hook check --state "$MATHGRAPH_DEVIN_STATE"`. A maintainer-controlled gate must independently recheck the final revision. Do not alter the state or re-adopt the claim merely to remove a failure. Do not claim that a hook alone enforces merge, publishing or completion.
 
 For the installation and scope, consult the plugin README and MathGraph's codex-edit-assurance documentation. For a native qualification trial, retain the actual client transcript, exact revisions, raw receipts, verifier output and matching model/budget metadata.
+
+For a scoped task, check the reported counterexample against its parent condition and the cited requirement. If two readings disagree, give a concrete distinguishing input and report the ambiguity. Keep changes within the approved region. Inspect linked consumers when an earlier PASS is withdrawn. Recheck both regions after editing and report the exact extent and remaining uncertainty.

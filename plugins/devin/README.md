@@ -43,7 +43,7 @@ assure audit --session final-review
 
 VERIFIED means the stored history is internally consistent. Inspect the replay results for PASS on every required claim. For protected decisions, verify the exact final revision under separate control. An agent able to replace the interpreter, witness or history can undermine local evidence.
 
-## Task checks in the 0.2.0 candidate
+## Task checks
 
 A maintainer can enrol a task with existing behaviour to preserve and missing behaviour to achieve. Ordinary adoption still requires every baseline check to pass. Use a fresh local state directory for each task. Task history stays local. The shared service accepts only passing baselines.
 
@@ -97,3 +97,22 @@ To exercise the packaged command after installation, run this from the MathGraph
 ```
 
 This test simulates host events. A different client or managed cloud installation needs its own native calibration. Comparative benefit remains unknown pending [matched sessions and held-out scoring](https://github.com/metalogiclabs/mathgraph/pull/332#issuecomment-7545431876).
+
+## Reviewed change scope in 0.3.0
+
+Use a fresh environment and state for an upgrade. Keep the prior checkout and state for replay. The existing shell hook calls the configured engine. Verify its version and path before switching. Unset both environment variables to deactivate. Use the Devin plugin manager to remove the local registration. Keep receipts outside the project.
+
+For a finite task with exactly one claim of each role, add `--scope /absolute/operator/scope.json` to the task adoption command in place of `--casebook`. Example for claim IDs retain and extend:
+
+```json
+{"version":1,"authority":"Approved two-flag exception, revision 3",
+ "domain":{"bits":2},"baseline":{"00":0,"01":0,"10":0,"11":0},
+ "changes":{"11":1},
+ "context":{"retain":"The legacy reader requires both flags.","extend":"Both flags enable the new path."}}
+```
+
+The maintainer supplies every baseline result, the allowed changes and their target values. Identify a real reviewed source. Resolve competing interpretations before adoption. No inference grants authority. For arbitrary inputs, replace the domain with a cases object mapping IDs to distinct JSON inputs. Baseline keys must match exactly. Up to 14 bits or 16384 named cases. This checks equality over the declared inputs only.
+
+The normal checker contract still applies. For the second invocation with CLAIM --observe-cases, read {"inputs":{"id":value}} on stdin and return {"observed":{"id":result}} for exactly those IDs. Observe actual behaviour without consulting the expected answers. Both regions must reproduce the reviewed baseline before enrollment. List every consequential input in the manifest. Keep the scoped file, checker and plan outside the project under operator control.
+
+Read the shortest reported failing input, reviewed context, changed dependencies and preceding verdict changes. Recheck after a repair. A withdrawn PASS requires fresh evidence. Use a complete independent replay before acceptance. The hook cannot enforce completion, prove the scope matches intent or isolate an operator from an editor with the same account.
