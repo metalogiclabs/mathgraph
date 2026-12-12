@@ -1,6 +1,7 @@
 """Exercise the packaged command boundary, not a native Devin client."""
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -40,7 +41,9 @@ class DevinPluginTests(unittest.TestCase):
         self.checker.chmod(0o755)
         hook.adopt(self.root, self.state, self.checker, 3)
         config = json.loads((PLUGIN / "hooks.json").read_text())
-        self.command = config["PostToolUse"][0]["hooks"][0]["command"]
+        self.registration, = config["PostToolUse"]
+        action, = self.registration["hooks"]
+        self.command = action["command"]
         self.env = dict(os.environ, MATHGRAPH_DEVIN_STATE=str(self.state),
                         MATHGRAPH_DEVIN_PYTHON=sys.executable,
                         DEVIN_PROJECT_DIR=str(self.root))
@@ -63,6 +66,8 @@ class DevinPluginTests(unittest.TestCase):
         manifest = json.loads((PLUGIN / ".devin-plugin/plugin.json").read_text())
         self.assertEqual(manifest["name"], "mathgraph-assurance")
         self.assertTrue((PLUGIN / "skills/assurance/SKILL.md").is_file())
+        self.assertTrue(re.fullmatch(self.registration["matcher"], "edit"))
+        self.assertIsNone(re.fullmatch(self.registration["matcher"], "read"))
 
     def test_unconfigured_is_inert(self):
         self.assertEqual(self.fire(MATHGRAPH_DEVIN_STATE=""), {})
@@ -84,13 +89,40 @@ class DevinPluginTests(unittest.TestCase):
         self.assertIn("west", failure)
         self.data.write_text("east")
         self.assertIn('"direction": "PASS"', self.context())
-        self.checker.unlink()
+        parked = self.checker.rename(self.base / "withdrawn")
         self.assertIn("UNKNOWN", self.context())
-        audit = subprocess.run([sys.executable, "-I", "-m", "mathgraph_check.codex_hook",
-                                "audit", "--state", str(self.state), "--session",
-                                "plugin-contract"], capture_output=True, text=True,
-                               check=True, timeout=30)
-        self.assertEqual(json.loads(audit.stdout)["status"], "VERIFIED")
+        parked.rename(self.checker)
+        self.assertIn('"direction": "PASS"', self.context())
+        self.assertEqual(self.fire(), {})
+
+        def invoke(mode, session):
+            result = subprocess.run(
+                [sys.executable, "-I", "-m", "mathgraph_check.codex_hook",
+                 mode, "--state", str(self.state), "--session", session],
+                capture_output=True, text=True, check=True, timeout=30,
+            )
+            return json.loads(result.stdout)
+
+        replay = invoke("check", "independent")
+        self.assertEqual(replay["results"]["direction"]["status"], "PASS")
+        native = invoke("audit", "plugin-contract")
+        manual = invoke("audit", "independent")
+        self.assertEqual(native["status"], "VERIFIED")
+        self.assertEqual(manual["status"], "VERIFIED")
+        rows = native["entries"]
+        self.assertEqual([row["kind"] for row in rows], ["PostToolUse"] * 4)
+        receipts = [row["receipt"] for row in rows]
+        self.assertEqual(
+            [r["status"] if "status" in r else r["results"]["direction"]["status"]
+             for r in receipts],
+            ["FAIL", "PASS", "UNKNOWN", "PASS"],
+        )
+        final, = manual["entries"]
+        self.assertEqual(final["kind"], "Replay")
+        self.assertIsNone(final["parent"])
+        self.assertEqual(final["receipt"], replay)
+        self.assertEqual(replay["snapshot"], receipts[-1]["snapshot"])
+        self.assertEqual({r["adoption"] for r in receipts}, {replay["adoption"]})
 
 
 if __name__ == "__main__":

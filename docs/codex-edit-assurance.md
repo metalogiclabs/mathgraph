@@ -4,6 +4,8 @@ A project can adopt a behavior once and give its coding agent fresh evidence whe
 
 ## Install
 
+For the [native Devin CLI plugin](../plugins/devin/README.md), follow its local installation and replay instructions. Choose one registration method per project.
+
 Use a dedicated Python 3.10+ environment on Linux or macOS. The project supplies a `.mathgraph/claim-dependencies.json` manifest and an executable witness. Keep the state directory outside the checkout and use one directory per project.
 
 ```sh

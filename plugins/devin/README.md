@@ -1,36 +1,56 @@
-# MathGraph Assurance for Devin (candidate)
+# MathGraph Assurance for Devin CLI
 
-This native Devin plugin packages an opt-in post-tool hook and an assurance skill. It delegates all judgments to the existing MathGraph engine. It does not install a verifier, enroll a claim, change permissions, or enable a merge gate automatically.
-
-The native package is a candidate until installed and exercised in an authenticated Devin session. The managed web marketplace is a separate closed-beta surface. Project-local hook support and plugin transport are distinct.
+After an edit, Devin can see which adopted behavior failed and what the witness observed. A maintainer chooses the claim and witness before editing. The plugin provides feedback only. It leaves permissions and merge policy unchanged.
 
 ## Install locally
 
-Use Linux or macOS, Python 3.10+ and a disposable project. Review this source before installing. Clone this repository at the reviewed candidate revision and create a dedicated virtual environment outside the subject project. Install MathGraph into it (`python -m pip install /absolute/path/to/mathgraph`). Record the engine commit and installed Devin version.
-
-The maintainer, not the editing agent, supplies a reviewed executable witness and `.mathgraph/claim-dependencies.json` in a known passing checkout. Use an absolute private state directory outside that checkout and a short witness budget:
+Use a reviewed MathGraph checkout, Python 3.10+ on Linux or macOS, and a disposable subject project for calibration. Start at the MathGraph repository root, outside the subject. Use a fresh virtual environment and a private state directory per project. Replace the example paths below.
 
 ```sh
-export MATHGRAPH_DEVIN_PYTHON=/absolute/path/to/venv/bin/python
-export MATHGRAPH_DEVIN_STATE=/absolute/path/to/private-state
-"$MATHGRAPH_DEVIN_PYTHON" -I -m mathgraph_check.codex_hook adopt \
-  --root /absolute/path/to/subject --state "$MATHGRAPH_DEVIN_STATE" \
-  --checker /absolute/path/to/reviewed-witness --timeout 10
-devin plugins install /absolute/path/to/mathgraph/plugins/devin
-cd /absolute/path/to/subject
-devin
+repo="$(pwd -P)"
+subject=/absolute/path/to/subject
+witness=/absolute/path/to/reviewed-witness
+export MATHGRAPH_DEVIN_STATE="$HOME/.local/state/mathgraph/subject"
+export MATHGRAPH_DEVIN_PYTHON="$HOME/.venvs/mathgraph-devin/bin/python"
+python3 -m venv "$HOME/.venvs/mathgraph-devin"
+"$MATHGRAPH_DEVIN_PYTHON" -m pip install "$repo"
+"$MATHGRAPH_DEVIN_PYTHON" -I -m mathgraph_check.codex_hook --help
+devin plugins install --local "$repo/plugins/devin"
 ```
 
-Check `/hooks` and `/mathgraph-assurance:assurance` in the client. An unconfigured plugin is intentionally inert. An invalid configured engine produces UNKNOWN. The hook is synchronous with a 120-second host limit; use a short total witness budget well within that limit. Do not enable this bundle and the existing project-local post hook together. For long checks use the existing project-local deferred registration instead until native plugin deferral is qualified. Do not assume the plugin sees environment variables in cloud sessions: verify on that surface explicitly. Cloud plugin upload requires appropriate beta access and permissions.
+Stop if any command fails. The isolated Python check must work without the user site or PYTHONPATH. Install once. Keep both exports in the shell that launches Devin. Avoid a second registration via the project-local hook.
 
-## Admission gates
+## Enroll and verify
 
-1. Unconfigured plugin must be inert. Configured invalid engine must never report PASS.
-2. Install the plugin in a fresh authenticated Devin CLI profile; confirm loaded hook and skill.
-3. Independently adopt a passing disposable claim. Have Devin make an edit that fails it, observe native FAIL feedback before the next edit, restore behavior and observe PASS. Withdraw the checker and require UNKNOWN. Audit the exact receipts and verify the final revision.
-4. For a comparative L4YAML trial, first reproduce this transport calibration; do not count it as a discovery or autonomous-repair advantage. Then have an independent maintainer select a new task and held-out tests before either session. Use identical clean source, task, visible tests, model, permissions, wall/token budget and initial evidence. In arm A disable this hook and all other MathGraph hooks; in B enable it. Randomize execution order, isolate profiles/worktrees, retain both outputs, score externally and record ties, failures, missing evidence, and cost. No exposed fixture may count as an unseen result.
-5. Cloud installation and post-tool delivery must be verified separately with native evidence before making a cloud claim.
+Review the [claim manifest and witness contract](../../docs/codex-edit-assurance.md#declare-and-adopt-a-claim) in a known passing checkout. Keep the executable witness and state outside the subject. Adopt once before the first edit.
 
-This is not a sandbox or independent authority against an agent with control of the interpreter, state, checker, or full filesystem. Use separately controlled final verification for protected decisions. Hooks may be skipped or timed out by the host. Scope is the declared inputs and observations, not complete program correctness.
+```sh
+assure() { "$MATHGRAPH_DEVIN_PYTHON" -I -m mathgraph_check.codex_hook "$@" --state "$MATHGRAPH_DEVIN_STATE"; }
+assure adopt --root "$subject" --checker "$witness" --timeout 10
+```
 
-See [engine installation and boundaries](../../docs/codex-edit-assurance.md) and [Devin's plugin specification](https://docs.devin.ai/cli/extensibility/plugins/overview).
+After successful adoption, run `cd "$subject" && devin`. Check `/hooks` for a single MathGraph post-tool hook and invoke `/mathgraph-assurance:assurance`. With no state variable the hook stays silent. A missing configured engine or withdrawn checker should yield UNKNOWN. Silence alone provides no evidence. Keep total witness time well within the 120-second hook limit.
+
+For calibration, break the adopted behavior in the disposable project and confirm Devin sees FAIL before its next edit. Restore it and expect PASS. Temporarily move the witness aside, make a harmless edit and expect UNKNOWN. Restore the same witness and undo the harmless edit. Expect PASS without re-adopting.
+
+After the session, use the same shell to audit the actual session ID and force a fresh replay under a distinct ID.
+
+```sh
+assure audit --session REPLACE_WITH_DEVIN_SESSION_ID
+assure check --session final-review
+assure audit --session final-review
+```
+
+VERIFIED means the stored history is internally consistent. Inspect the replay results for PASS on every required claim. For protected decisions, verify the exact final revision under separate control. An agent able to replace the interpreter, witness or history can undermine local evidence.
+
+## Evidence and limits
+
+The [native calibration record](https://github.com/metalogiclabs/mathgraph/pull/332#issuecomment-7539870559) covers plugin 0.1.0 at `55818bd`, MathGraph 0.1.0rc1, macOS, Devin CLI 3000.16.16 and SWE-2 Flash Medium. One seeded indexing defect produced FAIL, PASS, UNKNOWN and PASS, followed by an independent PASS. The model had already seen correct code.
+
+To exercise the packaged command after installation, run this from the MathGraph root.
+
+```sh
+"$MATHGRAPH_DEVIN_PYTHON" -m unittest discover -s tests -p test_devin_plugin.py -v
+```
+
+This test simulates host events. A different client or managed cloud installation needs its own native calibration. Comparative benefit remains unknown pending [matched sessions and held-out scoring](https://github.com/metalogiclabs/mathgraph/pull/332#issuecomment-7545431876).
