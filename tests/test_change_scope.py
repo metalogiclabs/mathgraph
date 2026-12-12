@@ -83,3 +83,80 @@ else:
     scope.write_text("{}")
     assert "UNKNOWN" in fire()
     assert len(assurance_history.read_session(state, "scope")) == 7
+
+
+def test_discovery_is_not_authority(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    policy = project / "policy"
+    policy.write_text("7")
+    manifest = project / hook.MANIFEST
+    manifest.parent.mkdir()
+    manifest.write_text(json.dumps(dict(version=1, claims={"public": "Examples"},
+        routes=[dict(conclusion="public", inputs=["policy"])])))
+    checker = tmp_path / "check"
+    checker.write_text("""#!/usr/bin/env python3
+import json, sys
+if len(sys.argv) == 2:
+    print(json.dumps(dict(expected=1, observed=1)))
+else:
+    value = int(open("policy").read())
+    data = {k:value if x=="ABC" else len(x) for k,x in json.load(sys.stdin)["inputs"].items()}
+    print(json.dumps(dict(observed=data)))
+""")
+    checker.chmod(0o700)
+    spec = tmp_path / "plan"
+    spec.write_text(json.dumps(dict(version=1, claim="public", domain={"subsets":"ABC"},
+                                    anchors={"A":1,"B":1,"C":1,"AB":2})))
+    state = tmp_path / "state"
+    subprocess.run([sys.executable, "-I", "-m", "mathgraph_check.codex_hook", "adopt",
+                    "--state", state, "--root", project, "--checker", checker,
+                    "--discover", spec], check=True)
+    event = dict(session_id="discover", cwd=str(project), hook_event_name="PostToolUse", tool_name="edit")
+    receipt = hook.inspect_edit(state, event)
+    assert receipt["discovery"]["input"] == "ABC"
+    assert receipt["discovery"]["predictions"] == {"sum": 3}
+    assert hook.replay_status(receipt) == 0
+    assert "Advisory only" in str(hook.contextualize(receipt))
+    assert hook.inspect_edit(state, event) is None
+    policy.write_text("missing")
+    assert hook.inspect_edit(state, event)["discovery"]["status"] == "UNKNOWN"
+    policy.write_text("3")
+    assert hook.inspect_edit(state, event)["discovery"]["status"] == "NO_DISTINCTION_FOUND"
+    spec.write_text("{}")
+    assert hook.replay_status(hook.inspect_edit(state, event)) == 2
+
+
+def test_ambiguity_and_unsupported_patterns():
+    from mathgraph_check import discovery
+    doc = dict(version=1, claim="x", domain={"subsets":"ABC"}, anchors={"A":1,"B":1,"C":1})
+    plan, inputs = discovery.load(json.dumps(doc), {"x": "example"})
+    plan["inputs"] = inputs
+    now = {s: len(s) for s in inputs}
+    report = discovery.analyze(plan, now)
+    assert report["input"] == "AB" and len(set(report["predictions"].values())) == 3
+    plan["anchors"]["AB"] = now["AB"] = 9
+    assert discovery.analyze(plan, now)["status"] == "UNKNOWN"
+    with pytest.raises(ValueError):
+        discovery.load(json.dumps(doc | {"domain":{"subsets":"ABCA"}}), {"x": "example"})
+
+
+def test_one_bit_collapse():
+    from mathgraph_check import discovery
+    plan = dict(domain={"bits":2}, anchors={"11":2}, before={"11":1,"01":0,"10":0},
+                inputs=["01","10","11"])
+    assert discovery.analyze(plan, {"11":2,"01":2,"10":0})["input"] == "01"
+    assert discovery.analyze(plan, {"11":2,"01":0,"10":0})["status"] == "NO_DISTINCTION_FOUND"
+
+
+def test_generic_example_cannot_hide_more_specific_counterexample():
+    from mathgraph_check import discovery
+    plan = dict(domain={"bits":3}, anchors={"111":2,"001":2,"011":0},
+                before={format(n,"03b"):int(n==7) for n in range(8)})
+    now = dict(plan["before"], **plan["anchors"])
+    now["101"] = 2
+    assert discovery.analyze(plan, now)["status"] == "UNASSESSED"
+    plan["anchors"].pop("011")
+    plan["anchors"]["010"] = 0
+    now["011"] = 2
+    assert discovery.analyze(plan, now)["input"] == "011"

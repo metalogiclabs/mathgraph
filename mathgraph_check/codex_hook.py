@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import assurance_history as history
 from . import task
-from . import casebook as cases, change_scope
+from . import casebook as cases, change_scope, discovery
 from .claim_impact import (
     ALTERNATIVE,
     MANIFEST,
@@ -221,11 +221,13 @@ def controller_intact(config):
         fingerprint(Path(config["root"]) / MANIFEST) == config["manifest_mark"]
         and fingerprint(Path(config["checker"])) == config["checker_mark"]
         and casebook_intact(config)
+        and ("discovery" not in config or
+             fingerprint(Path(config["discovery"]["path"])) == config["discovery"]["mark"])
         and ("task" not in config or fingerprint(Path(config["task_path"])) == config["task_mark"])
     )
 
 
-def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, task_file=None, scope=None):
+def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, task_file=None, scope=None, discover=None):
     root = root.resolve(strict=True)
     checker = checker.resolve(strict=True)
     if not os.access(checker, os.X_OK) or state.resolve().is_relative_to(root):
@@ -290,6 +292,16 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, ta
             if cases.observe(root, checker, cid, original, timeout)["status"] != "PASS":
                 raise ValueError("achievement inputs disagree with the reviewed baseline")
             book = {"path": str(path), "mark": mark, "claims": claims, "scope": info}
+        probe = None
+        if discover is not None:
+            source = discover.resolve(strict=True)
+            mark = fingerprint(source)
+            raw = source.read_bytes()
+            if source.is_relative_to(root) or not mark or mark[0] != digest(raw):
+                raise ValueError("use an external discovery plan")
+            plan, inputs = discovery.load(raw, labels)
+            probe = {**plan, "path": str(source), "mark": mark, "inputs": inputs}
+            probe["before"] = discovery.measure(root, checker, probe, timeout)
         baseline = {cid: check(root, checker, cid, timeout) for cid in sorted(labels)}
         if book:
             for cid, examples in book["claims"].items():
@@ -305,6 +317,7 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, ta
             before != snapshot(root, paths, imports)
             or manifest_mark != fingerprint(manifest)
             or checker_mark != fingerprint(checker)
+            or (probe and fingerprint(source) != probe["mark"])
             or (book and fingerprint(path) != mark)
         ):
             raise ValueError("inputs changed during adoption")
@@ -321,6 +334,8 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, ta
         }
         if task_file is not None:
             config.update(task=contract, task_path=str(task_path), task_mark=task_mark)
+        if probe:
+            config["discovery"] = probe
         if book:
             config["casebook"] = book
         if imports:
@@ -379,6 +394,8 @@ def inspect_edit(state, event, *, replay=False, only=None):
         if not controller_intact(config):
             if "task" in config and fingerprint(Path(config["task_path"])) != config["task_mark"]:
                 return uncertain("task contract changed since adoption")
+            if "discovery" in config:
+                return uncertain("checker, declaration or discovery inputs changed since adoption")
             return uncertain(
                 "adopted casebook changed"
                 if not casebook_intact(config)
@@ -414,8 +431,8 @@ def inspect_edit(state, event, *, replay=False, only=None):
             cid = row["id"]
             if only is not None and cid != only:
                 continue
-            if "task" in config or replay or cid in pending or row["status"] in (RECHECK, UNKNOWN):
-                if cid in unsupported or ("task" in config and None in current.values()):
+            if "task" in config or "discovery" in config or replay or cid in pending or row["status"] in (RECHECK, UNKNOWN):
+                if cid in unsupported or (("task" in config or "discovery" in config) and None in current.values()):
                     outcome = {
                         "status": "UNKNOWN",
                         "reason": "no complete route with available source inputs",
@@ -468,6 +485,12 @@ def inspect_edit(state, event, *, replay=False, only=None):
                             lineterm="",
                         )
                         deltas[name] = "\n".join(diff)[:1600]
+        advisory = None
+        if "discovery" in config and only is None and outcomes:
+            if any(v["status"] != "PASS" for v in outcomes.values()):
+                advisory = {"status": "DEFERRED", "reason": "resolve enrolled checks first"}
+            else:
+                advisory = discovery.inspect(root, checker, config["discovery"], config["timeout"])
         if snapshot(root, before, imports) != current or not controller_intact(config):
             return uncertain("inputs changed while checks were running")
         receipt = {
@@ -478,6 +501,8 @@ def inspect_edit(state, event, *, replay=False, only=None):
             "surviving_routes": alternatives,
             "recheck_reasons": reasons,
         }
+        if advisory:
+            receipt["discovery"] = advisory
         if "task" in config:
             receipt["task"] = task.summarize(config["task"], outcomes)
             scope = config.get("casebook", {}).get("scope")
@@ -526,7 +551,7 @@ def inspect_edit(state, event, *, replay=False, only=None):
             update = {
                 "adoption": config["id"],
                 "pending": waiting,
-                "retry_unknown": any(
+                "retry_unknown": (advisory or {}).get("status") == "UNKNOWN" or any(
                     cases.needs_retry(v) for v in outcomes.values()
                 ),
             }
@@ -777,6 +802,10 @@ def contextualize(result):
     )
     if "task" in result:
         description += "Task review. " + dump(result["task"]) + "\n"
+    if result.get("discovery", {}).get("status") in ("CANDIDATE", "UNKNOWN"):
+        description += ("Advisory only. Check independently against requirements before editing. "
+                        "Do not treat fitted patterns as specifications. "
+                        + dump(result["discovery"]) + "\n")
     for cid, finding in result.get("results", {}).items():
         if finding["status"] != "PASS":
             # Keep the adopted meaning visible even when source excerpts fill the raw receipt.
@@ -873,6 +902,7 @@ def main():
     enrollment.add_argument(
         "--casebook", type=Path, help="reviewed inputs and expected values by claim"
     )
+    enrollment.add_argument("--discover", type=Path, help="external advisory probe plan")
     enrollment.add_argument("--scope", type=Path, help="reviewed finite change contract outside project")
     enrollment.add_argument("--timeout", type=int, default=10)
     enrollment.add_argument(
@@ -945,6 +975,7 @@ def main():
                     args.checker,
                     args.timeout,
                     args.explain_input,
+                    discover=args.discover,
                     scope=args.scope,
                     casebook=args.casebook,
                     task_file=args.task,

@@ -17,3 +17,5 @@ For an explicitly enrolled project, use `mathgraph-assure check --state "$MATHGR
 For the installation and scope, consult the plugin README and MathGraph's codex-edit-assurance documentation. For a native qualification trial, retain the actual client transcript, exact revisions, raw receipts, verifier output and matching model/budget metadata.
 
 For a scoped task, check the reported counterexample against its parent condition and the cited requirement. If two readings disagree, give a concrete distinguishing input and report the ambiguity. Keep changes within the approved region. Inspect linked consumers when an earlier PASS is withdrawn. Recheck both regions after editing and report the exact extent and remaining uncertainty.
+
+When an advisory raises a CANDIDATE, reproduce the input and check the governing requirement and relevant consumers. A fitted pattern can be wrong, particularly when there is an intentional exception. Preserve documented exceptions. If requirements leave two plausible answers, report the input and both outcomes. Do not edit solely to silence the advisory. Report the assessed scope separately from open questions.

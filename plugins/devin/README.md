@@ -116,3 +116,39 @@ The maintainer supplies every baseline result, the allowed changes and their tar
 The normal checker contract still applies. For the second invocation with CLAIM --observe-cases, read {"inputs":{"id":value}} on stdin and return {"observed":{"id":result}} for exactly those IDs. Observe actual behaviour without consulting the expected answers. Both regions must reproduce the reviewed baseline before enrollment. List every consequential input in the manifest. Keep the scoped file, checker and plan outside the project under operator control.
 
 Read the shortest reported failing input, reviewed context, changed dependencies and preceding verdict changes. Recheck after a repair. A withdrawn PASS requires fresh evidence. Use a complete independent replay before acceptance. The hook cannot enforce completion, prove the scope matches intent or isolate an operator from an editor with the same account.
+
+## Explore missing cases in 0.4.0
+
+Use the existing adoption command with an additional external file, for example
+`--discover /absolute/operator/probes.json`. Start with a disposable worktree.
+Use the installed 0.4 engine checkout and check `adopt --help` before enrollment.
+The plugin's shell command is unchanged. No service or remote model is needed for probing.
+
+```json
+{"version":1,"claim":"public","domain":{"subsets":"ABC"},"anchors":{"A":1,"B":1,"C":1,"AB":2}}
+```
+
+Choose an existing claim with a trusted batch observer. It receives the same
+`--observe-cases` request as a casebook, with string IDs and input strings.
+Use a pure, inexpensive observer. It must support every generated input.
+Choose 2–10 distinct, sorted ASCII letters. Each letter must have a public
+example. The observer receives all subsets as sorted strings, including the
+empty string. The engine tries sum, maximum, bitwise OR and XOR on nonnegative
+integers (empty result zero), or union on sorted character sets. It reports
+one shortest unexplained result or a question distinguishing fitted patterns.
+
+For positive flags use e.g.
+`{"version":1,"claim":"public","domain":{"bits":3},"anchors":{"111":"fast"}}`.
+The engine records the baseline at each anchor and one-bit neighbour. It asks
+when previously distinct inputs change to the same answer. An existing positive
+subset example with the same transition lowers priority. Such cases remain
+unassessed. Negated conditions can defeat this heuristic.
+
+The controller pins the file and observations. Discovery runs on the first
+matching tool call and new snapshots after enrolled checks pass. The limit
+is 1,024 probes per batch. A malformed batch gives UNKNOWN. A candidate asks
+a question and never changes the enrolled verdict or grants merge authority.
+To enforce a confirmed finding, have a maintainer add a reviewed case and
+enroll a fresh state. No match establishes completeness. Omit the option to
+keep ordinary operation. The new skill text needs a local plugin upgrade,
+but a previously registered identical shell hook can use the new interpreter.
