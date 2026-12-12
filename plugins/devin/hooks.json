@@ -1,0 +1,14 @@
+{
+  "PostToolUse": [
+    {
+      "matcher": "^(exec|edit|write|apply_patch|notebook_edit|write_to_process|get_output)$",
+      "hooks": [
+        {
+          "type": "command",
+          "command": "if [ -z \"${MATHGRAPH_DEVIN_STATE:-}\" ]; then printf '%s\\n' '{}'; elif [ -n \"${MATHGRAPH_DEVIN_PYTHON:-}\" ] && [ \"${MATHGRAPH_DEVIN_PYTHON#/}\" != \"$MATHGRAPH_DEVIN_PYTHON\" ] && [ \"${MATHGRAPH_DEVIN_STATE#/}\" != \"$MATHGRAPH_DEVIN_STATE\" ] && [ -x \"$MATHGRAPH_DEVIN_PYTHON\" ]; then if output=$(\"$MATHGRAPH_DEVIN_PYTHON\" -I -m mathgraph_check.codex_hook post --state \"$MATHGRAPH_DEVIN_STATE\"); then printf '%s\\n' \"$output\"; else printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"MathGraph assurance UNKNOWN: configured plugin engine unavailable or failed. Do not infer PASS; obtain fresh independent evidence.\"}}'; fi; else printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"MathGraph assurance UNKNOWN: configured plugin engine unavailable or failed. Do not infer PASS; obtain fresh independent evidence.\"}}'; fi",
+          "timeout": 120
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "mathgraph-assurance",
+  "version": "0.1.0",
+  "description": "Opt-in independent evidence feedback for adopted software behavior between Devin edits.",
+  "homepage": "https://github.com/metalogiclabs/mathgraph",
+  "keywords": [
+    "assurance",
+    "verification",
+    "software-engineering"
+  ]
+}
