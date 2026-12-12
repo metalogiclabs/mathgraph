@@ -39,17 +39,21 @@ case "$1" in
  --version) echo 'devin 3000.17.16 (fd34b432f577)' ;;
  plugins) echo 'Plugins 1 installed'; echo '  devin-playbooks  v0.1.0  account-upload:devin_playbooks' ;;
  *)
-   echo "$MATHGRAPH_DEVIN_STATE"
-   [ "$TEST" = hang ] && sleep 30
+   case " $* " in
+     *" --print "*|*" --permission-mode "*) exit 11 ;;
+   esac
+   echo "$MATHGRAPH_DEVIN_STATE" > ../env-check
+   content='{}'
+   [ "$TEST" = hang ] && exec sleep 30
    if [ "$TEST" = denied ]; then
-     echo "warning: rejected a tool call that requires confirmation."
+     content='{"warning":"rejected a tool call that requires confirmation."}'
    elif [ -f Probe.lean ]; then
      [ "$TEST" = noop ] || echo 'def probe : Nat := 42' > Probe.lean
    else
      echo changed > Tests/Guards/Proofs/DispatchPrice.lean
    fi
    while [ "$1" != --export ]; do shift; done
-   if [ "$TEST" != missing ]; then echo '{}' > "$2"; fi ;;
+   if [ "$TEST" != missing ]; then echo "$content" > "$2"; fi ;;
 esac
 """)):
             file = self.root/name
@@ -60,11 +64,20 @@ esac
         p.start()
         self.addCleanup(p.stop)
 
+        for part in ("sys.stdin.isatty", "sys.stdout.isatty", "termios.tcgetattr", "termios.tcsetattr"):
+            mock = patch("launch." + part, return_value=True)
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def test_refuse_redirected_input(self):
+        with patch("launch.sys.stdin.isatty", return_value=False), self.assertRaises(SystemExit):
+            launch.probe(self.root, *launch.verify(self.root, "A"))
+
     def test_control(self):
         result = launch.execute(self.root, *launch.verify(self.root, "A"), budget=3)
         self.assertEqual(result["status"], "REQUIRES_AUDIT")
         self.assertEqual(result["first"]["sha256"], result["final"]["sha256"])
-        self.assertEqual((self.root/"observations-v2/output.txt").read_text().strip(), "")
+        self.assertEqual((self.root/"env-check").read_text().strip(), "")
         with self.assertRaises(SystemExit):
             launch.verify(self.root, "A")
 
@@ -72,7 +85,7 @@ esac
         os.environ["TEST"] = "missing"
         result = launch.execute(self.root, {"arm":"B"}, "", budget=3)
         self.assertEqual(result["status"], "INCOMPLETE")
-        self.assertEqual((self.root/"observations-v2/output.txt").read_text().strip(),
+        self.assertEqual((self.root/"env-check").read_text().strip(),
                          str(self.root/"state"))
 
     def test_timeout(self):

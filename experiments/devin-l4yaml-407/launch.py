@@ -1,5 +1,8 @@
 """One local #407 feasibility session. Default checks staging. --probe makes a disposable edit."""
 import argparse
+from contextlib import contextmanager
+import sys
+import termios
 import hashlib
 import json
 import os
@@ -13,11 +16,11 @@ from capture import BUDGET_SECONDS, MANIFEST, snapshot
 from prepare import BASE, GUARD, PINS, PLUGIN, TREE, require, run
 
 CLIENT = "devin 3000.17.16 (fd34b432f577)"
-OPTIONS = ["--sandbox", "--process-model", "in-process", "--permission-mode", "accept-edits",
+OPTIONS = ["--sandbox", "--process-model", "in-process",
            "--model", "swe-2-flash-medium"]
 
 
-EVIDENCE = "observations-v2"
+EVIDENCE = "observations-v3"
 DENIAL = "rejected a tool call that requires confirmation"
 PROBE = """Use the native edit tool to change the single line in Probe.lean from
 def probe : Nat := 41
@@ -26,6 +29,37 @@ def probe : Nat := 42
 Keep the trailing newline. Do not use shell commands or any other tool to
 modify the file. If editing is denied, report that and stop. Do nothing else.
 """
+
+
+@contextmanager
+def interactive(cmd, cwd, env):
+    """Share the foreground terminal for one-off confirmations. Never synthesize input."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise SystemExit("Start in Terminal without pipes or redirection.")
+    settings = termios.tcgetattr(sys.stdin)
+    previous = signal.getsignal(signal.SIGINT)
+    proc = None
+    try:
+        # A caught handler returns to default on exec. Only Devin handles terminal Ctrl-C.
+        signal.signal(signal.SIGINT, lambda *_: None)
+        proc = subprocess.Popen(cmd, cwd=cwd, env=env)
+        yield proc
+    finally:
+        try:
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+        finally:
+            signal.signal(signal.SIGINT, previous)
+            termios.tcsetattr(sys.stdin, termios.TCSADRAIN, settings)
+
+
+def has_denial(export):
+    return export.is_file() and DENIAL in export.read_text(errors="replace").lower()
 
 
 def probe_project(root):
@@ -62,24 +96,17 @@ def probe(root, setup, plugins):
     prompt = folder / "prompt.txt"
     prompt.write_text(PROBE)
     export = folder / "conversation.json"
-    log = folder / "output.txt"
-    cmd = ["devin", *OPTIONS, "--prompt-file", str(prompt), "--export", str(export), "--print"]
+    cmd = ["devin", *OPTIONS, "--prompt-file", str(prompt), "--export", str(export)]
     env = {k: v for k, v in os.environ.items() if not k.startswith("MATHGRAPH_")}
-    with log.open("wb") as stream:
-        proc = subprocess.Popen(cmd, cwd=project, env=env, stdin=subprocess.DEVNULL,
-                                stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
+    print("Approve only the requested one-time Probe.lean edit. Exit after the answer.", flush=True)
+    with interactive(cmd, project, env) as proc:
         try:
             proc.wait(timeout=180)
-        except (subprocess.TimeoutExpired, KeyboardInterrupt):
-            if proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.wait()
-            raise SystemExit("Probe interrupted or timed out. Evidence retained.")
-    output = log.read_text(errors="replace")
-    print(output[-1200:])
+        except subprocess.TimeoutExpired:
+            raise SystemExit("Probe timed out. Evidence retained.")
     exact = target.is_file() and not target.is_symlink() and target.read_bytes() == b"def probe : Nat := 42\n"
     exported = export.is_file() and export.stat().st_size > 0
-    denied = DENIAL in output.lower()
+    denied = has_denial(export)
     passed = proc.returncode == 0 and exported and exact and not denied
     receipt = dict(setup=setup, plugins=plugins, options=OPTIONS, exit=proc.returncode,
                    exact_edit=exact, exported=exported, confirmation_rejected=denied,
@@ -148,18 +175,16 @@ def execute(root, setup, plugins, budget=BUDGET_SECONDS, probe_hash=None):
         env.update(MATHGRAPH_DEVIN_PYTHON=str(root / "venv/bin/python"),
                    MATHGRAPH_DEVIN_STATE=str(root / "state"))
     cmd = ["devin", *OPTIONS, "--prompt-file", str(root / "prompt.txt"),
-           "--export", str(export), "--print"]
+           "--export", str(export)]
     result = dict(setup=setup, plugins=plugins, command=cmd, budget_seconds=budget,
                   mode="FEASIBILITY", probe_export_sha256=probe_hash, started_ns=time.time_ns(), edits=[], termination="error")
     receipt = evidence / "receipt.json"
     receipt.write_text(json.dumps(result, indent=2))
     proc = None
     start = time.monotonic()
-    print("Running Devin. Output is being saved in", evidence, flush=True)
+    print("Exit Devin at the first final answer. Evidence:", evidence, flush=True)
     try:
-        with (evidence / "output.txt").open("wb") as log:
-            proc = subprocess.Popen(cmd, cwd=source, env=env, stdin=subprocess.DEVNULL,
-                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        with interactive(cmd, source, env) as proc:
             while True:
                 left = budget - (time.monotonic() - start)
                 if left <= 0:
@@ -184,15 +209,6 @@ def execute(root, setup, plugins, budget=BUDGET_SECONDS, probe_hash=None):
     except KeyboardInterrupt:
         result["termination"] = "operator_stop"
     finally:
-        if proc is not None and proc.poll() is None:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-                proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.wait()
-            except ProcessLookupError:
-                proc.wait()
         result["seconds"] = round(time.monotonic()-start, 3)
         result["exit"] = proc.returncode if proc else None
         result["export_bytes"] = export.stat().st_size if export.is_file() else 0
@@ -201,7 +217,7 @@ def execute(root, setup, plugins, budget=BUDGET_SECONDS, probe_hash=None):
         receipt.write_text(json.dumps(result, indent=2))
         result["final"] = snapshot(source, evidence / "final")
         receipt.write_text(json.dumps(result, indent=2))
-        result["confirmation_rejected"] = DENIAL in (evidence / "output.txt").read_text(errors="replace").lower()
+        result["confirmation_rejected"] = has_denial(export)
         if result["confirmation_rejected"]:
             result["status"] = "PERMISSION_REVIEW"
         elif not result["final"]["bytes"] and result["status"] == "REQUIRES_AUDIT":
