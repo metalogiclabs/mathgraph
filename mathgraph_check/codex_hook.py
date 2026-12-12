@@ -227,7 +227,7 @@ def controller_intact(config):
     )
 
 
-def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, task_file=None, scope=None, discover=None):
+def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, task_file=None, scope=None, discover=None, initial_check=False):
     root = root.resolve(strict=True)
     checker = checker.resolve(strict=True)
     if not os.access(checker, os.X_OK) or state.resolve().is_relative_to(root):
@@ -334,6 +334,8 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, ta
         }
         if task_file is not None:
             config.update(task=contract, task_path=str(task_path), task_mark=task_mark)
+        if initial_check:
+            config["initial_check"] = True
         if probe:
             config["discovery"] = probe
         if book:
@@ -426,12 +428,14 @@ def inspect_edit(state, event, *, replay=False, only=None):
                 labels, routes, list(before), unavailable, set()
             )
             unsupported = {row["id"] for row in remaining if row["status"] == UNKNOWN}
+        initial = config.get("initial_check", False) and not same_adoption
         outcomes, alternatives, reasons = {}, {}, {}
         for row in impact:
             cid = row["id"]
             if only is not None and cid != only:
                 continue
-            if "task" in config or "discovery" in config or replay or cid in pending or row["status"] in (RECHECK, UNKNOWN):
+            if (initial or "task" in config or "discovery" in config or replay
+                    or cid in pending or row["status"] in (RECHECK, UNKNOWN)):
                 if cid in unsupported or (("task" in config or "discovery" in config) and None in current.values()):
                     outcome = {
                         "status": "UNKNOWN",
@@ -902,6 +906,7 @@ def main():
     enrollment.add_argument(
         "--casebook", type=Path, help="reviewed inputs and expected values by claim"
     )
+    enrollment.add_argument("--initial-check", action="store_true", help="check on first session event even before an edit")
     enrollment.add_argument("--discover", type=Path, help="external advisory probe plan")
     enrollment.add_argument("--scope", type=Path, help="reviewed finite change contract outside project")
     enrollment.add_argument("--timeout", type=int, default=10)
@@ -975,6 +980,7 @@ def main():
                     args.checker,
                     args.timeout,
                     args.explain_input,
+                    initial_check=args.initial_check,
                     discover=args.discover,
                     scope=args.scope,
                     casebook=args.casebook,

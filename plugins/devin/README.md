@@ -152,3 +152,8 @@ To enforce a confirmed finding, have a maintainer add a reviewed case and
 enroll a fresh state. No match establishes completeness. Omit the option to
 keep ordinary operation. The new skill text needs a local plugin upgrade,
 but a previously registered identical shell hook can use the new interpreter.
+
+For ordinary reviews without discovery, add `--initial-check` at enrollment
+to run the public checks on the first matching event of each fresh session
+even when the agent leaves the baseline unchanged. Repeated unchanged
+events retain normal deduplication.

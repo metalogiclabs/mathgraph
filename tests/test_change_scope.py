@@ -160,3 +160,26 @@ def test_generic_example_cannot_hide_more_specific_counterexample():
     plan["anchors"]["010"] = 0
     now["011"] = 2
     assert discovery.analyze(plan, now)["input"] == "011"
+
+
+def test_pre_edit_public_check_is_opt_in(tmp_path):
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "value").write_text("ok")
+    manifest = root / hook.MANIFEST
+    manifest.parent.mkdir()
+    manifest.write_text(json.dumps(dict(version=1, claims={"public":"Read value"},
+        routes=[dict(conclusion="public", inputs=["value"])])))
+    checker = tmp_path / "checker"
+    checker.write_text("""#!/bin/sh
+echo '{"expected":1,"observed":1}'
+""")
+    checker.chmod(0o700)
+    for enabled in (True, False):
+        state = tmp_path / str(enabled)
+        hook.adopt(root, state, checker, 4, initial_check=enabled)
+        for sid in ("first", "second"):
+            event = dict(session_id=sid, cwd=str(root), hook_event_name="PostToolUse", tool_name="exec")
+            result = hook.inspect_edit(state, event)
+            assert bool(result) == enabled
+            assert hook.inspect_edit(state, event) is None
