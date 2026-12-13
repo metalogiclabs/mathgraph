@@ -120,6 +120,11 @@ try {
       assert.equal(response.status(), 200);
       assert.equal(await page.locator('#primary-navigation a[aria-current=page]').getAttribute('href'), `/${route}/`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${route} at ${width}: overflow`);
+      if (route === 'assurance') {
+        const grid = page.locator('#evidence .grid');
+        const last = grid.locator('article').last();
+        assert.ok((await last.boundingBox()).width >= (await grid.boundingBox()).width * 0.99, 'Final case study must span the evidence grid');
+      }
       if (route === 'explore') {
         const columns = page.locator('.grid > div');
         const first = await columns.nth(0).boundingBox();

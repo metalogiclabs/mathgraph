@@ -539,6 +539,10 @@ pre:focus-visible {
   grid-column: span 8;
 }
 
+.span-12 {
+  grid-column: 1 / -1;
+}
+
 .surface {
   padding: var(--space-5);
   border: 1px solid var(--line);

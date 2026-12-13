@@ -74,7 +74,7 @@ const format = (value: number) => value.toLocaleString('en-US');
           <p>We compared the same 28 inputs before and after <a href="https://github.com/nyx-space/anise/pull/933" rel="external">the ANISE author’s fix</a>. The XZ constructor went from zero proper rotations to 28. Both control constructors passed all 28 cases on both revisions.</p>
           <a href="https://github.com/metalogiclabs/mathgraph/pull/308" rel="external">Inspect the independent experiment ↗</a>
         </div>
-        <aside class="span-5 callout">
+        <aside class="span-5 callout" aria-label="Rotation check requirements">
           <h3>What must stay true?</h3>
           <p>The transformation must preserve handedness.</p>
           <h3>What proves it here?</h3>
