@@ -157,3 +157,47 @@ For ordinary reviews without discovery, add `--initial-check` at enrollment
 to run the public checks on the first matching event of each fresh session
 even when the agent leaves the baseline unchanged. Repeated unchanged
 events retain normal deduplication.
+
+### Compare decisions across consumers
+
+Use a version 2 plan with the same `adopt --discover FILE` and trusted
+`--observe-cases` interface when two routes should produce the same decision.
+For example, check the versions a dependency resolver would consider after
+copying a requirement. Compare the selected versions rather than object equality.
+
+```json
+{
+  "version": 2,
+  "claim": "public",
+  "consumer": "Which versions remain eligible after copying a requirement?",
+  "pairs": {
+    "inner override": [["original", ">=1", true], ["copy", ">=1", true]]
+  }
+}
+```
+
+The operator supplies the pairs and an observer that understands each input.
+Declare both routes' dependencies in the manifest. The engine batches up to
+1,024 unique JSON inputs and compares canonical JSON results, including types
+and array order. Project out irrelevant differences in the observer. Each input
+and observation must fit 512 characters in canonical form. Return a failed batch
+when a path is unavailable. Avoid sentinel values that could compare equal.
+
+After enrolled checks pass, the advisory reports disagreement counts and one
+example with baseline and current outputs. New splits take priority, followed
+by shorter input pairs and then name. A pre-existing disagreement can surface
+before the first edit. The baseline supplies history, never an answer key.
+Check the requirement to decide whether either result is wrong. A shared bug
+can pass every comparison. Confirmed obligations belong in reviewed checks.
+
+To replay [three historical fixes](../../examples/devin_consumers.py) from
+the repository root with the current wheel installed and Python 3.12, run
+
+```sh
+"$MATHGRAPH_DEVIN_PYTHON" -I examples/devin_consumers.py /path/to/trusted/packaging
+```
+
+The local pypa/packaging clone must contain the three pinned commits and
+their parents. The example executes that code in disposable directories.
+It simulates post-tool events through the installed engine and shell hook.
+See the [replay results and limits](../../docs/devin-consumer-replay.md).

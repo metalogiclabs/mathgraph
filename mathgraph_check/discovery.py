@@ -7,8 +7,51 @@ from .change_scope import key, require
 from . import casebook
 
 
+def comparisons(doc, labels):
+    """Compile proposed equalities into one batch, sharing common observations."""
+    require(set(doc) == {"version", "claim", "consumer", "pairs"}
+            and isinstance(doc["claim"], str) and doc["claim"] in labels
+            and isinstance(doc["consumer"], str) and doc["consumer"].strip()
+            and len(doc["consumer"]) <= 200
+            and isinstance(doc["pairs"], dict) and 0 < len(doc["pairs"]) <= 1024,
+            "expected a consumer and named comparisons for an enrolled claim")
+    inputs, seen = set(), set()
+    for name, pair in doc["pairs"].items():
+        require(name.strip() and len(name) <= 100 and isinstance(pair, list)
+                and len(pair) == 2, "expected two inputs per comparison")
+        edge = frozenset(map(key, pair))
+        require(len(edge) == 2 and edge not in seen and all(len(x) <= 512 for x in edge),
+                "expected distinct, bounded comparison inputs and unique pairs")
+        seen.add(edge)
+        inputs.update(edge)
+    require(len(inputs) <= 1024, "too many distinct observations")
+    return doc, sorted(inputs)
+
+
+def compare(plan, now):
+    before = plan["before"]
+    differences = []
+    for name, pair in plan["pairs"].items():
+        a, b = map(key, pair)
+        if key(now[a]) != key(now[b]):
+            existing = key(before[a]) != key(before[b])
+            differences.append((existing, len(a) + len(b), name))
+    report = {"consumer": plan["consumer"], "probed": len(now),
+              "comparisons": len(plan["pairs"]), "disagreements": len(differences),
+              "new_disagreements": sum(not row[0] for row in differences)}
+    if not differences:
+        return {**report, "status": "NO_DISTINCTION_FOUND"}
+    _, _, name = min(differences)
+    pair = plan["pairs"][name]
+    return {**report, "status": "CANDIDATE", "comparison": name, "inputs": pair,
+            "previous": [before[key(x)] for x in pair], "observed": [now[key(x)] for x in pair],
+            "question": "Should these paths agree for this consumer? Verify both before editing."}
+
+
 def load(raw, labels):
     doc = casebook.parse(raw)
+    if isinstance(doc, dict) and type(doc.get("version")) is int and doc["version"] == 2:
+        return comparisons(doc, labels)
     require(isinstance(doc, dict) and set(doc) == {"version", "claim", "domain", "anchors"}
             and type(doc["version"]) is int and doc["version"] == 1
             and isinstance(doc["claim"], str) and doc["claim"] in labels, "invalid discovery plan")
@@ -35,9 +78,11 @@ def load(raw, labels):
 
 def measure(root, checker, plan, timeout):
     inputs = {str(i): x for i, x in enumerate(plan["inputs"])}
+    if plan.get("version") == 2:
+        inputs = {i: casebook.parse(x) for i, x in inputs.items()}
     values = casebook.measure(root, checker, plan["claim"], inputs, timeout)
     require(all(len(key(v)) <= 512 for v in values.values()), "discovery output too large")
-    return {x: values[i] for i, x in inputs.items()}
+    return {x: values[str(i)] for i, x in enumerate(plan["inputs"])}
 
 
 def patterns(anchors):
@@ -52,6 +97,8 @@ def patterns(anchors):
 
 
 def analyze(plan, now):
+    if plan.get("version") == 2:
+        return compare(plan, now)
     anchors = plan["anchors"]
     report = {"probed": len(now), "status": "CANDIDATE"}
     if any(key(now[x]) != key(y) for x, y in anchors.items()):
