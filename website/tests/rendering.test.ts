@@ -85,6 +85,22 @@ describe('primary public evidence experience', () => {
     expect(html).toContain('href="/protocol/"');
   });
 
+  test('separates the pilot, audit and local integration paths', async () => {
+    const home = await page('');
+    for (const entry of [home, await page('contact')]) {
+      expect(entry).toContain('href="/assurance/#pilot"');
+      expect(entry).toContain('href="/assurance/#challenge"');
+    }
+    const offer = await page('assurance');
+    expect(offer).toContain('id="pilot"');
+    expect(offer).toContain('mailto:heath@mathgraph.org?subject=MathGraph%20pilot%20enquiry');
+    expect(home).toContain('https://github.com/nyx-space/anise/pull/933');
+    expect(home).toContain('https://github.com/metalogiclabs/mathgraph/pull/308');
+    expect(home).toMatch(/Self-hosted[\s\S]*?docs\/assurance-version-service.md/);
+    expect(home).toMatch(/Local plugin[\s\S]*?plugins\/devin/);
+    expect(home).toMatch(/Pre-release[\s\S]*?pull\/331/);
+  });
+
   test('renders a bounded, inspectable assurance offer without public proprietary-code submission', async () => {
     const html = await page('assurance').catch(() => '');
     const text = visibleText(html);
@@ -994,7 +1010,10 @@ describe('primary public evidence experience', () => {
       expect(html).toContain('MathGraph');
     }
     const about = visibleText(await page('about'));
-    expect(about).toMatch(/founder-led independent assurance practice developed by Metalogic Labs/i);
+    expect(about).toContain('Metalogic Labs');
+    expect(about).toContain('Heath Sanchez');
+    expect(about).toContain('independent investigations');
+    expect(about).toContain('self-hosted history service');
     expect(about).toContain('Source-indexed references support navigation; they are not proof dependencies');
     expect(about).not.toMatch(/IEANTN|Terence Tao|Math 2\.0/);
     const contact = await page('contact');

@@ -47,14 +47,15 @@ const format = (value: number) => value.toLocaleString('en-US');
       <div class="eyebrow">MathGraph by Metalogic Labs</div>
       <h1>Version Control for Software Assurance</h1>
       <p class="lede"><strong>When a dependency changes, which claims need checking again?</strong></p>
-      <p>Record what your software must keep doing and the evidence you rely on. On a pull request, MathGraph Check shows which claims need fresh evidence and why.</p>
+      <p>Choose a requirement and link it to the evidence you rely on. When a pull request changes a dependency, MathGraph Check tells reviewers what to recheck and why. Running those checks tells you what still works.</p>
       <div class="actions">
-        <a class="button" href="https://github.com/metalogiclabs/mathgraph/pull/297" rel="external">Inspect the PR check</a>
+        <a class="button" href="/assurance/#pilot">Request a pilot</a>
+        <a class="button button--secondary" href="https://github.com/metalogiclabs/mathgraph/pull/297" rel="external">Inspect the PR check</a>
         <a class="button button--secondary" href="/assurance/#challenge">Request an audit</a>
       </div>
     </div>
     <aside class="home-hero__signal" aria-labelledby="pr-check-title">
-      <div class="eyebrow" id="pr-check-title">MathGraph Check · PR #297</div>
+      <div class="eyebrow" id="pr-check-title">Controlled demo · PR #297</div>
       <ol>
         <li><span>Shared dependency changed</span><strong><a href="https://github.com/metalogiclabs/mathgraph/runs/143307269827" rel="external">2 of 3 claims needed rechecking</a></strong><small>The change made the resolver ignore withdrawn evidence.</small></li>
         <li><span>Tests replayed</span><strong><a href="https://github.com/metalogiclabs/mathgraph/actions/runs/46836815238" rel="external">1 failed, 2 passed</a></strong><small>Withdrawal handling failed. The other affected claim and the independent control both passed.</small></li>
@@ -64,29 +65,72 @@ const format = (value: number) => value.toLocaleString('en-US');
   </header>
 
   <section class="section section--compact" aria-labelledby="buyer-next-title">
-    <div class="shell grid">
-      <div class="span-5">
-        <div class="eyebrow">Audits</div>
-        <h2 id="buyer-next-title">Find what your verification missed.</h2>
-        <p>Bring one claim your team relies on. We trace it through the code, tests and assumptions behind it.</p>
+    <div class="shell">
+      <div class="eyebrow">In practice · Orbital mechanics</div>
+      <h2 id="buyer-next-title">A reflection can pass a rotation test.</h2>
+      <div class="grid">
+        <div class="span-7">
+          <p>Imagine a coordinate frame that preserves every length and angle but turns a right-handed system into a left-handed one. An orthogonality test would pass. A spacecraft calculation needs a proper rotation, so we also checked the determinant.</p>
+          <p>We compared the same 28 inputs before and after <a href="https://github.com/nyx-space/anise/pull/933" rel="external">the ANISE author’s fix</a>. The XZ constructor went from zero proper rotations to 28. Both control constructors passed all 28 cases on both revisions.</p>
+          <a href="https://github.com/metalogiclabs/mathgraph/pull/308" rel="external">Inspect the independent experiment ↗</a>
+        </div>
+        <aside class="span-5 callout">
+          <h3>What must stay true?</h3>
+          <p>The transformation must preserve handedness.</p>
+          <h3>What proves it here?</h3>
+          <p>For each tested matrix, check orthogonality and a determinant near +1. A reflection gives −1.</p>
+          <h3>What changes on the next revision?</h3>
+          <p>Keep the requirement. Rerun the check on the new code before relying on the result.</p>
+        </aside>
       </div>
-      <article class="span-7 callout">
-        <h3><a href="/assurance/sample-finding/">L4YAML audit example</a></h3>
-        <p>A test-report reader could turn malformed XML into a green result. The one-page report shows the input that exposed it, the upstream fix and exactly what the follow-up checks established.</p>
-        <p class="fineprint">Illustrative report based on an open-source contribution.</p>
-      </article>
+    </div>
+  </section>
+
+  <section class="section section--compact" aria-labelledby="implementations-title">
+    <div class="shell">
+      <div class="eyebrow">Software and integrations</div>
+      <h2 id="implementations-title">Try the checks in your workflow.</h2>
+      <div class="grid">
+        <article class="span-4 callout">
+          <div class="eyebrow">Self-hosted</div>
+          <h3>Assurance history</h3>
+          <p>Compare branches, trace a requirement to a Git revision and see what happens when a piece of evidence is withdrawn.</p>
+          <a href="https://github.com/metalogiclabs/mathgraph/blob/main/docs/assurance-version-service.md" rel="external">Install the service ↗</a>
+        </article>
+        <article class="span-4 callout">
+          <div class="eyebrow">Local plugin</div>
+          <h3>Devin CLI</h3>
+          <p>Choose a check before an edit. The plugin reports what changed after the edit. Reviewers keep control of the merge.</p>
+          <a href="https://github.com/metalogiclabs/mathgraph/tree/main/plugins/devin" rel="external">Try the local replay ↗</a>
+        </article>
+        <article class="span-4 callout">
+          <div class="eyebrow">Pre-release</div>
+          <h3>OpenC3 COSMOS</h3>
+          <p>See how the assurance display responds when evidence expires, is withdrawn or returns in a synthetic telemetry trial.</p>
+          <a href="https://github.com/metalogiclabs/mathgraph/pull/331" rel="external">Review the draft integration ↗</a>
+        </article>
+      </div>
     </div>
   </section>
 
   <section class="section section--compact" aria-labelledby="proof-cases-title">
     <div class="shell">
-      <div class="eyebrow">Case studies</div>
-      <h2 id="proof-cases-title">Two consequential findings. Two merged upstream corrections.</h2>
+      <div class="eyebrow">Independent audits</div>
+      <h2 id="proof-cases-title">Find what your verification missed.</h2>
+      <p>Bring one claim your team relies on. <a href="https://heathsanchez.github.io/" rel="external">Heath Sanchez</a> will help you scope an investigation into the code, tests and assumptions behind it.</p>
       <div class="grid">
-        <article class="span-6 callout"><h3>False-green test reporting</h3><p>Malformed JUnit XML could produce a misleading green report in open-source L4YAML. Maintainer <a href="https://github.com/nasa-jpl/L4YAML/pull/232#issuecomment-6648592467" rel="external">Nicolas Rouquette independently reproduced and reviewed</a> the issue; the <a href="https://github.com/nasa-jpl/L4YAML/pull/232" rel="external">correction merged upstream</a>.</p></article>
-        <article class="span-6 callout"><h3>Orbital reference-frame meaning</h3><p>Selected trajectory rows could be exported with incorrect frame metadata in Nyx, changing their physical interpretation. The <a href="https://github.com/nyx-space/nyx/pull/615" rel="external">correction merged upstream</a>.</p></article>
+        <article class="span-6 callout">
+          <h3>When a broken report showed green</h3>
+          <p>L4YAML could read malformed test results as a success. <a href="https://github.com/nasa-jpl/L4YAML/pull/232#issuecomment-6648592467" rel="external">The maintainer reproduced it</a> and <a href="https://github.com/nasa-jpl/L4YAML/pull/232" rel="external">the correction merged</a>.</p>
+          <a href="/assurance/sample-finding/">Read the one-page example report →</a>
+        </article>
+        <article class="span-6 callout">
+          <h3>When an orbit changed meaning</h3>
+          <p>Nyx could export trajectory rows with the wrong reference frame. The values looked plausible, but the frame changed how a reader interpreted them.</p>
+          <a href="https://github.com/nyx-space/nyx/pull/615" rel="external">Inspect the merged repair ↗</a>
+        </article>
       </div>
-      <p class="fineprint">These are technical contributions to independently maintained open-source projects, not paid-client endorsements or guarantees of general software correctness. <a href="/assurance/#evidence">Inspect source-pinned evidence and scope limits</a>.</p>
+      <p class="fineprint">These examples come from open-source contributions. They imply no paid engagement or institutional endorsement. <a href="/assurance/#evidence">Review the evidence and its limits.</a></p>
     </div>
   </section>
 
