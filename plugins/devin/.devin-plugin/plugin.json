@@ -1,8 +1,21 @@
 {
   "name": "mathgraph-assurance",
-  "version": "0.1.0",
-  "description": "Opt-in independent evidence feedback for adopted software behavior between Devin edits.",
-  "homepage": "https://github.com/metalogiclabs/mathgraph",
+  "version": "0.1.1",
+  "displayName": "MathGraph Assurance",
+  "description": "See which behavior changed after a Devin edit and compare the expected result with what actually happened",
+  "shortDescription": "Check behavior between edits",
+  "setup": {
+    "notice": "Requires local Devin CLI and Python 3.10+ on macOS or Linux. Checks stay off until you select a project and a passing example.",
+    "steps": [
+      "Follow the plugin README to install MathGraph in a virtual environment and try the sample project.",
+      "For your own project, review and adopt a check on a passing revision. Start Devin from the same shell and run /mathgraph-assurance:assurance."
+    ]
+  },
+  "platforms": [
+    "local"
+  ],
+  "homepage": "https://github.com/metalogiclabs/mathgraph/tree/8f1da04e6a5b6a9dcebbbfeb641c46e106e0bfc3/plugins/devin",
+  "repository": "https://github.com/metalogiclabs/mathgraph",
   "keywords": [
     "assurance",
     "verification",

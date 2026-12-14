@@ -65,6 +65,9 @@ class DevinPluginTests(unittest.TestCase):
     def test_package_identity(self):
         manifest = json.loads((PLUGIN / ".devin-plugin/plugin.json").read_text())
         self.assertEqual(manifest["name"], "mathgraph-assurance")
+        self.assertEqual(manifest["platforms"], ["local"])
+        self.assertTrue(0 < len(manifest["shortDescription"].strip()) <= 40)
+        self.assertTrue(manifest["setup"]["steps"])
         self.assertTrue((PLUGIN / "skills/assurance/SKILL.md").is_file())
         self.assertTrue(re.fullmatch(self.registration["matcher"], "edit"))
         self.assertIsNone(re.fullmatch(self.registration["matcher"], "read"))
