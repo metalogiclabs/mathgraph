@@ -86,7 +86,12 @@ jobs:
           echo "COSMOS initializer exit: $init_exit"
           test "$init_exit" = 0
           timeout 60 "${compose[@]}" ps -a
-          "${compose[@]}" images
+          for service in openc3-cosmos-cmd-tlm-api openc3-cosmos-script-runner-api openc3-cosmos-init; do
+            id=$("${compose[@]}" ps -aq "$service" | head -1)
+            image=$(docker inspect --format '{{.Config.Image}}' "$id")
+            echo "$service uses $image"
+            [[ "$image" == *":7.6.0" ]]
+          done
           cli list
           echo "COSMOS plugin validation"
           cli validate openc3-cosmos-mathgraph-0.1.0.pre.3.gem
