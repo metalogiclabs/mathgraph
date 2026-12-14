@@ -1,7 +1,7 @@
 name: MathGraph COSMOS plugin qualification
 on:
-  push:
-    branches: [qualify/cosmos-760-pre3]
+  pull_request:
+    paths: [".github/workflows/cosmos-plugin.yml", "integrations/openc3-cosmos/**"]
   workflow_dispatch:
 permissions:
   contents: read
