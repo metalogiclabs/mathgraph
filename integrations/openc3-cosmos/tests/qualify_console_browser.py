@@ -53,7 +53,14 @@ with sync_playwright() as p:
                     raise RuntimeError('First meaningful PASS exceeded 120 seconds')
 
         # Raw telemetry remains PASS; the browser must independently withdraw it.
-        expect(state).to_have_text('UNKNOWN', timeout=35000)
+        # Hold beyond Core 7.6's ten unchanged polls plus the three-second watchdog.
+        restored_ms = int(panel.get_attribute('data-observation-issued-ms'))
+        for _ in range(20):
+            page.wait_for_timeout(500)
+            if state.inner_text() != 'PASS' or int(panel.get_attribute('data-observation-issued-ms')) != restored_ms:
+                raise AssertionError('Restoration changed before expiry: ' + reason.inner_text())
+        mark('UNCHANGED READBACK PASS')
+        expect(state).to_have_text('UNKNOWN', timeout=25000)
         expect(reason).to_contain_text('expired', timeout=5000)
         panel.screenshot(path=str(shots / '05-expired.png'))
         mark('PUBLISHER EXPIRY UNKNOWN')

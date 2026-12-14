@@ -44,3 +44,11 @@ test('frozen browser poll, hide and clock rollback withdraw',()=>{
  assert.equal(o.read([make(),null,3],t+3400,3500,true).status,1);
  assert.equal(o.read([make(),null,4],t-3000,3600,true).reason,'CLOCK_CHANGED');
 });
+test('unchanged 7.6 polls prove readback without renewing the observation',()=>{
+ const o=observer('demo',t,0), raw=make();
+ const read=(ms,n)=>o.read([raw,null,Math.min(n,10)+1],t+ms,ms,true,n);
+ for(let n=0;n<=20;n++) assert.equal(read(500*n,n).status,1);
+ assert.equal(read(13000,20).reason,'MONITOR_STALE');
+ assert.equal(read(13500,21).issued_ms,t);
+ assert.equal(read(30000,54).reason,'PUBLISHER_STALE');
+});
