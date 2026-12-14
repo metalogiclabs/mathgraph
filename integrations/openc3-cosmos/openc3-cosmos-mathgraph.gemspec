@@ -1,6 +1,6 @@
 Gem::Specification.new do |s|
   s.name = 'openc3-cosmos-mathgraph'
-  s.version = '0.1.0.pre.3'
+  s.version = '0.1.0.pre.4'
   s.summary = 'Continuous evidence-backed assurance for COSMOS (evaluation)'
   s.description = 'Projects bounded, revision-pinned MathGraph assurance claims into separate synthetic and recorded COSMOS telemetry packets. No spacecraft command authority or mission-safety verdict.'
   s.authors = ['Metalogic Labs']
