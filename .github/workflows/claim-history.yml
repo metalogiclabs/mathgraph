@@ -1,0 +1,62 @@
+name: Qualify MathGraph claim history
+on:
+  push:
+    branches: [research/claim-history-numeric-range]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: claim-history-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  replay:
+    name: Replay 52 revisions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: more-itertools/more-itertools
+          ref: b891e1ff2f13d33dad577a6c99f17044712e6db3
+          fetch-depth: 0
+          path: subject
+          persist-credentials: false
+      - name: Replay frozen caller and paired controls
+        run: |
+          python3 --version
+          python3 experiments/claim-history/replay.py subject > history.json
+          python3 experiments/claim-history/test_history.py history.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: {name: claim-history, path: history.json, if-no-files-found: error}
+  publish:
+    needs: replay
+    if: github.repository == 'metalogiclabs/mathgraph'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: f42d282963217f5fcb891b16d4780bf21346056a
+          path: controller
+          sparse-checkout: integrations/mathgraph-check-github/advisory-publisher-v1.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with: {name: claim-history, path: receipt}
+      - id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: 5308912
+          private-key: ${{ secrets.MATHGRAPH_CHECK_APP_PRIVATE_KEY }}
+          owner: metalogiclabs
+          repositories: mathgraph
+          permission-checks: write
+      - name: Verify receipt, publish and read back
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          ACTIONS_TOKEN: ${{ github.token }}
+        run: node experiments/claim-history/publish.mjs
