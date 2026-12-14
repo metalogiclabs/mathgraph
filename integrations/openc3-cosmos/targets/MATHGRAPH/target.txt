@@ -1,0 +1,1 @@
+# Telemetry-only target. No hardware interface or spacecraft commands.

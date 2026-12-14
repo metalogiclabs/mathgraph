@@ -1,0 +1,15 @@
+SCREEN AUTO AUTO 0.5
+STALE_TIME 30
+VERTICAL 8
+  MATHGRAPHASSURANCE demo
+  HORIZONTAL 8
+    BUTTON "Start / baseline" "runScript('MATHGRAPH/procedures/console_demo.py', false, { MATHGRAPH_DEMO_STAGE: 'baseline' })"
+    BUTTON "Introduce violation" "runScript('MATHGRAPH/procedures/console_demo.py', false, { MATHGRAPH_DEMO_STAGE: 'violation' })"
+  END
+  HORIZONTAL 8
+    BUTTON "Withdraw evidence" "runScript('MATHGRAPH/procedures/console_demo.py', false, { MATHGRAPH_DEMO_STAGE: 'withdraw' })"
+    BUTTON "Restore evidence" "runScript('MATHGRAPH/procedures/console_demo.py', false, { MATHGRAPH_DEMO_STAGE: 'restore' })"
+  END
+  LABEL "No hardware or account required. Wait 30 seconds after a stage to see automatic expiry."
+  BUTTON "Explore recorded assurance" "screen.open('MATHGRAPH', 'ASSURANCE_RECORDED')"
+END

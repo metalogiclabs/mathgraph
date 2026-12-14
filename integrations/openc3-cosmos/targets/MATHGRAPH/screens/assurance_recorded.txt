@@ -1,0 +1,9 @@
+SCREEN AUTO AUTO 0.5
+STALE_TIME 8
+VERTICAL 8
+  MATHGRAPHASSURANCE recorded
+  LABEL "Recorded engineering evidence, not current spacecraft state."
+  LABEL "Configure the publisher and console_monitor.py with matching source revision and contract pins."
+  LABEL "A read-only credential belongs in an operator-provisioned runtime file, never in this screen."
+  BUTTON "Explore synthetic demo" "screen.open('MATHGRAPH', 'ASSURANCE_DEMO')"
+END

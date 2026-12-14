@@ -1,0 +1,6 @@
+# Distinct display-only snapshots. Never overwrite the qualified raw packets.
+<% [['CONSOLE_DEMO', 3], ['CONSOLE_RECORDED', 4]].each do |name, id| %>
+TELEMETRY MATHGRAPH <%= name %> BIG_ENDIAN "Display-only assurance snapshot; not mission evidence"
+  APPEND_ID_ITEM PACKET_ID 8 UINT <%= id %>
+  APPEND_ITEM SNAPSHOT 8192 STRING "Atomic ASCII JSON observation with absolute expiration"
+<% end %>

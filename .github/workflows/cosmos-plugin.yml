@@ -1,0 +1,198 @@
+name: MathGraph COSMOS plugin qualification
+on:
+  pull_request:
+    paths:
+      - 'integrations/openc3-cosmos/**'
+      - '.github/workflows/cosmos-plugin.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install actual MathGraph and test the adapter
+        run: |
+          python -m pip install .
+          python -c 'import mathgraph_check'
+          python -m unittest discover -s integrations/openc3-cosmos/tests -v
+          python -O -m unittest discover -s integrations/openc3-cosmos/tests -v
+          node --test integrations/openc3-cosmos/tests/test_console.cjs
+      - name: Build and inspect gem
+        working-directory: integrations/openc3-cosmos
+        run: |
+          gem build openc3-cosmos-mathgraph.gemspec
+          gem unpack openc3-cosmos-mathgraph-0.1.0.pre.2.gem --target "$RUNNER_TEMP"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          base = Path('.')
+          unpack = Path(os.environ['RUNNER_TEMP']) / 'openc3-cosmos-mathgraph-0.1.0.pre.2'
+          actual = {p.relative_to(unpack) for p in unpack.rglob('*') if p.is_file()}
+          expected = {Path('README.md'), Path('plugin.txt')} | {p for p in [*(base/'targets').rglob('*'), *(base/'tools').rglob('*')] if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc'}
+          if actual != expected or any((unpack/p).read_bytes() != (base/p).read_bytes() for p in actual):
+              raise SystemExit('Gem contents differ from source')
+          print('Byte-matched gem members:', len(actual))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mathgraph-cosmos-gem
+          path: integrations/openc3-cosmos/openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+          if-no-files-found: error
+  installed-demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: OpenC3/cosmos-project
+          ref: cd01c9bb8848f7811b46580e1074fef9ab976162
+          path: cosmos-project
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: b4d77f000852b0b1bc8a5bd1b3b53cf2a39373b2
+          path: cosmos-predecessor
+          persist-credentials: false
+      - name: Build gem for isolated COSMOS 7.4.1
+        run: |
+          cd integrations/openc3-cosmos
+          gem build openc3-cosmos-mathgraph.gemspec
+          cp openc3-cosmos-mathgraph-0.1.0.pre.2.gem ../../cosmos-project/
+          cd ../../cosmos-predecessor/integrations/openc3-cosmos
+          gem build openc3-cosmos-mathgraph.gemspec
+          cp openc3-cosmos-mathgraph-0.1.0.pre.1.gem ../../../cosmos-project/
+      - name: Provision isolated browser qualification
+        run: |
+          # Match the browser generation pinned by COSMOS v7.4.1 upstream browser tests.
+          python3 -m pip install playwright==1.63.0
+          python3 -m playwright install --with-deps chromium
+      - name: Validate, install and replay synthetic telemetry via actual Script Runner
+        working-directory: cosmos-project
+        shell: bash
+        run: |
+          set -euo pipefail
+          export OPENC3_API_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$OPENC3_API_PASSWORD"
+          printf 'OPENC3_TAG=7.4.1\nOPENC3_DEMO=false\n' > .env.local
+          ./openc3.sh run
+          # The pinned interactive wrapper forces docker compose run -it.
+          # Use its equivalent non-TTY invocation in the headless CI runner.
+          export OPENC3_USER_ID="$(id -u)" OPENC3_GROUP_ID="$(id -g)" OPENC3_ROOTFUL=1
+          compose=(docker compose --env-file .env --env-file .env.local -f compose.yaml)
+          if [[ -f compose.override.yaml ]]; then compose+=(-f compose.override.yaml); fi
+          cli() {
+            "${compose[@]}" run -T --rm -v "$PWD:/openc3/local:z" -w /openc3/local \
+              -e OPENC3_API_PASSWORD --no-deps openc3-cosmos-cmd-tlm-api \
+              ruby /openc3/bin/openc3cli "$@" </dev/null
+          }
+          # Wait for the one-shot initializer, not merely a successful Redis query.
+          init_id=$("${compose[@]}" ps -aq openc3-cosmos-init)
+          test -n "$init_id"
+          init_exit=$(timeout 360 docker wait "$init_id")
+          echo "COSMOS initializer exit: $init_exit"
+          test "$init_exit" = 0
+          timeout 60 "${compose[@]}" ps -a
+          cli list
+          echo "COSMOS plugin validation"
+          cli validate openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+          echo "COSMOS plugin installation"
+          cli load openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+          cli list | tee "$RUNNER_TEMP/cosmos-installed-plugins.log"
+          grep -F 'openc3-cosmos-mathgraph' "$RUNNER_TEMP/cosmos-installed-plugins.log"
+          cli setpassword
+          ready=0
+          for attempt in $(seq 1 12); do
+            if cli script list >"$RUNNER_TEMP/cosmos-script-list.log" 2>&1 &&
+                grep -F 'MATHGRAPH/procedures/demo_assurance.py' "$RUNNER_TEMP/cosmos-script-list.log"; then
+              ready=1
+              break
+            fi
+            echo "Script list attempt $attempt not ready"
+            # Keep failure diagnostics in the runner log; its generated password is masked.
+            cat "$RUNNER_TEMP/cosmos-script-list.log"
+            sleep 5
+          done
+          test "$ready" = 1
+          timeout 180 "${compose[@]}" run -T --rm -v "$PWD:/openc3/local:z" -w /openc3/local \
+            -e OPENC3_API_PASSWORD --no-deps openc3-cosmos-cmd-tlm-api \
+            ruby /openc3/bin/openc3cli script run MATHGRAPH/procedures/demo_assurance.py </dev/null | tee "$RUNNER_TEMP/cosmos-demo.log"
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+          text = (Path(os.environ['RUNNER_TEMP'])/'cosmos-demo.log').read_text()
+          markers = re.findall(r'MATHGRAPH_DEMO_READBACK (SYNTHETIC_[A-Z_]+)', text)
+          expected = ['SYNTHETIC_BASELINE','SYNTHETIC_WRONG_FRAME','SYNTHETIC_RESTORED','SYNTHETIC_WITHDRAWAL','SYNTHETIC_FRESH']
+          if markers != expected:
+              raise SystemExit(f'Unexpected installed readback sequence: {markers}')
+          print('Installed synthetic telemetry readback: 5/5')
+          freshness = re.findall(r'MATHGRAPH_NATIVE_FRESHNESS (FRESH|WITHDRAWN)', text)
+          if freshness != ['FRESH','WITHDRAWN']:
+              raise SystemExit(f'Unexpected native freshness sequence: {freshness}')
+          print('Native synthetic packet freshness and expiry: 2/2')
+          PY
+          python3 "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_console_browser.py"
+          source "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_recorded.sh"
+          # Replay actual native uninstall, predecessor install, auto-upgrade and uninstall.
+          {
+            uninstall_mathgraph() {
+              local plugin
+              plugin=$(cli list | grep '^openc3-cosmos-mathgraph-')
+              test "$(printf '%s\n' "$plugin" | wc -l)" = 1
+              cli unload "$plugin"
+              cli list >"$RUNNER_TEMP/cosmos-after-uninstall.log"
+              if grep -q 'openc3-cosmos-mathgraph-' "$RUNNER_TEMP/cosmos-after-uninstall.log"; then
+                echo "Plugin still present after uninstall"; return 1
+              fi
+              cli script list >"$RUNNER_TEMP/cosmos-after-uninstall-scripts.log"
+              if grep -q 'MATHGRAPH/procedures/' "$RUNNER_TEMP/cosmos-after-uninstall-scripts.log"; then
+                echo "MathGraph scripts still present after uninstall"; return 1
+              fi
+              echo "MATHGRAPH_UNINSTALL PASS"
+            }
+            uninstall_mathgraph
+            cli validate openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+            cli load openc3-cosmos-mathgraph-0.1.0.pre.1.gem
+            cli list | grep 'openc3-cosmos-mathgraph-0.1.0.pre.1'
+            cli script list | grep 'MATHGRAPH/procedures/demo_assurance.py'
+            echo "MATHGRAPH_PREDECESSOR_INSTALL PASS"
+            cli load openc3-cosmos-mathgraph-0.1.0.pre.2.gem
+            cli list >"$RUNNER_TEMP/cosmos-after-upgrade.log"
+            grep 'openc3-cosmos-mathgraph-0.1.0.pre.2' "$RUNNER_TEMP/cosmos-after-upgrade.log"
+            test "$(grep -c 'openc3-cosmos-mathgraph-' "$RUNNER_TEMP/cosmos-after-upgrade.log")" = 1
+            cli script list | grep 'MATHGRAPH/procedures/console_demo.py'
+            python3 "$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests/qualify_upgrade_browser.py"
+            uninstall_mathgraph
+          } | tee "$RUNNER_TEMP/mathgraph-upgrade-receipt.log"
+      - name: Diagnose failed isolated runtime before cleanup
+        if: failure()
+        working-directory: cosmos-project
+        run: |
+          docker compose --env-file .env --env-file .env.local -f compose.yaml ps -a || true
+          docker compose --env-file .env --env-file .env.local -f compose.yaml logs --no-color --tail 80 openc3-cosmos-init openc3-cosmos-cmd-tlm-api openc3-cosmos-script-runner-api || true
+      - name: Clean up isolated runtime
+        if: always()
+        working-directory: cosmos-project
+        run: ./openc3.sh stop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cosmos-installed-demo-log
+          path: |
+            ${{ runner.temp }}/cosmos-demo.log
+            ${{ runner.temp }}/mathgraph-recorded-receipt.log
+            ${{ runner.temp }}/mathgraph-console-browser.log
+            ${{ runner.temp }}/mathgraph-recorded-browser.log
+            ${{ runner.temp }}/mathgraph-upgrade-receipt.log
+            ${{ runner.temp }}/mathgraph-console-screens/
+          if-no-files-found: warn
