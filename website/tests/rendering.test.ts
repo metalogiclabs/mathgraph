@@ -30,6 +30,22 @@ function visibleText(html: string): string {
 }
 
 describe('primary public evidence experience', () => {
+  test('ships small decorative marks beside the repository names', async () => {
+    for (const [route, marks] of [
+      ['', ['anise.png', 'devin.png', 'openc3.png', 'l4yaml.svg', 'nyx.png']],
+      ['assurance', ['l4yaml.svg', 'nyx.png', 'l4yaml.svg']],
+      ['assurance/sample-finding', ['l4yaml.svg']],
+    ] as const) {
+      const html = await page(route);
+      const images = [...html.matchAll(/<img class="repo-mark" src="\/logos\/([^"]+)"[^>]*>/g)];
+      expect(images.map(([, name]) => name)).toEqual(marks);
+      for (const [tag, name] of images) {
+        expect(tag).toContain('alt=""');
+        expect((await sharp(join(dist, 'logos', name)).metadata()).width).toBeGreaterThanOrEqual(28);
+      }
+    }
+  });
+
   test('presents assurance as a professional enquiry with a quiet conditional offer', async () => {
     const home = visibleText(await page(''));
     const assuranceHtml = await page('assurance');
