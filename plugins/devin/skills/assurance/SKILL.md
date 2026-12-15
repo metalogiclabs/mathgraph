@@ -13,3 +13,5 @@ After a hook reports FAIL, inspect the adopted claim and observed mismatch befor
 For an explicitly enrolled project, use `mathgraph-assure check --state "$MATHGRAPH_DEVIN_STATE"` or the designated Python interpreter with `-I -m mathgraph_check.codex_hook check --state "$MATHGRAPH_DEVIN_STATE"`. A maintainer-controlled gate must independently recheck the final revision. Do not alter the state or re-adopt the claim merely to remove a failure. Do not claim that a hook alone enforces merge, publishing or completion.
 
 For the installation and scope, consult the plugin README and MathGraph's codex-edit-assurance documentation. For a native qualification trial, retain the actual client transcript, exact revisions, raw receipts, verifier output and matching model/budget metadata.
+
+For a comparison CANDIDATE, reproduce the named inputs, check the intended decision independently and replay after repair. A passing enrolled claim can coexist with a disagreement. NO_DISTINCTION_FOUND covers only the supplied pairs. Both routes may be wrong. Report missing or partial oracle coverage explicitly.

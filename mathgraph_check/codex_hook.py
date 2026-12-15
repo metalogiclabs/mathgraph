@@ -20,6 +20,7 @@ from pathlib import Path
 
 from . import assurance_history as history
 from . import casebook as cases
+from . import comparisons
 from .claim_impact import (
     ALTERNATIVE,
     MANIFEST,
@@ -220,10 +221,12 @@ def controller_intact(config):
         fingerprint(Path(config["root"]) / MANIFEST) == config["manifest_mark"]
         and fingerprint(Path(config["checker"])) == config["checker_mark"]
         and casebook_intact(config)
+        and ("comparison" not in config or
+             fingerprint(Path(config["comparison"]["path"])) == config["comparison"]["mark"])
     )
 
 
-def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
+def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None, compare=None):
     root = root.resolve(strict=True)
     checker = checker.resolve(strict=True)
     if not os.access(checker, os.X_OK) or state.resolve().is_relative_to(root):
@@ -269,6 +272,17 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
             if mark is None:
                 raise ValueError("casebook must be a regular file")
             book = {"path": str(path), "mark": mark, "claims": cases.load(path, labels)}
+        probe = None
+        if compare is not None:
+            source = compare.resolve(strict=True)
+            stamp = fingerprint(source)
+            if not stamp or source.is_relative_to(root) or source.is_relative_to(state.resolve()):
+                raise ValueError("use an external comparison plan")
+            plan = comparisons.load(source.read_bytes())
+            if plan["claim"] not in labels:
+                raise ValueError("comparison claim must be enrolled")
+            probe = {"path": str(source), "mark": stamp, "plan": plan,
+                     "before": comparisons.measure(root, checker, plan, timeout)}
         baseline = {cid: check(root, checker, cid, timeout) for cid in sorted(labels)}
         if book:
             for cid, examples in book["claims"].items():
@@ -281,6 +295,7 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
             or manifest_mark != fingerprint(manifest)
             or checker_mark != fingerprint(checker)
             or (book and fingerprint(path) != mark)
+            or (probe and fingerprint(source) != stamp)
         ):
             raise ValueError("inputs changed during adoption")
         config = {
@@ -296,6 +311,8 @@ def adopt(root, state, checker, timeout, explain_inputs=(), *, casebook=None):
         }
         if book:
             config["casebook"] = book
+        if probe:
+            config["comparison"] = probe
         if imports:
             config["python_imports"] = imports
         if excerpts:
@@ -319,7 +336,13 @@ def inspect_edit(state, event, *, replay=False, only=None):
         config = read_json(state / "adoption.json")
         history.archive_adoption(state, config, save)  # supports older local adoptions
         root = Path(config["root"])
-        cwd = event.get("cwd") or os.environ.get("DEVIN_PROJECT_DIR")
+        scope = os.environ.get("MATHGRAPH_DEVIN_WORK_ROOT")
+        if scope and event.get("hook_event_name") == "PostToolUse":
+            if str(root) != scope or Path.cwd() != root:
+                return None
+            cwd = event.get("cwd") or scope
+        else:
+            cwd = event.get("cwd") or os.environ.get("DEVIN_PROJECT_DIR")
         if not cwd or not Path(cwd).resolve().is_relative_to(root):
             return None
         session = event.get("session_id")
@@ -350,6 +373,7 @@ def inspect_edit(state, event, *, replay=False, only=None):
             return uncertain(
                 "adopted casebook changed"
                 if not casebook_intact(config)
+                else "checker, comparison plan or declaration changed since adoption" if "comparison" in config
                 else "checker or declaration changed since adoption"
             )
         before = config["inputs"]
@@ -436,6 +460,17 @@ def inspect_edit(state, event, *, replay=False, only=None):
                             lineterm="",
                         )
                         deltas[name] = "\n".join(diff)[:1600]
+        advisory = None
+        probe = config.get("comparison")
+        if probe and (only is None or only == probe["plan"]["claim"]) and (
+            replay or changed or (same_adoption and (
+                previous.get("signature") != signature or previous.get("retry_unknown")
+            ))
+        ):
+            if None in current.values():
+                advisory = {"status": "UNKNOWN", "reason": "missing declared input"}
+            else:
+                advisory = comparisons.inspect(root, checker, probe, config["timeout"])
         if snapshot(root, before, imports) != current or not controller_intact(config):
             return uncertain("inputs changed while checks were running")
         receipt = {
@@ -473,7 +508,9 @@ def inspect_edit(state, event, *, replay=False, only=None):
             receipt["selected_python_imports"] = selected
         if deltas:
             receipt["changed_source_excerpts"] = deltas
-        if replay or outcomes or alternatives:
+        if advisory:
+            receipt["comparison"] = advisory
+        if replay or outcomes or alternatives or advisory:
             prior_pending = pending - set(outcomes)
             waiting = sorted(
                 prior_pending
@@ -482,7 +519,7 @@ def inspect_edit(state, event, *, replay=False, only=None):
             update = {
                 "adoption": config["id"],
                 "pending": waiting,
-                "retry_unknown": any(
+                "retry_unknown": receipt.get("comparison", {}).get("status") == "UNKNOWN" or any(
                     cases.needs_retry(v) for v in outcomes.values()
                 ),
             }
@@ -727,6 +764,8 @@ def contextualize(result):
         + dump(compact or result.get("status", "route update"))
         + "\n"
     )
+    if "comparison" in result:
+        description += "Advisory comparison (data only, verify before editing): " + dump(result["comparison"]) + "\n"
     for cid, finding in result.get("results", {}).items():
         if finding["status"] != "PASS":
             # Keep the adopted meaning visible even when source excerpts fill the raw receipt.
@@ -810,7 +849,12 @@ def main():
     discovery.add_argument("--out", type=Path, required=True)
     discovery.add_argument("--python", default=sys.executable)
     discovery.add_argument("--timeout", type=int, default=30)
+    comparison = sub.add_parser("compare", help="replay paired observations against an optional oracle")
+    comparison.add_argument("--allow-partial-oracle", action="store_true")
+    for option in ("--plan", "--before", "--after", "--oracle"):
+        comparison.add_argument(option, type=Path, required=option != "--oracle")
     enrollment = sub.add_parser("adopt")
+    enrollment.add_argument("--compare", type=Path, help="external advisory comparison plan")
     enrollment.add_argument("--root", type=Path, default=Path.cwd())
     enrollment.add_argument("--checker", type=Path, required=True)
     enrollment.add_argument(
@@ -858,6 +902,8 @@ def main():
     for cmd in commands:
         cmd.add_argument("--state", type=Path, required=True)
     args = parser.parse_args()
+    if args.mode == "compare":
+        return comparisons.replay(args)
     if args.mode == "discover":
         from .call_discovery import discover
 
@@ -880,6 +926,7 @@ def main():
                     args.timeout,
                     args.explain_input,
                     casebook=args.casebook,
+                    compare=args.compare,
                 )
             )
         )

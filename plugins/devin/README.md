@@ -1,10 +1,10 @@
 # MathGraph Assurance for Devin CLI
 
-A passing test can miss a change in meaning. For example, a list lookup may still return a valid item after an indexing change, but return **west** where the caller expects **east**. MathGraph shows Devin the expected and observed results after the edit. The maintainer chooses the checks. The plugin gives feedback and leaves merge policy unchanged.
+Version 0.2.0 adds optional paired comparisons and offline replay against independent answers. For example, a list lookup may still return a valid item after an indexing change, but return **west** where the caller expects **east**. MathGraph shows Devin the expected and observed results after the edit. The maintainer chooses the checks. The plugin gives feedback and leaves merge policy unchanged.
 
 ## Install locally
 
-Use Python 3.10+ on macOS or Linux. From the root of a reviewed MathGraph checkout, install the engine once in a fresh environment. Keep the same shell for the steps below.
+Start with a signed-in Devin CLI and Python 3.10+ on macOS or Linux. Use the same MathGraph commit for the plugin and engine. For a marketplace install, use the full sha in the wrapper. From that checkout, install the engine once in a fresh environment. Keep the same shell for the steps below.
 
 ```sh
 repo="$(pwd -P)"
@@ -74,14 +74,29 @@ assure audit --session final-review
 
 VERIFIED means the stored history is internally consistent. Inspect the replay results for PASS on every required claim. For protected decisions, verify the exact final revision under separate control. An agent able to replace the interpreter, witness or history can undermine local evidence.
 
-## Evidence and limits
+## Compare two ways to reach the same decision
 
-The [native calibration record](https://github.com/metalogiclabs/mathgraph/pull/332#issuecomment-7539870559) covers plugin 0.1.0 at `55818bd`, MathGraph 0.1.0rc1, macOS, Devin CLI 3000.16.16 and SWE-2 Flash Medium. One seeded indexing defect produced FAIL, PASS, UNKNOWN and PASS, followed by an independent PASS. The model had already seen correct code.
+Install the engine and plugin from the same revision. Add `--compare /absolute/path/pairs.json` to the adoption command. Keep the reviewed plan outside both the checkout and state directory. Its claim must be enrolled.
 
-To exercise the packaged command after installation, run this in the same shell.
-
-```sh
-"$MATHGRAPH_DEVIN_PYTHON" -I -m unittest discover -s "$repo/tests" -p test_devin_plugin.py -v
+```json
+{"version":2,"claim":"rate","consumer":"Does the displayed result agree with the rule?",
+ "pairs":{"display":[["rule",2,3],["display",2,3]]}}
 ```
 
-This test simulates host events. A different client or managed cloud installation needs its own native calibration. Comparative benefit remains unknown pending [matched sessions and held-out scoring](https://github.com/metalogiclabs/mathgraph/pull/332#issuecomment-7545431876).
+The checker also receives `CLAIM --observe-cases`. Read `{"inputs":{"0":["display",2,3],"1":["rule",2,3]}}` on stdin and return exactly the requested IDs, for example `{"observed":{"0":true,"1":false}}`. Supply up to 1,024 pairs and 1,024 distinct inputs. After edits the hook prioritizes new disagreements and shows one compact witness. A CANDIDATE warrants investigation even when the enrolled smoke check passes.
+
+For independent replay, key each observation by its input serialized with Python `json.dumps(input, sort_keys=True, allow_nan=False)`. Use the same keys for expected answers. Run
+
+```sh
+"$MATHGRAPH_DEVIN_PYTHON" -I -m mathgraph_check.codex_hook compare --plan pairs.json --before before.json --after after.json --oracle expected.json
+```
+
+The command returns 1 for a disagreement or wrong answer, 2 for unavailable or invalid evidence, and 0 for NO_DISTINCTION_FOUND. An oracle must cover all inputs unless you specify `--allow-partial-oracle`. Without an oracle two paths can agree on the wrong answer. Comparison feedback is advisory and does not change the independent claim verdict or the exit code of `check`.
+
+For a dedicated trial, set `MATHGRAPH_DEVIN_WORK_ROOT` to the canonical absolute adopted root for the feedback process only. The hook then requires its process directory to equal that root. If the event omits its working directory, the hook uses the verified root. Explicit out-of-scope events are still ignored. Leave this variable unset for normal project selection.
+
+## Remove or roll back
+
+Run `devin plugins remove mathgraph-assurance`, unset `MATHGRAPH_DEVIN_STATE` and `MATHGRAPH_DEVIN_PYTHON`, and keep the evidence directory for audit. To roll back, install both components from the previous pin in a fresh environment and adopt into a new state directory. Keep old receipts with their original engine.
+
+The plugin version is separate from the Python distribution version. Local checks run project code. Use only trusted projects and checkers. The commands target local Devin CLI. Hook events depend on client version and workspace settings. Cloud behavior and any general improvement in agent accuracy are unverified. No remote service is required by the checker.

@@ -48,13 +48,15 @@ class DevinPluginTests(unittest.TestCase):
                         MATHGRAPH_DEVIN_PYTHON=sys.executable,
                         DEVIN_PROJECT_DIR=str(self.root))
 
-    def fire(self, **changes):
+    def fire(self, *, process=None, event_cwd=None, **changes):
         env = dict(self.env, **changes)
         event = {"hook_event_name": "PostToolUse", "tool_name": "edit",
                  "session_id": "plugin-contract", "prompt_id": "turn-one"}
+        if event_cwd is not None:
+            event["cwd"] = str(event_cwd)
         run = subprocess.run(["sh", "-c", self.command], input=json.dumps(event),
                              capture_output=True, text=True, env=env,
-                             cwd=self.root, timeout=30, check=True)
+                             cwd=process or self.root, timeout=30, check=True)
         return json.loads(run.stdout)
 
     def context(self, **changes):
@@ -65,6 +67,7 @@ class DevinPluginTests(unittest.TestCase):
     def test_package_identity(self):
         manifest = json.loads((PLUGIN / ".devin-plugin/plugin.json").read_text())
         self.assertEqual(manifest["name"], "mathgraph-assurance")
+        self.assertEqual(manifest["version"], "0.2.0")
         self.assertEqual(manifest["platforms"], ["local"])
         self.assertTrue(0 < len(manifest["shortDescription"].strip()) <= 40)
         self.assertTrue(manifest["setup"]["steps"])
@@ -82,6 +85,14 @@ class DevinPluginTests(unittest.TestCase):
     def test_unrelated_checkout_is_inert(self):
         self.data.write_text("west")
         self.assertEqual(self.fire(DEVIN_PROJECT_DIR=str(self.base)), {})
+
+    def test_explicit_work_root_with_different_host_project(self):
+        self.data.write_text("west")
+        scope = dict(DEVIN_PROJECT_DIR=str(self.base), MATHGRAPH_DEVIN_WORK_ROOT=str(self.root))
+        self.assertEqual(self.fire(process=self.base, **scope), {})
+        self.assertEqual(self.fire(event_cwd=self.base, **scope), {})
+        self.assertEqual(self.fire(MATHGRAPH_DEVIN_WORK_ROOT=str(self.base)), {})
+        self.assertIn('"direction": "FAIL"', self.context(**scope))
 
     def test_fail_pass_unknown_and_audit(self):
         self.assertEqual(self.fire(), {})

@@ -53,29 +53,34 @@ def load(path, labels):
     return claims
 
 
+def measure(root, checker, claim, inputs, timeout):
+    run = subprocess.run(
+        [str(checker), claim, "--observe-cases"],
+        cwd=root,
+        input=json.dumps({"inputs": inputs}, allow_nan=False).encode("utf-8"),
+        capture_output=True,
+        timeout=timeout,
+        check=False,
+    )
+    if run.returncode:
+        detail = stderr_tail(run.stderr)
+        raise ValueError(
+            f"observer exited {run.returncode}" + (" — " + detail if detail else "")
+        )
+    data = parse(run.stdout)
+    if not isinstance(data, dict) or set(data) != {"observed"}:
+        raise ValueError("expected an object containing observed values")
+    actual = data["observed"]
+    if not isinstance(actual, dict) or actual.keys() != inputs.keys():
+        raise ValueError("observer must return exactly the requested case IDs")
+    return actual
+
+
 def observe(root, checker, claim, cases, timeout):
     inputs = {name: case["input"] for name, case in cases.items()}
     report = {"total": len(inputs)}
     try:
-        run = subprocess.run(
-            [str(checker), claim, "--observe-cases"],
-            cwd=root,
-            input=json.dumps({"inputs": inputs}, allow_nan=False).encode("utf-8"),
-            capture_output=True,
-            timeout=timeout,
-            check=False,
-        )
-        if run.returncode:
-            detail = stderr_tail(run.stderr)
-            raise ValueError(
-                f"observer exited {run.returncode}" + (" — " + detail if detail else "")
-            )
-        data = parse(run.stdout)
-        if not isinstance(data, dict) or set(data) != {"observed"}:
-            raise ValueError("expected an object containing observed values")
-        actual = data["observed"]
-        if not isinstance(actual, dict) or actual.keys() != inputs.keys():
-            raise ValueError("observer must return exactly the requested case IDs")
+        actual = measure(root, checker, claim, inputs, timeout)
         failures = {}
         for name, case in cases.items():
             if json.dumps(actual[name], sort_keys=True) != json.dumps(

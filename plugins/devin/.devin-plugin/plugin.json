@@ -1,6 +1,6 @@
 {
   "name": "mathgraph-assurance",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "displayName": "MathGraph Assurance",
   "description": "See which behavior changed after a Devin edit and compare the expected result with what actually happened",
   "shortDescription": "Check behavior between edits",
@@ -14,7 +14,7 @@
   "platforms": [
     "local"
   ],
-  "homepage": "https://github.com/metalogiclabs/mathgraph/tree/8f1da04e6a5b6a9dcebbbfeb641c46e106e0bfc3/plugins/devin",
+  "homepage": "https://github.com/metalogiclabs/mathgraph/tree/devin/assurance-v0.2.0/plugins/devin",
   "repository": "https://github.com/metalogiclabs/mathgraph",
   "keywords": [
     "assurance",
