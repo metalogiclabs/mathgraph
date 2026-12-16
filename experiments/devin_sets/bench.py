@@ -206,7 +206,7 @@ def trial(d,source,tasks,visible,prepare):
             name=FILES[t]
             (root/name).write_bytes(sp.check_output(["git","show",ref+":"+PKG+"/"+name],cwd=source))
     label=" ".join(CLAIMS[t] for t in tasks)
-    save(root/hook.MANIFEST,dict(version=1,claims={"sets":label},routes=[dict(conclusion="sets",inputs=[FILES[t] for t in tasks])]))
+    save(root/hook.MANIFEST,dict(version=1,claims={"sets":"Equal "+("references and quantities" if len(tasks)==2 else ("references" if "ref" in tasks else "quantities"))+" count once in sets. Keep unequal values distinct."},routes=[dict(conclusion="sets",inputs=[FILES[t] for t in tasks])]))
     env={k:v for k,v in os.environ.items() if not k.startswith("MATHGRAPH_")}
     reset(GREEN)
     cfg=None
@@ -297,6 +297,7 @@ def main():
         return 0 if ok else 1
     if mode=="test":
         import lifecycle
+        require(len(CLAIMS)==2 and len(cases("ref"))==15 and len(cases("qty"))==35,"task shapes")
         for visible in (True,False):
             for outcomes in (["FAIL","FAIL","PASS"],["UNKNOWN"],["FAIL"]*3):
                 def propose(i,f):
