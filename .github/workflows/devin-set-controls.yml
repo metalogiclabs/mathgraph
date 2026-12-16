@@ -1,0 +1,38 @@
+name: Devin benchmark controls
+on:
+  push:
+    branches: [research/devin-opensysml-sets-v020]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Installed engine and regression checks
+        run: |
+          python -m pip install . pytest
+          python -I -m pytest -q tests/test_devin*.py tests/test_mathgraph_{call_discovery,casebook,claim_impact,codex_hook}.py
+          python experiments/devin_sets/bench.py test
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Red and green native controls without Devin
+        run: python experiments/devin_sets/bench.py prepare "$RUNNER_TEMP/controls"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-controls
+          path: |
+            ${{ runner.temp }}/controls/*/baseline/*
+            ${{ runner.temp }}/controls/*/positive/*
+            ${{ runner.temp }}/controls/*/state/**
+            ${{ runner.temp }}/controls/*.json
+          retention-days: 7
