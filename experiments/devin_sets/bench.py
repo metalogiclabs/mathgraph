@@ -134,11 +134,14 @@ def evaluate(d,out,full):
             (out/"runtime.log").write_text(tests.stdout)
             require(not tests.returncode or "--- FAIL:" in tests.stdout,"runtime tests unavailable")
             runtime="FAIL" if tests.returncode else "PASS"
+            failed_tests=re.findall(r"--- FAIL: ([^\s]+)",tests.stdout)[:5]
         require(original==inputs(root,tasks)==inputs(repo/PKG,tasks),"source changed")
         status=verdict(reports,runtime) if full else ("FAIL" if any(v["errors"] for v in reports.values()) else "PASS")
         result=dict(status=status,checks=reports,runtime=runtime,
                     binary=hashlib.sha256(binary.read_bytes()).hexdigest(),
                     revision={k:hashlib.sha256(v).hexdigest() for k,v in original.items()})
+        if full:
+            result["failed_tests"]=failed_tests
         save(out/"result.json",result)
         return result
     finally:
@@ -211,7 +214,7 @@ def trial(d,source,tasks,visible,prepare):
     checker.write_text("#!/bin/sh\nexec "+shlex.join([sys.executable,str(Path(__file__).resolve()),"witness",str(d)])+"\n")
     checker.chmod(0o700)
     if prepare:
-        green=evaluate(d,d/"positive",True)
+        green=evaluate(d,d/"positive",prepare=="prepare")
         print("Native positive",green,flush=True)
         require(green["status"]=="PASS","positive control failed")
     else:
@@ -226,13 +229,29 @@ def trial(d,source,tasks,visible,prepare):
     require([baseline["checks"][t]["errors"] for t in tasks]==[{"ref":35,"qty":41}[t] for t in tasks],"unexpected baseline")
     if prepare:
         cmd=read(Path(__file__).resolve().parents[2]/"plugins/devin/hooks.json")["PostToolUse"][0]["hooks"][0]["command"]
-        for ref in (BASE,GREEN):
-            reset(ref)
+        stages=[(BASE,BASE),(GREEN,BASE),(BASE,GREEN),(GREEN,GREEN)]
+        def scripted_propose(i,feedback):
+            if i:
+                require(feedback and feedback["status"]=="FAIL","feedback missing")
+            for t,ref in zip(tasks,stages[i]):
+                name=FILES[t]
+                (root/name).write_bytes(sp.check_output(["git","show",ref+":"+PKG+"/"+name],cwd=source))
+            return i
+        def scripted_verify(i):
             event=dict(hook_event_name="PostToolUse",tool_name="edit",session_id="scripted")
             res=sp.check_output(["sh","-c",cmd],cwd=root,env=env,input=json.dumps(event),text=True,timeout=120)
             print(res,flush=True)
-            target="PASS" if ref==GREEN else "FAIL"
-            require(target in res and history.read_session(d/"state","scripted")[-1]["receipt"]["results"]["sets"]["status"]==target,"hook control")
+            target="PASS" if i==3 else "FAIL"
+            rows=history.read_session(d/"state","scripted")
+            require(len(rows)==i+1 and target in res and rows[-1]["receipt"]["results"]["sets"]["status"]==target,"hook control")
+            result=evaluate(d,d/("replay-"+str(i)),False)
+            require(result["status"]==target,"replay mismatch")
+            errors=[result["checks"][key]["errors"] for key in ("ref","qty")]
+            require(errors==[[35,41],[0,41],[35,0],[0,0]][i],"lost obligation")
+            return result
+        rows=repair(scripted_propose,scripted_verify,True,4)
+        save(d.parent/"scripted.json",rows)
+        require(len(rows)==4,"premature completion")
         return []
     prompt=("Repair this OpenSysML runtime extract. "+label+" Read and edit only the supplied Go files. "
             "Start with wc -l *.go using exec. Use edit or write. No network, other directories, tests, builds, other agents or metadata changes. "
@@ -245,7 +264,9 @@ def trial(d,source,tasks,visible,prepare):
         if i:
             msg+=" Review your current solution and correct any remaining problems."
         if feedback:
-            msg+=" External check failed. Preserve prior obligations. "+json.dumps(feedback)[:1800]
+            public={k:v for k,v in feedback.items() if k in ("compile_error","failed_tests","runtime")}
+            public["checks"]={k:v for k,v in feedback.get("checks",{}).items() if not k.endswith("-extra")}
+            msg+=" External check failed. Preserve prior obligations. "+json.dumps(public)[:1800]
         export=session(step,msg,env)
         require(export["session_id"] not in seen,"duplicate session")
         seen.add(export["session_id"])
@@ -275,6 +296,7 @@ def main():
         print(json.dumps(dict(expected=expected,observed=expected if ok else result)))
         return 0 if ok else 1
     if mode=="test":
+        import lifecycle
         for visible in (True,False):
             for outcomes in (["FAIL","FAIL","PASS"],["UNKNOWN"],["FAIL"]*3):
                 def propose(i,f):
@@ -288,7 +310,7 @@ def main():
         require(verdict({},"PASS")=="UNKNOWN","empty panel")
         print("Controller tests passed")
         return 0
-    require(mode in ("prepare","live"),"use test, prepare or live")
+    require(mode in ("prepare","quick","live"),"use test, prepare or live")
     out=Path(sys.argv[2]).resolve()
     out.mkdir()
     source=out/"source"
@@ -297,10 +319,11 @@ def main():
     invoke(["git","fetch","--depth=2",url,GREEN],source)
     require(invoke(["git","rev-parse",GREEN+"^"],source).strip()==BASE,"wrong source")
     if mode=="live":
+        from lifecycle import clean, toggle, plugins, NAME
+        clean()
         save(out/"version.json",invoke(["devin","--version"],out))
-        require("mathgraph-assurance" in invoke(["devin","plugins","list"],out),"install the exact plugin")
     design=[(["ref"],[False,True]),(["qty"],[True,False]),(["ref","qty"],[False,True])]
-    if mode=="prepare":
+    if mode!="live":
         design=[(["ref","qty"],[True])]
     report={}
     for tasks,order in design:
@@ -308,11 +331,23 @@ def main():
             name="-".join(tasks)+("-feedback" if visible else "-control")
             start=time.monotonic()
             try:
-                rows=trial(out/name,source,tasks,visible,mode=="prepare")
-                report[name]=dict(status=rows[-1]["status"] if rows else "PREPARED",rounds=rows)
+                if mode=="live":
+                    clean()
+                if mode=="live" and visible:
+                    log=out/(name+"-registration")
+                    log.mkdir()
+                    try:
+                        toggle(True,log)
+                        rows=trial(out/name,source,tasks,visible,False)
+                    finally:
+                        if NAME in plugins():
+                            toggle(False,log)
+                else:
+                    rows=trial(out/name,source,tasks,visible,mode if mode!="live" else False)
+                report[name]=dict(status=rows[-1]["status"] if rows else ("SCRIPTED_ONLY" if mode=="quick" else "PREPARED"),rounds=rows)
             except Exception as exc:
                 report[name]=dict(status="UNKNOWN",error=repr(exc))
-                if mode=="prepare":
+                if mode!="live":
                     save(out/"report.json",report)
                     raise
             report[name]["elapsed"]=time.monotonic()-start

@@ -24,8 +24,8 @@ jobs:
         with:
           go-version: '1.27.5'
           cache: false
-      - name: Red and green native controls without Devin
-        run: python experiments/devin_sets/bench.py prepare "$RUNNER_TEMP/controls"
+      - name: Four scripted native revisions without Devin
+        run: python experiments/devin_sets/bench.py quick "$RUNNER_TEMP/controls"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -34,5 +34,6 @@ jobs:
             ${{ runner.temp }}/controls/*/baseline/*
             ${{ runner.temp }}/controls/*/positive/*
             ${{ runner.temp }}/controls/*/state/**
+            ${{ runner.temp }}/controls/*/replay-*/*
             ${{ runner.temp }}/controls/*.json
           retention-days: 7
