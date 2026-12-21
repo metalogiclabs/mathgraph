@@ -48,3 +48,15 @@ observations. Repeat until CANDIDATE or UNKNOWN. Experiments are a minimum
 fixed suffix set for the inferred states, with total length as tie-breaker.
 Validate the candidate against fresh cases. This mode assumes outputs only
 grow as input extends. Do not grant PASS or substitute predicted answers.
+
+## Infer a context bound from source
+
+Install the matching MathGraph distribution with the source extra. For a
+reviewed unary count expression run sh on scripts/source.sh with a JSON
+array of records on stdin. Each record needs source (the expression) and
+sha256 (independently pinned UTF-8 expression digest). Do not supply an
+expected period, cutoff or labels. Counts are natural numbers. Only the
+supported pure arithmetic fragment is admitted. CANDIDATE refers to the
+extracted expression. Compare against the original native program and
+check the generated Lean certificate before relying on the bound. Report
+UNKNOWN on missing evidence. Never enroll or promote this output as PASS.
