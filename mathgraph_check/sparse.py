@@ -117,10 +117,18 @@ def suggest(data):
             raise Missing(x)
         return table[x]
     try:
-        result=learn(a,ask)
-        if any(apply(result["model"],x)!=y for x,y in table.items()):
-            result=learn(a,ask,tuple(dict.fromkeys(x[i:] for x in table for i in range(len(x)))))
-        return result
+        probes = {}
+        while True:
+            result = learn(a, ask, tuple(probes))
+            conflicts = (x for x,y in table.items() if apply(result["model"],x)!=y)
+            witness = min(conflicts, key=lambda x: (len(x), x), default=None)
+            if witness is None:
+                return result
+            before = len(probes)
+            for i in range(len(witness)):
+                probes[witness[i:]] = None
+            if len(probes) == before:
+                raise ValueError("unresolved counterexample")
     except Missing as e:
         return dict(status="QUERY",authority="advisory",input=e.args[0])
 
