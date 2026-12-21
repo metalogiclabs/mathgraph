@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
+mathgraph-sparse = "mathgraph_check.sparse:main"
 mathgraph-infer = "mathgraph_check.infer:main"
 mathgraph-next = "mathgraph_check.next_experiment:main"
 mathgraph-assure = "mathgraph_check.codex_hook:main"
