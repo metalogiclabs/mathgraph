@@ -38,3 +38,13 @@ The engine infers string outputs on transitions and at termination. CANDIDATE
 covers the observed table only. Validate on fresh inputs before reuse. UNKNOWN
 requires more evidence or a different model. Never change enrollment or grant
 a passing verdict from this command.
+
+## Sparse experiments
+
+For prefix-emitting string transformations invoke scripts/sparse.sh with sh.
+Start with {"alphabet":"abc","observations":{}} on stdin. For QUERY obtain
+the independent output on input (including the empty string) and add it to
+observations. Repeat until CANDIDATE or UNKNOWN. Experiments are a minimum
+fixed suffix set for the inferred states, with total length as tie-breaker.
+Validate the candidate against fresh cases. This mode assumes outputs only
+grow as input extends. Do not grant PASS or substitute predicted answers.
