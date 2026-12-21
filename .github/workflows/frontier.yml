@@ -1,0 +1,30 @@
+name: Frontier qualification
+on:
+  push:
+    branches: [devin/frontier-20261222]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sha256sum -c research/frontier/freeze
+          python -m pip install .
+          export MATHGRAPH_DEVIN_PYTHON="$(command -v python)"
+          cd research/frontier
+          echo 'ede18ba05362a81bcc6c1fb2c06b9f2b0496e87b63574d159d7dd63a23d50ddb  predictions.json' | sha256sum -c
+          python trial.py archive
+          python verify.py
+          python negative.py
+          python bridge.py
+          git diff --exit-code -- Instances.lean audit.json Bridge.lean
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          export LEAN_PATH=.
+          for f in Stop Instances Bytes Bridge; do
+            ~/.elan/bin/lean -DwarningAsError=true -o "$f.olean" "$f.lean"
+          done
