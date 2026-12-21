@@ -1,0 +1,4 @@
+mybatis/mybatis-3 src/main/resources/org/apache/ibatis/builder/xml/mybatis-3-mapper.dtd 28aff86fa6ed9f399d74068a2c700f78ce45a985
+spring-projects/spring-framework spring-beans/src/main/resources/org/springframework/beans/factory/xml/spring-beans.dtd 3c3e00c14f248676ad7ee48d9baf9a834f82c86b
+hibernate/hibernate-orm hibernate-core/src/main/resources/org/hibernate/hibernate-mapping-3.0.dtd 8417ef55dfa6c02f6e21c901630239b524523e1f
+apache/logging-log4j1 src/main/resources/org/apache/log4j/xml/log4j.dtd f8e433a50e6adefddf77c94b306812112942cf0f
