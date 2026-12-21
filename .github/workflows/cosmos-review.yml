@@ -14,6 +14,10 @@ jobs:
           node test.cjs
           gem build *.gemspec
           gem unpack *.gem
+          for widget in tools/widgets/*/*.umd.min.js; do
+            cmp "$widget.map" "openc3-cosmos-mathgraph-0.1.0/$widget.map"
+            cmp "$widget" "openc3-cosmos-mathgraph-0.1.0/$widget"
+          done
           sha256sum *.gem
       - uses: actions/upload-artifact@v4
         with:
@@ -89,7 +93,27 @@ jobs:
           cli load openc3-cosmos-mathgraph-0.1.0.gem
           cli list | tee "$RUNNER_TEMP/cosmos-installed-plugins.log"
           grep -F 'openc3-cosmos-mathgraph' "$RUNNER_TEMP/cosmos-installed-plugins.log"
+          sha256sum openc3-cosmos-mathgraph-0.1.0.gem
           cli setpassword
+          "${compose[@]}" exec -T openc3-cosmos-cmd-tlm-api ruby -rjson -ropenc3/utilities/ctrf - <<'RUBY' > native.json
+          report = <<~REPORT
+            Results:
+            2026-12-01T00:00:00Z: Executing Review:Checks
+            2026-12-01T00:00:01Z: Checks:format:PASS
+            2026-12-01T00:00:02Z: Checks:units:FAIL
+            2026-12-01T00:00:03Z: Checks:timing:SKIP
+            2026-12-01T00:00:04Z: Completed Review:Checks
+            --- Test Summary ---
+            Total Tests: 3
+            Pass: 1
+            Fail: 1
+            Skip: 1
+          REPORT
+          puts JSON.generate(OpenC3::Ctrf.convert_report(report))
+          RUBY
           export PYTHONPATH="$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests"
           python3 "$GITHUB_WORKSPACE/integrations/cosmos-review/browser.py"
-          cli unload openc3-cosmos-mathgraph-0.1.0.gem
+          plugin=$(grep '^openc3-cosmos-mathgraph-' "$RUNNER_TEMP/cosmos-installed-plugins.log")
+          cli unload "$plugin"
+          cli list > "$RUNNER_TEMP/after.log"
+          if grep -F 'openc3-cosmos-mathgraph' "$RUNNER_TEMP/after.log"; then exit 1; fi
