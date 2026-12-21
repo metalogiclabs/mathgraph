@@ -28,3 +28,13 @@ CANDIDATE means one behavior fits on this finite list under the supplied
 grammar (up to two normalization operations). Equivalent formulas are grouped.
 UNKNOWN means no conclusion. Never enroll a rule, change policy, or report
 PASS from this output. Use the engine and plugin from the same commit.
+
+## Infer a transformation from examples
+
+For a reviewed complete JSON map of input strings to independent output strings,
+run the installed plugin's scripts/infer.sh via sh with that map on stdin.
+Include the empty input and every word through length five over a small alphabet.
+The engine infers string outputs on transitions and at termination. CANDIDATE
+covers the observed table only. Validate on fresh inputs before reuse. UNKNOWN
+requires more evidence or a different model. Never change enrollment or grant
+a passing verdict from this command.
