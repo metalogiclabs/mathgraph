@@ -15,3 +15,16 @@ For an explicitly enrolled project, use `mathgraph-assure check --state "$MATHGR
 For the installation and scope, consult the plugin README and MathGraph's codex-edit-assurance documentation. For a native qualification trial, retain the actual client transcript, exact revisions, raw receipts, verifier output and matching model/budget metadata.
 
 For a comparison CANDIDATE, reproduce the named inputs, check the intended decision independently and replay after repair. A passing enrolled claim can coexist with a disagreement. NO_DISTINCTION_FOUND covers only the supplied pairs. Both routes may be wrong. Report missing or partial oracle coverage explicitly.
+
+## Suggest the next comparison
+
+When asked to distinguish possible string equality rules, use the installed
+plugin's scripts/next-experiment.sh via sh with reviewed JSON on stdin.
+Example: {"values":["A","a","b"],"observations":[[0,2,false]]}.
+Observations are zero-based pairs and independent Boolean answers. Never
+substitute model predictions for observations. QUERY returns a pair to check
+with the maintainer's independent checker. Append its answer and repeat.
+CANDIDATE means one behavior fits on this finite list under the supplied
+grammar (up to two normalization operations). Equivalent formulas are grouped.
+UNKNOWN means no conclusion. Never enroll a rule, change policy, or report
+PASS from this output. Use the engine and plugin from the same commit.
