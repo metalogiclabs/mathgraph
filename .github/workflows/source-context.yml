@@ -1,0 +1,31 @@
+name: Source context qualification
+on:
+  push:
+    branches: [devin/source-context-20261222]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install '.[source]'
+          export MATHGRAPH_DEVIN_PYTHON="$(command -v python)"
+          sudo locale-gen de_DE.UTF-8
+          sha256sum -c <(grep -E ' (mathgraph_check/|pyproject.toml|plugins/)' research/source_context/freeze)
+          cd research/source_context
+          sha256sum -c <(grep -vE ' (mathgraph_check/|pyproject.toml|plugins/)' freeze)
+          python controls.py
+          python blind.py
+          echo '2d2a09e267369032c2668262ec4f412f3303dd6dbd8cf1d8108c982267c608b8  predictions.json' | sha256sum -c
+          python replay.py
+          python emit.py
+          git diff --exit-code -- Instances.lean
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          L=~/.elan/bin/lean
+          "$L" -DwarningAsError=true -o Source.olean Source.lean
+          LEAN_PATH=. "$L" -DwarningAsError=true Instances.lean
