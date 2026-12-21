@@ -1,0 +1,28 @@
+name: Identification boundary
+on:
+  push:
+    branches: [research/identifiability-20261222]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: research/identifiability
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sha256sum discover.py Boundary.lean Lasso.lean blind.py
+          python -m pip install python-dateutil==2.9.0.post0
+          python blind.py > trial.log
+          head -1 trial.log
+          python audit.py
+          python controls.py
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          L=~/.elan/bin/lean
+          "$L" -DwarningAsError=true -o Boundary.olean Boundary.lean
+          LEAN_PATH=. "$L" -DwarningAsError=true Lasso.lean
