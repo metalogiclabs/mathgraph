@@ -45,6 +45,11 @@ jobs:
         with:
           name: mathgraph-cosmos-gem
           path: cosmos-project
+      - name: Provision isolated browser qualification
+        run: |
+          # Keep the same browser generation as the 7.4.1 replay.
+          python3 -m pip install playwright==1.63.0
+          python3 -m playwright install --with-deps chromium
       - name: Validate and install
         working-directory: cosmos-project
         shell: bash
@@ -84,3 +89,7 @@ jobs:
           cli load openc3-cosmos-mathgraph-0.1.0.gem
           cli list | tee "$RUNNER_TEMP/cosmos-installed-plugins.log"
           grep -F 'openc3-cosmos-mathgraph' "$RUNNER_TEMP/cosmos-installed-plugins.log"
+          cli setpassword
+          export PYTHONPATH="$GITHUB_WORKSPACE/integrations/openc3-cosmos/tests"
+          python3 "$GITHUB_WORKSPACE/integrations/cosmos-review/browser.py"
+          cli unload openc3-cosmos-mathgraph-0.1.0.gem
