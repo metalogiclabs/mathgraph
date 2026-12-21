@@ -1,7 +1,7 @@
 name: Source context qualification
 on:
   push:
-    branches: [devin/source-context-20261222]
+    branches: [devin/source-language-20261222]
 permissions:
   contents: read
 jobs:
@@ -16,8 +16,10 @@ jobs:
           python -m pip install '.[source]'
           export MATHGRAPH_DEVIN_PYTHON="$(command -v python)"
           sudo locale-gen de_DE.UTF-8
-          sha256sum -c <(grep -E ' (mathgraph_check/|pyproject.toml|plugins/)' research/source_context/freeze)
+          sha256sum -c <(grep -E ' (mathgraph_check/|plugins/devin/scripts/)' research/source_context/freeze)
+          sha256sum -c <(grep -E ' (mathgraph_check/|plugins/|pyproject.toml)' research/source_context/freeze2)
           cd research/source_context
+          sha256sum -c <(grep -vE ' (mathgraph_check/|plugins/|pyproject.toml)' freeze2)
           sha256sum -c <(grep -vE ' (mathgraph_check/|pyproject.toml|plugins/)' freeze)
           ln -s ../../plugins plugins
           python controls.py
@@ -29,5 +31,16 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
           L=~/.elan/bin/lean
           "$L" -DwarningAsError=true -o Source.olean Source.lean
-          LEAN_PATH=. "$L" -DwarningAsError=true Language.lean
+          LEAN_PATH=. "$L" -DwarningAsError=true -o Language.olean Language.lean
           LEAN_PATH=. "$L" -DwarningAsError=true Instances.lean
+          LEAN_PATH=. "$L" -DwarningAsError=true -o Coverage.olean Coverage.lean
+          cd gtk
+          ln -s ../plugins plugins
+          python controls.py
+          python blind.py
+          echo '7381747daf16cd3eb93bea94e27b91dde4eb7e30299c6479d9abed6d70786f92  predictions.json' | sha256sum -c
+          python replay.py
+          python ../emit.py
+          git diff --exit-code -- Instances.lean
+          python ../generate.py
+          LEAN_PATH=.. "$L" -DwarningAsError=true Suites.lean
