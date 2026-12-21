@@ -1,0 +1,21 @@
+name: Advisory selection transfer
+on:
+  push:
+    branches: [devin/obligation-selection-20261222]
+permissions:
+  contents: read
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install .
+          export MATHGRAPH_DEVIN_PYTHON="$(command -v python)"
+          diff --version
+          sha256sum mathgraph_check/next_experiment.py plugins/devin/scripts/next-experiment.sh pyproject.toml plugins/devin/skills/assurance/SKILL.md tests/selector_transfer.py
+          mathgraph-assure --help >/dev/null
+          python tests/selector_transfer.py
