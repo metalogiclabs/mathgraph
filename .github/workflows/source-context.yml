@@ -19,6 +19,7 @@ jobs:
           sha256sum -c <(grep -E ' (mathgraph_check/|pyproject.toml|plugins/)' research/source_context/freeze)
           cd research/source_context
           sha256sum -c <(grep -vE ' (mathgraph_check/|pyproject.toml|plugins/)' freeze)
+          ln -s ../../plugins plugins
           python controls.py
           python blind.py
           echo '2d2a09e267369032c2668262ec4f412f3303dd6dbd8cf1d8108c982267c608b8  predictions.json' | sha256sum -c
@@ -28,4 +29,5 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
           L=~/.elan/bin/lean
           "$L" -DwarningAsError=true -o Source.olean Source.lean
+          LEAN_PATH=. "$L" -DwarningAsError=true Language.lean
           LEAN_PATH=. "$L" -DwarningAsError=true Instances.lean
