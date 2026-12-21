@@ -1,4 +1,4 @@
-import Std
+import Init
 namespace Grammar
 -- 0 = space, 1 = a, 2 = b. NFC, NFKC and casefold act as identity here.
 abbrev W := List Nat
@@ -8,10 +8,16 @@ def rightS (x : W) := (leftS x.reverse).reverse
 def squash : W → W
   | [] => []
   | a :: xs => if a == 0 && xs.head? == some 0 then squash xs else a :: squash xs
+def insertNat (x : Nat) : W → W
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: insertNat x ys
+def sortW : W → W
+  | [] => []
+  | x :: xs => insertNat x (sortW xs)
 def old : List (W → W) :=
   [id, leftS, rightS, fun x => leftS (rightS x),
    fun x => squash (leftS (rightS x)), fun x => x.filter (· != 0),
-   fun x => x.mergeSort (· ≤ ·), id, id]
+   sortW, id, id]
 def start : State := [[1],[0,1],[1,0],[1,0,2],[1,0,0,2],[1,2]]
 def fits : State → Bool
   | [a,b,c,d,e,f] => a != b && a == c && d == e && d != f
