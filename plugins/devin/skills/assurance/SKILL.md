@@ -74,3 +74,10 @@ without a final newline. Each selected column is an executable continuation
 index. Re-run these on fresh inputs and validate against all continuations
 before relying on them. Digests bind observations only. Require separate
 source identity and domain evidence. Never extrapolate beyond the matrix.
+
+For pinned ASCII globs use sh plugins/devin/scripts/frontier.sh with JSON
+array entries containing pattern and sha256 of its exact bytes. It derives
+access words without response labels. Require the Lean closure certificate
+and independent replay before relying on a candidate. UNKNOWN includes
+unsupported syntax and incomplete saturation. Scope is raw case-sensitive
+glob membership over non-NUL ASCII, excluding MIME priorities and file I/O.

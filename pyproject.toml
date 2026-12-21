@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
+mathgraph-frontier = "mathgraph_check.frontier:main"
 mathgraph-vocabulary = "mathgraph_check.vocabulary:main"
 mathgraph-language = "mathgraph_check.language:main"
 mathgraph-source = "mathgraph_check.source:main"
