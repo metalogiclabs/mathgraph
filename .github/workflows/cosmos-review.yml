@@ -1,0 +1,86 @@
+name: Test report comparison
+on:
+  push:
+    branches: [cosmos/test-review-010]
+permissions:
+  contents: read
+jobs:
+  adapter:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: integrations/cosmos-review
+        run: |
+          node test.cjs
+          gem build *.gemspec
+          gem unpack *.gem
+          sha256sum *.gem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mathgraph-cosmos-gem
+          path: integrations/cosmos-review/*.gem
+  installed-demo:
+    needs: adapter
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '7.4.1'
+            project: cd01c9bb8848f7811b46580e1074fef9ab976162
+          - version: '7.6.0'
+            project: 622a5e1d7ffd07969eb7684a2a145f56adf291c1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: OpenC3/cosmos-project
+          ref: ${{ matrix.project }}
+          path: cosmos-project
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mathgraph-cosmos-gem
+          path: cosmos-project
+      - name: Validate and install
+        working-directory: cosmos-project
+        shell: bash
+        run: |
+          set -euo pipefail
+          export OPENC3_API_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$OPENC3_API_PASSWORD"
+          printf 'OPENC3_TAG=${{ matrix.version }}\nOPENC3_DEMO=false\n' > .env.local
+          ./openc3.sh run
+          # The pinned interactive wrapper forces docker compose run -it.
+          # Use its equivalent non-TTY invocation in the headless CI runner.
+          export OPENC3_USER_ID="$(id -u)" OPENC3_GROUP_ID="$(id -g)" OPENC3_ROOTFUL=1
+          compose=(docker compose --env-file .env --env-file .env.local -f compose.yaml)
+          if [[ -f compose.override.yaml ]]; then compose+=(-f compose.override.yaml); fi
+          cli() {
+            "${compose[@]}" run -T --rm -v "$PWD:/openc3/local:z" -w /openc3/local \
+              -e OPENC3_API_PASSWORD --no-deps openc3-cosmos-cmd-tlm-api \
+              ruby /openc3/bin/openc3cli "$@" </dev/null
+          }
+          # Wait for the one-shot initializer, not merely a successful Redis query.
+          init_id=$("${compose[@]}" ps -aq openc3-cosmos-init)
+          test -n "$init_id"
+          init_exit=$(timeout 360 docker wait "$init_id")
+          echo "COSMOS initializer exit: $init_exit"
+          test "$init_exit" = 0
+          timeout 60 "${compose[@]}" ps -a
+          for service in openc3-cosmos-cmd-tlm-api openc3-cosmos-script-runner-api openc3-cosmos-init; do
+            id=$("${compose[@]}" ps -aq "$service" | head -1)
+            image=$(docker inspect --format '{{.Config.Image}}' "$id")
+            echo "$service uses $image"
+            [[ "$image" == *":${{ matrix.version }}" ]]
+          done
+          cli list
+          echo "COSMOS plugin validation"
+          cli validate openc3-cosmos-mathgraph-0.1.0.gem
+          echo "COSMOS plugin installation"
+          cli load openc3-cosmos-mathgraph-0.1.0.gem
+          cli list | tee "$RUNNER_TEMP/cosmos-installed-plugins.log"
+          grep -F 'openc3-cosmos-mathgraph' "$RUNNER_TEMP/cosmos-installed-plugins.log"
