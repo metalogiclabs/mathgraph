@@ -1,0 +1,20 @@
+name: Sparse transfer
+on:
+  push:
+    branches: [devin/sparse-experiments-20261222]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install . more-itertools==11.2.1
+          export MATHGRAPH_DEVIN_PYTHON="$(command -v python)"
+          sha256sum mathgraph_check/{infer,sparse}.py plugins/devin/scripts/sparse.sh plugins/devin/skills/assurance/SKILL.md pyproject.toml tests/sparse_blind.py
+          python tests/sparse_blind.py
+          sha256sum unique_*.json
