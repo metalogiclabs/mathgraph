@@ -66,3 +66,11 @@ The result lists primitive observables and one representative per distinct
 feature vector. Representatives cover rules that depend only on those
 observables. The raw context bound can be larger. Do not assume this
 covers unrelated code, changed source or inputs outside the count domain.
+
+For finite binary native observations run sh plugins/devin/scripts/vocabulary.sh
+with the same installed interpreter. Supply JSON with rows (equal-width
+binary strings in context order) and sha256 of rows joined by one newline,
+without a final newline. Each selected column is an executable continuation
+index. Re-run these on fresh inputs and validate against all continuations
+before relying on them. Digests bind observations only. Require separate
+source identity and domain evidence. Never extrapolate beyond the matrix.
