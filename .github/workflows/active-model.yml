@@ -1,0 +1,27 @@
+name: Active model replay
+on:
+  push:
+    branches: [devin/model-20261222]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          cd research/model
+          sha256sum -c freeze
+          python trial.py archive
+          sha256sum -c predictions
+          python audit.py archive
+          python controls.py
+          git diff --exit-code -- Certificates.lean
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          export LEAN_PATH=.
+          for f in Finite Model Certificates; do
+            ~/.elan/bin/lean -DwarningAsError=true -o "$f.olean" "$f.lean"
+          done
