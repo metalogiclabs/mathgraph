@@ -1,0 +1,29 @@
+name: Native vocabulary
+on:
+  push:
+    branches: [devin/native-vocabulary-20261222]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sha256sum -c research/vocabulary/freeze
+          python -m pip install .
+          export MATHGRAPH_DEVIN_PYTHON="$(command -v python)"
+          cd research/vocabulary
+          python trial.py archive
+          git diff --exit-code -- Results.lean
+          npm install --ignore-scripts --no-audit --prefix "$RUNNER_TEMP/ref" semver@7.8.6
+          export SEMVER="$RUNNER_TEMP/ref/node_modules/semver"
+          g++ -std=c++17 native.cpp -o native
+          python independent.py
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          export LEAN_PATH=.
+          ~/.elan/bin/lean -DwarningAsError=true -o Vocabulary.olean Vocabulary.lean
+          ~/.elan/bin/lean -DwarningAsError=true Results.lean

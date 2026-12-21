@@ -1,0 +1,4 @@
+'tomlOk' depends on axioms: [propext, Quot.sound]
+'jsOk' depends on axioms: [propext, Quot.sound]
+'cppOk' depends on axioms: [propext, Quot.sound]
+'perlOk' depends on axioms: [propext, Quot.sound]
