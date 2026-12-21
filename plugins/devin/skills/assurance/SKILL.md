@@ -60,3 +60,9 @@ supported pure arithmetic fragment is admitted. CANDIDATE refers to the
 extracted expression. Compare against the original native program and
 check the generated Lean certificate before relying on the bound. Report
 UNKNOWN on missing evidence. Never enroll or promote this output as PASS.
+
+For the source-observable language use scripts/language.sh with the same input.
+The result lists primitive observables and one representative per distinct
+feature vector. Representatives cover rules that depend only on those
+observables. The raw context bound can be larger. Do not assume this
+covers unrelated code, changed source or inputs outside the count domain.
