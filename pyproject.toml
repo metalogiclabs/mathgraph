@@ -11,12 +11,14 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
+mathgraph-source = "mathgraph_check.source:main"
 mathgraph-sparse = "mathgraph_check.sparse:main"
 mathgraph-infer = "mathgraph_check.infer:main"
 mathgraph-next = "mathgraph_check.next_experiment:main"
 mathgraph-assure = "mathgraph_check.codex_hook:main"
 
 [project.optional-dependencies]
+source = ["pycparser>=2.22,<4"]
 dev = ["pytest>=8.0", "jsonschema>=4.26.0"]
 sair = ["numpy>=1.24", "pandas>=2.0"]
 plots = ["matplotlib>=3.7"]
