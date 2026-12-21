@@ -22,32 +22,34 @@ set_option maxHeartbeats 4000000
 theorem closed : states.all (fun s => old.all (fun op => states.contains (s.map op))) = true := by
   decide +kernel
 theorem impossible : states.all (fun s => !(fits s)) = true := by decide +kernel
-inductive Reach : State → Prop where
-  | seed : Reach start
-  | step {s : State} (f : W → W) : Reach s → f ∈ old → Reach (s.map f)
-theorem invariant {s : State} (h : Reach s) : s ∈ states := by
+inductive Reach (ops : List (W → W)) : State → Prop where
+  | seed : Reach ops start
+  | step {s : State} (f : W → W) : Reach ops s → f ∈ ops → Reach ops (s.map f)
+theorem invariant {s : State} (h : Reach old s) : s ∈ states := by
   induction h with
   | seed => simp [states, start]
   | step f _ hf ih =>
     have t := List.all_eq_true.mp (List.all_eq_true.mp closed _ ih) f hf
     simpa using t
-theorem no_old {s : State} (h : Reach s) : fits s = false := by
+theorem no_old {s : State} (h : Reach old s) : fits s = false := by
   have t := List.all_eq_true.mp impossible s (invariant h)
   simpa using t
 def extra (x : W) := squash (rightS x)
 def works (ops : List (W → W)) : Prop :=
-  ∃ s, (Reach s ∨ ∃ f ∈ ops, s = start.map f) ∧ fits s = true
+  ∃ s, Reach (ops ++ old) s ∧ fits s = true
 theorem minimum : works [extra] ∧ ∀ ops, works ops → 1 ≤ ops.length := by
   constructor
-  · exact ⟨start.map extra, Or.inr ⟨extra, by simp, rfl⟩, by decide⟩
+  · exact ⟨start.map extra, Reach.step extra Reach.seed (by simp), by decide⟩
   · intro ops h
     cases ops with
     | nil =>
       obtain ⟨s, h, ok⟩ := h
-      simp at h
-      have := no_old h
-      simp_all
+      have bad : fits s = false := no_old h
+      rw [bad] at ok
+      contradiction
     | cons => simp
+theorem fifth : extra [0,0,1] = extra [0,1] ∧ extra [0,1] ≠ extra [1] := by decide
+#print axioms fifth
 #print axioms minimum
 #print axioms no_old
 end Grammar
