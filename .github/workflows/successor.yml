@@ -1,0 +1,40 @@
+name: Successor replay
+on:
+  push:
+    branches: [devin/recursive-20261222]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cold:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install .
+          cd research/successor
+          python build.py | cmp programs.json -
+          python reference.py | cmp reference.json -
+          echo '[["QD"],[[1,2,6,24,120]],1]' | mathgraph-successor | grep -Fx '[[720]]'
+          python -m pip uninstall -y mathgraph
+          cd ../..
+          rm mathgraph_check/recursive.py mathgraph_check/recursive_vm.py research/successor/build.py
+          cd research/successor
+          python -SB draw.py 91379aa1ea0835d65e369aa1a4c0b4be4003f5a8 | cmp forecast.json -
+          python -SB score.py
+      - run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          cd research/successor
+          export LEAN_PATH=.
+          for f in Replay Blind; do
+            ~/.elan/bin/lean -DwarningAsError=true -o "$f.olean" "$f.lean"
+          done
+          test "$(grep -c '^theorem generation' Blind.lean)" = 192
+      - uses: actions/upload-artifact@v4
+        with:
+          name: successor-certificates
+          path: research/successor/*.lean
