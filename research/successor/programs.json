@@ -1,0 +1,143 @@
+{
+  "inherit": [
+    {
+      "code": [
+        "QD"
+      ],
+      "proposals": [
+        "DD",
+        "DQ",
+        "QD",
+        "QQ"
+      ]
+    },
+    {
+      "code": [
+        "QD",
+        "QDD"
+      ],
+      "proposals": [
+        "QDD",
+        "QDQ",
+        "DQD",
+        "QQD"
+      ]
+    },
+    {
+      "code": [
+        "QD",
+        "QDD",
+        "DQDD"
+      ],
+      "proposals": [
+        "QDDD",
+        "QDDQ",
+        "DQDD",
+        "QQDD"
+      ]
+    }
+  ],
+  "uniform": [
+    {
+      "code": [
+        "QD"
+      ],
+      "proposals": [
+        "QQ",
+        "QD",
+        "DQ",
+        "DD"
+      ]
+    },
+    {
+      "code": [
+        "QD",
+        "QDD"
+      ],
+      "proposals": [
+        "QDD",
+        "DDD",
+        "QDQ",
+        "QQQ"
+      ]
+    },
+    {
+      "code": [
+        "QD",
+        "QDD"
+      ],
+      "proposals": [
+        "QDQD",
+        "DQDQ",
+        "DDQD",
+        "QDQQ"
+      ]
+    }
+  ],
+  "restart": [
+    {
+      "code": [
+        "QD"
+      ],
+      "proposals": [
+        "DD",
+        "DQ",
+        "QD",
+        "QQ"
+      ]
+    },
+    {
+      "code": [],
+      "proposals": [
+        "DDD",
+        "DDQ",
+        "DQD",
+        "DQQ"
+      ]
+    },
+    {
+      "code": [],
+      "proposals": [
+        "DDDD",
+        "DDDQ",
+        "DDQD",
+        "DDQQ"
+      ]
+    }
+  ],
+  "retained": [
+    {
+      "code": [
+        "QD"
+      ],
+      "proposals": [
+        "DD",
+        "DQ",
+        "QD",
+        "QQ"
+      ]
+    },
+    {
+      "code": [
+        "QD"
+      ],
+      "proposals": [
+        "DDD",
+        "DDQ",
+        "DQD",
+        "DQQ"
+      ]
+    },
+    {
+      "code": [
+        "QD"
+      ],
+      "proposals": [
+        "DDDD",
+        "DDDQ",
+        "DDQD",
+        "DDQQ"
+      ]
+    }
+  ]
+}

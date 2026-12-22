@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
+mathgraph-successor = "mathgraph_check.successor:main"
 mathgraph-recursive = "mathgraph_check.recursive:main"
 mathgraph-frontier = "mathgraph_check.frontier:main"
 mathgraph-vocabulary = "mathgraph_check.vocabulary:main"
