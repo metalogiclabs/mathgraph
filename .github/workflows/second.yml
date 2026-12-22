@@ -21,9 +21,11 @@ jobs:
           python isolate.py
           git diff --exit-code -- observations.json results.json pathChild.json
           python audit.py
+          python literal.py
+          git diff --exit-code -- Literals.lean
           python verify.py
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
           export LEAN_PATH=.
-          for f in Replay Generated Child Composition; do
+          for f in Direct Literals Replay Generated Child Composition; do
             ~/.elan/bin/lean -DwarningAsError=true -o "$f.olean" "$f.lean"
           done
