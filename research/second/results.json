@@ -1,0 +1,1 @@
+{"path": {"alphabet": ["0", "1", "2"], "info": {"compatible": 9, "minima": 1, "partitions": 5, "tested": 4096, "width": 2}, "maps": ["033213", "320331"]}, "text": {"alphabet": ["0", "1", "2", "3", "4", "5"], "info": {"compatible": 0, "partitions": 0, "tested": 46656}, "maps": []}}
