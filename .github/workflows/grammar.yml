@@ -23,8 +23,9 @@ jobs:
           python emit.py
           git diff --exit-code -- path.json text.json Generated.lean
           python blind.py
+          python controls.py
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
           export LEAN_PATH=.
-          for f in Limit Replay Generated; do
+          for f in Limit Replay Generated Growth; do
             ~/.elan/bin/lean -DwarningAsError=true -o "$f.olean" "$f.lean"
           done

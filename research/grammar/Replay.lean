@@ -1,4 +1,4 @@
-import Std
+import Init
 namespace Synth
 abbrev W := List Nat
 abbrev Graph := List (List (Option Nat))
@@ -104,7 +104,7 @@ theorem sound (g : Graph) (t : Table) (init : W) (suf : List W) (ns : List Node)
         · simp [run,comp,er,e2]
         · exact (chunks g o z _ dest).trans e3
         · simp [eq,List.append_assoc,e4]
-        · simp [ref,eq,List.append_assoc,e5,e2]
+        · simp only [ref,eq,List.append_assoc,e5,e2]
   obtain ⟨n,hn,o,_,comp,dest,_,eq⟩ := aux
   constructor
   · simp [emit,comp,eq]

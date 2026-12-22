@@ -1,4 +1,4 @@
-import Std
+import Init
 namespace Bound
 def bits : Nat → List (List Bool)
   | 0 => [[]]
