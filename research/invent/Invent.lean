@@ -75,3 +75,23 @@ theorem normal (f : Fin k → Op) (h : closed f) (w : Word k) :
   exact aux w.length w (Nat.le_refl _)
 #print axioms normal
 end Invent
+
+namespace Invent
+def identityOp : Op := ⟨1,0,0,1,0,0⟩
+def compileOps : List Op → Op
+  | [] => identityOp
+  | a::xs => mul a (compileOps xs)
+theorem expands (ops : List Op) (p : Int × Int) :
+    applyOp (compileOps ops) p = ops.foldr applyOp p := by
+  induction ops with
+  | nil => simp [compileOps,applyOp,identityOp]
+  | cons a xs ih => rw [compileOps,composition,ih]; rfl
+
+-- Local replacement is sound under any surrounding point transformations.
+theorem contextual (before after : List Op) (b a c d : Op)
+    (h : mul b a = mul c d) (p : Int × Int) :
+    (before ++ [b,a] ++ after).foldr applyOp p =
+    (before ++ [c,d] ++ after).foldr applyOp p := by
+  simp only [List.foldr_append,List.foldr_cons,List.foldr_nil,← composition,h]
+#print axioms contextual
+end Invent
