@@ -18,6 +18,7 @@ jobs:
           python -m pip install .
           cd research/recursive
           time python trial.py
+          python cost.py
           python -ISB audit.py
       - run: |
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
