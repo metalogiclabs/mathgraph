@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
+mathgraph-recursive = "mathgraph_check.recursive:main"
 mathgraph-frontier = "mathgraph_check.frontier:main"
 mathgraph-vocabulary = "mathgraph_check.vocabulary:main"
 mathgraph-language = "mathgraph_check.language:main"
@@ -37,3 +38,4 @@ mathgraph_check = ["data/*.json", "data/nyx/*.rs", "data/nyx/*.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests", "competitions/sair_stage2/tests"]
 pythonpath = ["."]
+
