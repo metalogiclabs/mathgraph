@@ -30,14 +30,18 @@ theorem update (t : Table) (first : W) (last : List W) (ns : List Node) (x : Nat
       · simp [hz]
     | cons a w =>
       have ha := hw.1 a (by simp)
-      have ht : ∀ b ∈ w, b < 3 := fun b hb => hw.1 b (by simp [hb])
+
       have hs := casesOk ⟨a,ha⟩
       simp only [ref,List.reverse_append,List.reverse_reverse,hs]
       split
-      · simp [ha,ht]
+      · exact hw.1
       · split
-        · exact ht
-        · simp [ha,ht]; omega
+        · exact fun b hb => hw.1 b (List.mem_cons.mpr (Or.inr hb))
+        · intro b hb
+          change b ∈ x :: a :: w at hb
+          rcases List.mem_cons.mp hb with h | h
+          · omega
+          · exact hw.1 b h
   · intro input
     cases w with
     | nil =>
