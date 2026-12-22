@@ -1,0 +1,29 @@
+name: Second generation
+on:
+  push:
+    branches: [devin/second-20261222]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install prompt_toolkit==3.0.53
+          cd research/second
+          sha256sum -c freeze
+          for f in vm.py path.json text.json Replay.lean Generated.lean; do cmp "$f" "../grammar/$f"; done
+          python acquire.py live
+          python isolate.py
+          git diff --exit-code -- observations.json results.json pathChild.json
+          python audit.py
+          python verify.py
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          export LEAN_PATH=.
+          for f in Replay Generated Child Composition; do
+            ~/.elan/bin/lean -DwarningAsError=true -o "$f.olean" "$f.lean"
+          done
