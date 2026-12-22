@@ -1,0 +1,30 @@
+name: Grammar induction
+on:
+  push:
+    branches: [devin/grammar-20261222]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd research/grammar
+          sha256sum -c freeze
+          python dev.py
+          python train.py
+          python emit.py
+          git diff --exit-code -- path.json text.json Generated.lean
+          python blind.py
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          export LEAN_PATH=.
+          for f in Limit Replay Generated; do
+            ~/.elan/bin/lean -DwarningAsError=true -o "$f.olean" "$f.lean"
+          done
