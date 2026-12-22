@@ -1,0 +1,32 @@
+name: Reflective replay
+on:
+  push:
+    branches: [devin/reflect-20261222]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          cd research/reflect
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          ~/.elan/bin/lean -DwarningAsError=true Law.lean
+  cold:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install numpy==2.3.5 scipy==1.17.0 scikit-learn==1.8.0
+          cd research/reflect
+          sha256sum -c freeze
+          python search.py
+          python compile.py
+          sha256sum -c freeze
+          python produce.py
+          git diff --exit-code -- distance.json tensor.json features.json negative.json
+          python check.py
