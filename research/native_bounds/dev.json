@@ -1,0 +1,27 @@
+[
+  [
+    [
+      "imull $9,%eax",
+      "addl %esi,%eax",
+      "addl $5,%eax",
+      "andl $3,%eax"
+    ],
+    [
+      "xorl $2,%eax",
+      "andl $2,%eax"
+    ]
+  ],
+  [
+    [
+      "shrl $1,%eax",
+      "addl %esi,%eax",
+      "imull $3,%eax",
+      "xorl $5,%eax",
+      "andl $7,%eax"
+    ],
+    [
+      "xorl $2,%eax",
+      "andl $2,%eax"
+    ]
+  ]
+]

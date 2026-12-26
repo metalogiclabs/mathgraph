@@ -1,0 +1,1 @@
+Two development cases precede blind transfer. Use draw.js with the SHA of the first green frozen development pipeline for 24 fresh programs. No learner retuning, no dropped failures. Require independent clang++ replay through length 16 excluding queried inputs, long controls and Lean universal equivalence per image.
