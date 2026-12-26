@@ -71,3 +71,78 @@ theorem counterexample_refutes (observe : W → E) (loss : W → A → Nat)
 #print axioms counterexample_refutes
 
 end ConsequenceFrontier
+
+namespace ConsequenceFrontier
+
+/-- The expanded numerical model has these three action menus in one fiber.
+    Pairwise agreement does not give a common loss-bounded action. -/
+inductive Exposure where
+  | ordinary | criticalPositive | criticalNegative
+  deriving DecidableEq
+
+inductive Decision where
+  | negative | positive | defer
+  deriving DecidableEq
+
+def loss3 : Exposure → Decision → Nat
+  | .ordinary, .negative => 0
+  | .ordinary, .positive => 1
+  | .ordinary, .defer => 10
+  | .criticalPositive, .negative => 100
+  | .criticalPositive, .positive => 0
+  | .criticalPositive, .defer => 5
+  | .criticalNegative, .negative => 0
+  | .criticalNegative, .positive => 100
+  | .criticalNegative, .defer => 5
+
+theorem every_pair_feasible (x y : Exposure) :
+    ∃ a : Decision, loss3 x a ≤ 5 ∧ loss3 y a ≤ 5 := by
+  cases x <;> cases y <;>
+    first
+    | exact ⟨.negative, by decide, by decide⟩
+    | exact ⟨.positive, by decide, by decide⟩
+    | exact ⟨.defer, by decide, by decide⟩
+
+theorem triple_infeasible :
+    ¬ ∃ policy : Unit → Decision, Bounded (fun _ : Exposure => ()) loss3 5 policy := by
+  intro ⟨policy, h⟩
+  cases hp : policy () with
+  | negative =>
+    have h' := h .criticalPositive
+    change loss3 .criticalPositive (policy ()) ≤ 5 at h'
+    simp [hp, loss3] at h'
+  | positive =>
+    have h' := h .criticalNegative
+    change loss3 .criticalNegative (policy ()) ≤ 5 at h'
+    simp [hp, loss3] at h'
+  | defer =>
+    have h' := h .ordinary
+    change loss3 .ordinary (policy ()) ≤ 5 at h'
+    simp [hp, loss3] at h'
+
+def criticalBit : Exposure → Bool
+  | .ordinary => false
+  | _ => true
+
+def truthBit : Exposure → Bool
+  | .criticalPositive => true
+  | _ => false
+
+/-- One trusted criticality bit restores the loss bound despite the collision. -/
+theorem criticality_bit_suffices :
+    Bounded criticalBit loss3 5 (fun b => if b then .defer else .negative) := by
+  intro w
+  cases w <;> decide
+
+/-- Alternatively, one independently certified decision bit restores zero loss. -/
+theorem decision_bit_suffices :
+    Bounded truthBit loss3 0 (fun b => if b then .positive else .negative) := by
+  intro w
+  cases w <;> decide
+
+#print axioms every_pair_feasible
+#print axioms triple_infeasible
+#print axioms criticality_bit_suffices
+#print axioms decision_bit_suffices
+
+end ConsequenceFrontier
