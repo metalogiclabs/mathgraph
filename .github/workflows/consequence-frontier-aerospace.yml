@@ -4,6 +4,7 @@ on:
     branches: [research/consequence-frontier-20261227]
     paths:
       - 'research/consequence-frontier/aerospace_transfer.py'
+      - 'research/consequence-frontier/aerospace_certificate.py'
       - '.github/workflows/consequence-frontier-aerospace.yml'
   workflow_dispatch:
 permissions:
@@ -36,6 +37,14 @@ jobs:
           cd research/consequence-frontier
           set -o pipefail
           python3 aerospace_transfer.py "$RUNNER_TEMP/transfer" | tee transfer-summary.txt
+      - name: Kernel-check exact finite tables and safety-progress obstruction
+        run: |
+          cd research/consequence-frontier
+          python3 aerospace_certificate.py
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          set -o pipefail
+          "$HOME/.elan/bin/lean" AerospaceCertificate.lean | tee transfer-lean.txt
+          ! grep -q sorryAx transfer-lean.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -43,4 +52,6 @@ jobs:
           path: |
             research/consequence-frontier/transfer-result.json
             research/consequence-frontier/transfer-summary.txt
+            research/consequence-frontier/AerospaceCertificate.lean
+            research/consequence-frontier/transfer-lean.txt
           if-no-files-found: error
