@@ -1,0 +1,27 @@
+name: Native bound certificates
+on:
+  push:
+    branches: [research/native-state-bounds]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: research/native_bounds
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare Lean 4.19.0
+        run: |
+          set -eo pipefail
+          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst | tar --zstd -x -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/lean-4.19.0-linux/bin" >> "$GITHUB_PATH"
+      - name: Check native semantics and transfer
+        run: bash run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-evidence
+          path: research/native_bounds/out
