@@ -21,6 +21,7 @@ function build(id,ops,cc){
 }
 function one(id,ops){
   const {image,exe}=build(id,ops,'g++')
+  console.log('bytes',id,image.map(x=>Buffer.from(x).toString('hex')).join(' '))
   const raw=derive(image)
   // The learner has no access to the machine rows or generator.
   const batch=run(exe,['12'])

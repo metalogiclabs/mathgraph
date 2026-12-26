@@ -14,6 +14,7 @@ def body (x bit : Nat) : Bytes → Option Nat
   | 131 :: 192 :: k :: rest => if k < 128 then body (low (x+k)) bit rest else none
   | 131 :: 224 :: k :: rest => if k < 128 then body (x &&& k) bit rest else none
   | 131 :: 240 :: k :: rest => if k < 128 then body (x ^^^ k) bit rest else none
+  | 209 :: 232 :: rest => body (x >>> 1) bit rest
   | 193 :: 232 :: k :: rest => if k < 32 then body (x >>> k) bit rest else none
   | _ => none
 
