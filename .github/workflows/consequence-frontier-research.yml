@@ -1,0 +1,52 @@
+name: Consequence Frontier research qualification
+on:
+  push:
+    branches: [research/consequence-frontier-20261227]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  numeric:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: research/consequence-frontier
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile alternate native evaluator
+        run: cc -std=c11 -O2 -Wall -Wextra -Werror -fno-fast-math -ffp-contract=off native.c -o native
+      - name: Frozen runner-seeded transfer
+        run: |
+          set -o pipefail
+          python3 frontier.py --seed "$GITHUB_RUN_ID" --native ./native | tee result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consequence-frontier-${{ matrix.os }}
+          path: research/consequence-frontier/result.json
+  lean:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: research/consequence-frontier
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install exact Lean
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+      - name: Verify theorems and axioms
+        run: |
+          set -o pipefail
+          "$HOME/.elan/bin/lean" --version
+          "$HOME/.elan/bin/lean" Frontier.lean | tee lean.txt
+          ! grep -q sorryAx lean.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consequence-frontier-lean
+          path: research/consequence-frontier/lean.txt
