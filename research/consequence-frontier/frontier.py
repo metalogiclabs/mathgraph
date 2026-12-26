@@ -32,7 +32,7 @@ def row(case):
     assert truth == other
     return dict(native=native, alternate=alternate,
                 critical_flag=int(case.flag), truth=truth,
-                severity=100 if case.critical else 1,
+                reference_bit=other, severity=100 if case.critical else 1,
                 fallback=5 if case.critical else 10, family=case.family)
 
 def loss(r, action):
@@ -138,6 +138,46 @@ def finite_check(seed):
             assert d["worst" if obj == "worst" else "total"] == independent_optimum(rows, obj)
     return 200
 
+
+def repair_audit(rows, bound=5):
+    """Audits expanded model, not the original frozen transfer result.
+
+    Intersect action menus and retain a smallest unsplittable subset.
+    The extra reference bit is independently computed, but its acquisition
+    cost is NOT measured and it is not an equal-budget baseline.
+    """
+    menu = SENSORS
+    fibers = groups(rows, menu)
+    smallest = None
+    for observed, rs in fibers.items():
+        representatives = {}
+        for r in rs:
+            allowed = frozenset(a for a in ACTIONS if loss(r, a) <= bound)
+            representatives.setdefault(allowed, r)
+        for size in range(1, len(representatives) + 1):
+            for subset in combinations(representatives, size):
+                if not set.intersection(*(set(s) for s in subset)):
+                    candidate = (size, observed, [
+                        dict(allowed=sorted(s), row=representatives[s]) for s in subset])
+                    if smallest is None or size < smallest[0]:
+                        smallest = candidate
+            if smallest is not None and smallest[0] <= size:
+                break
+    assert smallest is not None
+    size, observed, witness = smallest
+    # Check minimality on this concrete witness without using the search.
+    assert all(set.intersection(*(set(w["allowed"]) for j, w in enumerate(witness) if j != i))
+               for i in range(size))
+    exact_worst = max(min(max(loss(r, a) for r in rs) for a in ACTIONS)
+                      for rs in fibers.values())
+    # The added bit is measured by Decimal, scored against Fraction.
+    exact_losses = [loss(r, r["reference_bit"]) for r in rows]
+    return dict(original_menu=list(menu), bound=bound, smallest_blocker=size,
+                common_observation=observed, witness=witness,
+                best_possible_worst_with_original_menu=exact_worst,
+                added_reference_bit_worst=max(exact_losses),
+                additional_binary_labels_minimum=1 if exact_worst > bound and max(exact_losses) <= bound else None)
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--seed", type=int, required=True)
@@ -171,6 +211,7 @@ def main():
         and report["methods"]["worst"]["holdout"]["high_errors"] == 0)
     report["model_expansion_gate"] = (
         report["methods"]["worst"]["expanded"]["worst"] <= report["methods"]["worst"]["train"]["worst"])
+    report["expanded_repair_audit"] = repair_audit(tr + ho + oo)
     print(json.dumps(report, indent=2, sort_keys=True))
 
 if __name__ == "__main__":
