@@ -1,0 +1,41 @@
+name: Consequence Frontier fresh ANISE independent audit
+on:
+  push:
+    branches: [research/consequence-frontier-20261227]
+    paths:
+      - 'research/consequence-frontier/fresh_anise_audit.py'
+      - '.github/workflows/consequence-frontier-fresh-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recheck raw artifact and exact arithmetic
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api /repos/metalogiclabs/mathgraph/actions/artifacts/17921941110/zip > "$RUNNER_TEMP/fresh.zip"
+          cd research/consequence-frontier
+          python3 fresh_anise_audit.py "$RUNNER_TEMP/fresh.zip"
+      - name: Kernel-check new holdout table
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          cd research/consequence-frontier
+          set -o pipefail
+          "$HOME/.elan/bin/lean" FreshCertificate.lean | tee fresh-lean.txt
+          ! grep -q sorryAx fresh-lean.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consequence-fresh-anise-independent-audit
+          path: |
+            research/consequence-frontier/fresh-audit.json
+            research/consequence-frontier/FreshCertificate.lean
+            research/consequence-frontier/fresh-lean.txt
+          if-no-files-found: error
