@@ -23,6 +23,7 @@ jobs:
         run: |
           node draw.js e1199cbe497c1bd19f012f9c9146c8de4d0fde72 > out-panel.json
           bash run.sh out-panel.json
+          bash audit.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
