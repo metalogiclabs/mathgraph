@@ -1,7 +1,7 @@
 name: Native bound certificates
 on:
   push:
-    branches: [research/native-state-bounds]
+    branches: ["research/native-state-bounds"]
 permissions:
   contents: read
 jobs:
@@ -13,6 +13,7 @@ jobs:
         working-directory: research/native_bounds
     steps:
       - uses: actions/checkout@v4
+      - run: uname -m
       - name: Prepare Lean 4.19.0
         run: |
           set -eo pipefail
