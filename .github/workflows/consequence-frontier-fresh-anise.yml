@@ -1,0 +1,39 @@
+name: Consequence Frontier fresh ANISE native input holdout
+on:
+  push:
+    branches: [research/consequence-frontier-20261227]
+    paths:
+      - 'research/consequence-frontier/fresh_anise.py'
+      - '.github/workflows/consequence-frontier-fresh-anise.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TARGET_DIR: /tmp/consequence-anise-target
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recover exactly the previously qualified instrument and native source
+        run: |
+          git fetch --no-tags --depth=1 origin b9472ffdbe4d29a1777294c9373e37601e83ebc0
+          git show b9472ffdbe4d29a1777294c9373e37601e83ebc0:examples/aerospace_change/probe.rs > "$RUNNER_TEMP/probe.rs"
+          git show b9472ffdbe4d29a1777294c9373e37601e83ebc0:examples/aerospace_change/Cargo.lock > "$RUNNER_TEMP/Cargo.lock"
+          git clone --filter=blob:none --no-checkout https://github.com/nyx-space/anise.git "$RUNNER_TEMP/anise"
+          git -C "$RUNNER_TEMP/anise" fetch origin d9c5b467ffa4f4bd25b173df38227479ae4c72f6 d677715f3827dddf07f6bf7c64a6c49b6c998621
+          rustup toolchain install 1.100.1 --profile minimal
+      - name: Native runner-seeded holdout
+        run: |
+          python3 research/consequence-frontier/fresh_anise.py --seed "$GITHUB_RUN_ID" --source "$RUNNER_TEMP/anise" --probe "$RUNNER_TEMP/probe.rs" --lock "$RUNNER_TEMP/Cargo.lock" --out "$RUNNER_TEMP/fresh-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consequence-fresh-anise
+          path: ${{ runner.temp }}/fresh-evidence
+          if-no-files-found: error
