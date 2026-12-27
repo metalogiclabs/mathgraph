@@ -1,4 +1,7 @@
-import Mathlib
+import Mathlib.Data.Real.Sqrt
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
 
 namespace WeightedMoment
 
