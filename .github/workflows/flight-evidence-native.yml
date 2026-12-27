@@ -1,0 +1,36 @@
+name: Flight evidence native replay
+on:
+  push:
+    branches: ['research/flight-evidence-native-20261228']
+    paths:
+      - 'research/flight-evidence-native/**'
+      - '.github/workflows/flight-evidence-native.yml'
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install independent parser libraries and browser harness
+        run: |
+          python -m pip install pymavlink pyulog playwright
+          python -m pip freeze
+          python -m playwright install --with-deps chromium
+      - name: Replay both public native logs and compare every demonstrator record
+        run: python research/flight-evidence-native/qualify.py
+      - name: Verify interactive evidence and render desktop/mobile snapshots
+        run: python research/flight-evidence-native/browser_test.py
+      - name: Preserve qualification receipts and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flight-evidence-native
+          path: flight-evidence-results/
+          if-no-files-found: warn

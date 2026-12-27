@@ -1,0 +1,430 @@
+{
+  "status": "WARRANTED_BOUNDED",
+  "scope": "Numeric direction separation on recorded estimated/reference headings, not actual physical attitude or operational safety ",
+  "date": "2026-12-28",
+  "freeze": {
+    "version": "yaw-evidence-v1",
+    "discovery": "dronekit/dronekit-la-testdata log171.bin git blob e154767fed7c3fc7a3903becf35918c887364ed3",
+    "holdout": "PX4/pyulog test/sample_log_small.ulg git blob d08ba65969f96957e5c018ea2e9b3f5789c621a6 (first retrieved before discovery, not decoded before rule freeze)",
+    "rule": "For finite angle pairs in degrees from source-native scalar or quaternion yaw, linear=abs(measurement-reference), principal=abs(((measurement-reference+180)%360+360)%360-180); distinguish when linear>180. No safety threshold, no error cause. Quaternion yaw uses atan2(2(wz+xy),1-2(y²+z²)) after unit normalization. PX4 align each measured sample to most recent valid setpoint at or before same boot timestamp, at most 100 ms old; missing/future/invalid data UNKNOWN. No change of native signed convention. Exclude unsupported rows; report all counts and hits.",
+    "oracle": "Angle between two unit direction vectors via atan2(abs(cross),dot), independent of modular arithmetic; compare within 1e-8 degrees. Additional metamorphic checks independently add +/-360° to either scalar and compare invariant principal distance.",
+    "qualification": "ArduPilot discovery only; PX4 archive holdout, not independent human/lab; same-author separate checker. Need identify actual vehicle/flight provenance.",
+    "followup": "After zero branch-cut hits in first fixed holdout, run same rule unchanged on canonical test/sample.ulg (pre-existing archive). Follow-up is not original blind panel; report separately and do not tune.",
+    "more": "After first two PX4 logs had no hits, expanded to every remaining .ulg fixture from the same directory. All results retained, duplicates tracked, fixed rule unchanged.",
+    "bwsi": "External holdout after fixture panel, selected by documented real test flight provenance (BWSI-UAV/laboratory), not by heading outcomes. Same rule, no tuning."
+  },
+  "primarySources": [
+    {
+      "key": "dronekit/dronekit-la-testdata:log171.bin",
+      "sha": "e154767fed7c3fc7a3903becf35918c887364ed3",
+      "actual": "e154767fed7c3fc7a3903becf35918c887364ed3",
+      "bytes": 2981888,
+      "match": true,
+      "url": "https://github.com/dronekit/dronekit-la-testdata/blob/master/log171.bin"
+    },
+    {
+      "key": "BWSI-UAV/laboratory:flight_log_analysis/example_flight_log.ulg",
+      "sha": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+      "actual": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+      "bytes": 7776436,
+      "match": true,
+      "url": "https://github.com/BWSI-UAV/laboratory/blob/master/flight_log_analysis/example_flight_log.ulg"
+    }
+  ],
+  "fixtureSources": [
+    {
+      "key": "PX4/pyulog:test/sample_log_small.ulg",
+      "sha": "d08ba65969f96957e5c018ea2e9b3f5789c621a6",
+      "actual": "d08ba65969f96957e5c018ea2e9b3f5789c621a6",
+      "bytes": 921631,
+      "match": true,
+      "url": "https://github.com/PX4/pyulog/blob/main/test/sample_log_small.ulg"
+    },
+    {
+      "key": "PX4/pyulog:test/sample.ulg",
+      "sha": "d9c71bbc53e3b12c28e15440c68b358d3a6a0722",
+      "actual": "d9c71bbc53e3b12c28e15440c68b358d3a6a0722",
+      "bytes": 4053364,
+      "match": true,
+      "url": "https://github.com/PX4/pyulog/blob/main/test/sample.ulg"
+    },
+    {
+      "key": "PX4/pyulog:test/sample_appended.ulg",
+      "sha": "d1f6f2ae6864024914403c1a2070eabb53c08edc",
+      "actual": "d1f6f2ae6864024914403c1a2070eabb53c08edc",
+      "bytes": 4548191,
+      "match": true,
+      "url": "https://github.com/PX4/pyulog/blob/main/test/sample_appended.ulg"
+    },
+    {
+      "key": "PX4/pyulog:test/sample_appended_multiple.ulg",
+      "sha": "760a80ffad47ed27f5a2ffc6d006bc4fbb9be0ea",
+      "actual": "760a80ffad47ed27f5a2ffc6d006bc4fbb9be0ea",
+      "bytes": 486737,
+      "match": true,
+      "url": "https://github.com/PX4/pyulog/blob/main/test/sample_appended_multiple.ulg"
+    },
+    {
+      "key": "PX4/pyulog:test/sample_logging_tagged_and_default_params.ulg",
+      "sha": "4d8f82d9b8548528f8fa1b739917514355484fe3",
+      "actual": "4d8f82d9b8548528f8fa1b739917514355484fe3",
+      "bytes": 1942808,
+      "match": true,
+      "url": "https://github.com/PX4/pyulog/blob/main/test/sample_logging_tagged_and_default_params.ulg"
+    },
+    {
+      "key": "PX4/pyulog:test/sample_px4_events.ulg",
+      "sha": "2f5865eb34d3939731821e640919928e96068eeb",
+      "actual": "2f5865eb34d3939731821e640919928e96068eeb",
+      "bytes": 1563146,
+      "match": true,
+      "url": "https://github.com/PX4/pyulog/blob/main/test/sample_px4_events.ulg"
+    }
+  ],
+  "fixtureResults": [
+    {
+      "path": "sample_log_small.ulg",
+      "att": 1298,
+      "paired": 1269,
+      "positive": 0,
+      "excluded": 29,
+      "hardware": "CUBEPILOT_CUBEORANGE"
+    },
+    {
+      "path": "sample.ulg",
+      "att": 6461,
+      "paired": 6461,
+      "positive": 0,
+      "excluded": 0,
+      "hardware": "AUAV_X21",
+      "nonairborne": true
+    },
+    {
+      "path": "sample_appended.ulg",
+      "sha": "d1f6f2ae6864024914403c1a2070eabb53c08edc",
+      "bytes": 4548191,
+      "end": 4537653,
+      "unknown": 0,
+      "sys": "PX4",
+      "hw": "PX4FMU_V4",
+      "firmware": "f54a6c2999e1e2fcbf56dd89de06b615b4186a6e",
+      "att": 3576,
+      "sp": 3645,
+      "timesorted": true,
+      "paired": 3576,
+      "excluded": {
+        "noSetpoint": 0,
+        "stale": 0,
+        "invalid": 0
+      },
+      "hits": 0,
+      "top": [],
+      "armed": [],
+      "landed": [
+        1
+      ],
+      "armingState": [
+        0
+      ],
+      "zRange": [
+        -0.8846457600593567,
+        -0.34859490394592285
+      ]
+    },
+    {
+      "path": "sample_appended_multiple.ulg",
+      "sha": "760a80ffad47ed27f5a2ffc6d006bc4fbb9be0ea",
+      "bytes": 486737,
+      "end": 486737,
+      "unknown": 0,
+      "sys": "PX4",
+      "hw": "PX4FMU_V4PRO",
+      "firmware": "f54a6c2999e1e2fcbf56dd89de06b615b4186a6e",
+      "att": 306,
+      "sp": 306,
+      "timesorted": true,
+      "paired": 305,
+      "excluded": {
+        "noSetpoint": 1,
+        "stale": 0,
+        "invalid": 0
+      },
+      "hits": 0,
+      "top": [],
+      "armed": [],
+      "landed": [
+        1
+      ],
+      "armingState": [
+        0
+      ],
+      "zRange": [
+        -0.47461047768592834,
+        -0.232159823179245
+      ]
+    },
+    {
+      "path": "sample_logging_tagged_and_default_params.ulg",
+      "sha": "4d8f82d9b8548528f8fa1b739917514355484fe3",
+      "bytes": 1942808,
+      "end": 1942808,
+      "unknown": 0,
+      "sys": "PX4",
+      "hw": "PX4_SITL",
+      "firmware": "cea3da71130d9b61c426dfb3feef6943b78e838e",
+      "att": 1730,
+      "sp": 196,
+      "timesorted": true,
+      "paired": 1715,
+      "excluded": {
+        "noSetpoint": 15,
+        "stale": 0,
+        "invalid": 0
+      },
+      "hits": 0,
+      "top": [],
+      "armed": [
+        0
+      ],
+      "landed": [
+        1
+      ],
+      "armingState": [
+        1
+      ],
+      "zRange": [
+        -0.029285909608006477,
+        0.01079608965665102
+      ]
+    },
+    {
+      "path": "sample_px4_events.ulg",
+      "sha": "2f5865eb34d3939731821e640919928e96068eeb",
+      "bytes": 1563146,
+      "end": 1563146,
+      "unknown": 0,
+      "sys": "PX4",
+      "hw": "PX4_SITL",
+      "firmware": "cb09dde606861b90e38b1682eebd3fd91be17ab7",
+      "att": 622,
+      "sp": 624,
+      "timesorted": true,
+      "paired": 622,
+      "excluded": {
+        "noSetpoint": 0,
+        "stale": 0,
+        "invalid": 0
+      },
+      "hits": 0,
+      "top": [],
+      "armed": [
+        0,
+        1
+      ],
+      "landed": [
+        1,
+        0
+      ],
+      "armingState": [
+        1,
+        2
+      ],
+      "zRange": [
+        -2.1594645977020264,
+        0.42101868987083435
+      ]
+    }
+  ],
+  "bwsi": {
+    "sha": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+    "bytes": 7776436,
+    "end": 7776436,
+    "unknown": 0,
+    "sys": "PX4",
+    "hw": "AEROFC_V1",
+    "firmware": "9649a9d7a59e7f95b48bc8c16df4e9c027e53c1d",
+    "att": 6591,
+    "sp": 2038,
+    "timesorted": true,
+    "paired": 6317,
+    "excluded": {
+      "noSetpoint": 1,
+      "stale": 273,
+      "invalid": 0
+    },
+    "hits": 6,
+    "top": [
+      {
+        "time": 150915542,
+        "age": 67914,
+        "ref": 177.32840464709895,
+        "meas": -178.34129185463775,
+        "lin": 355.66969650173667,
+        "principal": 4.3303034982633335
+      },
+      {
+        "time": 150887400,
+        "age": 39772,
+        "ref": 177.32840464709895,
+        "meas": -176.3991734105927,
+        "lin": 353.72757805769163,
+        "principal": 6.27242194230837
+      },
+      {
+        "time": 168373181,
+        "age": 68782,
+        "ref": -177.66237247768387,
+        "meas": 174.9539786890659,
+        "lin": 352.6163511667498,
+        "principal": 7.383648833250163
+      },
+      {
+        "time": 150855510,
+        "age": 7882,
+        "ref": 177.32840464709895,
+        "meas": -174.07488206401584,
+        "lin": 351.4032867111148,
+        "principal": 8.596713288885212
+      }
+    ],
+    "armed": [],
+    "landed": [
+      1,
+      0
+    ],
+    "armingState": [
+      1,
+      2
+    ],
+    "zRange": [
+      -0.9645006656646729,
+      0.46078190207481384
+    ],
+    "formats": {
+      "vehicle_attitude_setpoint": "uint64_t timestamp;float roll_body;float pitch_body;float yaw_body;float yaw_sp_move_rate;float[4] q_d;float thrust;float landing_gear;bool q_d_valid;bool roll_reset_integral;bool pitch_reset_integral;bool yaw_reset_integral;bool fw_control_yaw;bool disable_mc_yaw_control;bool apply_flaps;uint8_t[1] _padding0;",
+      "vehicle_attitude": "uint64_t timestamp;float rollspeed;float pitchspeed;float yawspeed;float[4] q;float[4] delta_q_reset;uint8_t quat_reset_counter;uint8_t[3] _padding0;"
+    }
+  },
+  "check": {
+    "results": {
+      "ArduPilot": {
+        "rows": 2383,
+        "offsetDecoderAgrees": true
+      },
+      "PX4": {
+        "rows": 6317,
+        "excluded": 274,
+        "offsetDecoderAgrees": true
+      }
+    },
+    "primaryRows": 8700,
+    "oracleFail": 0,
+    "maxErrDeg": 1.3340717419652037e-13,
+    "metamorphicChecks": 78300,
+    "metamorphicFail": 0,
+    "fixtureChecks": 13948,
+    "fixtureFail": 0,
+    "arduHits": 1,
+    "px4Hits": 6
+  },
+  "witnessesAndControls": [
+    {
+      "stack": "ArduPilot",
+      "seconds": 181.081,
+      "ref": 0.02,
+      "meas": 359.74,
+      "age": null,
+      "source": "https://github.com/dronekit/dronekit-la-testdata/blob/master/log171.bin",
+      "blob": "e154767fed7c3fc7a3903becf35918c887364ed3",
+      "kind": "Witness"
+    },
+    {
+      "stack": "PX4",
+      "seconds": 150.85551,
+      "ref": 177.32840464709895,
+      "meas": -174.07488206401584,
+      "age": 7.882,
+      "source": "https://github.com/BWSI-UAV/laboratory/blob/master/flight_log_analysis/example_flight_log.ulg",
+      "blob": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+      "kind": "Witness"
+    },
+    {
+      "stack": "PX4",
+      "seconds": 150.8874,
+      "ref": 177.32840464709895,
+      "meas": -176.3991734105927,
+      "age": 39.772,
+      "source": "https://github.com/BWSI-UAV/laboratory/blob/master/flight_log_analysis/example_flight_log.ulg",
+      "blob": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+      "kind": "Witness"
+    },
+    {
+      "stack": "PX4",
+      "seconds": 150.915542,
+      "ref": 177.32840464709895,
+      "meas": -178.34129185463775,
+      "age": 67.914,
+      "source": "https://github.com/BWSI-UAV/laboratory/blob/master/flight_log_analysis/example_flight_log.ulg",
+      "blob": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+      "kind": "Witness"
+    },
+    {
+      "stack": "PX4",
+      "seconds": 168.312174,
+      "ref": -177.66237247768387,
+      "meas": 169.90424233492377,
+      "age": 7.775,
+      "source": "https://github.com/BWSI-UAV/laboratory/blob/master/flight_log_analysis/example_flight_log.ulg",
+      "blob": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+      "kind": "Witness"
+    },
+    {
+      "stack": "PX4",
+      "seconds": 168.344303,
+      "ref": -177.66237247768387,
+      "meas": 172.57647223703714,
+      "age": 39.904,
+      "source": "https://github.com/BWSI-UAV/laboratory/blob/master/flight_log_analysis/example_flight_log.ulg",
+      "blob": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+      "kind": "Witness"
+    },
+    {
+      "stack": "PX4",
+      "seconds": 168.373181,
+      "ref": -177.66237247768387,
+      "meas": 174.9539786890659,
+      "age": 68.782,
+      "source": "https://github.com/BWSI-UAV/laboratory/blob/master/flight_log_analysis/example_flight_log.ulg",
+      "blob": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+      "kind": "Witness"
+    },
+    {
+      "stack": "ArduPilot",
+      "seconds": 181.181,
+      "ref": 2.29,
+      "meas": 2.02,
+      "age": null,
+      "source": "https://github.com/dronekit/dronekit-la-testdata/blob/master/log171.bin",
+      "blob": "e154767fed7c3fc7a3903becf35918c887364ed3",
+      "kind": "Observed control"
+    },
+    {
+      "stack": "PX4",
+      "seconds": 150.947508,
+      "ref": 177.32840464709895,
+      "meas": 179.3552638820739,
+      "age": 99.88,
+      "source": "https://github.com/BWSI-UAV/laboratory/blob/master/flight_log_analysis/example_flight_log.ulg",
+      "blob": "693bb93a88299e3cc91eec4c3116843aee3c87c5",
+      "kind": "Observed control"
+    }
+  ],
+  "limitations": [
+    "Session tool execution; local executor unavailable, no official pyulog/pymavlink replay or outside laboratory check.",
+    "The primary raw decoders used different extraction strategies; geometric oracle and equivalent-angle checks independent of modular calculation, same author.",
+    "PX4 test library includes simulation and ground records; sample_appended first section partially traversed, trailing region not scored. Fixture pairs not independent flights. Negative fixture results retained.",
+    "Source validity and estimates not a proof of physical accuracy. Yaw is coordinate-dependent; avoid interpreting Euler yaw at singular attitude or as full 3D attitude distance.",
+    "The 100 ms maximum preceding PX4 setpoint age is a fixed operational pairing assumption, not a demonstrated safety or dynamics threshold.",
+    "No alleged defect in existing autopilots or Adonis's products, no novelty claim for standard circular-angle mathematics and no deployment or live control."
+  ]
+}

@@ -1,0 +1,5 @@
+# MathGraph — Flight Evidence (research-only)
+Records from two public archived logs are used to demonstrate the distinction between ordinary scalar subtraction and circular heading separation. This is a numerical observation, not an assessment of safety, physical heading truth, or a claim of a defect in software. The circular-angle calculation is standard mathematics. The first demonstration used binary decoding and a separate field-offset oracle.
+
+## Replay
+Install `pymavlink pyulog playwright` and Chromium (`python -m playwright install chromium`), then run `python qualify.py` followed by `python browser_test.py` from this directory. Scripts fetch public logs, verify exact git blob identities, and compute the frozen 100 ms preceding valid setpoint pairing without retuning. No raw logs, proprietary designs, or credentials are committed. See receipt.json for prior bounded qualification; it is not evidence of this subsequent native-library run. The workflow records dependency versions and exact numerical/browser results.
