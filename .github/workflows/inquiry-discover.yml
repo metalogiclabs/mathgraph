@@ -1,0 +1,57 @@
+name: Blind alternative and probe discovery
+on:
+  push:
+    branches: [research/minimum-inquiry-20261227]
+    paths: ['.github/workflows/inquiry-discover.yml']
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python research/inquiry/fresh.py
+          sha256sum public.json secret.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: models
+          path: public.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deployments
+          path: secret.json
+  discover:
+    needs: generate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: models
+      - run: |
+          test ! -f secret.json
+          git fetch --depth=1 origin 386373f3b9f169705760606a71d8290e5d38f30c
+          git diff --exit-code 386373f3b9f169705760606a71d8290e5d38f30c HEAD -- research/inquiry/{discover,engine}.py
+          python research/inquiry/lock.py > plans
+          sha256sum public.json plans research/inquiry/{discover,engine,domains}.py > seal
+          cat seal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frozen
+          path: |
+            plans
+            seal
+  audit:
+    needs: discover
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          sha256sum -c seal
+          node research/inquiry/discovery-check.js
+          python -c 'import json;print("RESULT seed",json.load(open("secret.json"))[0])'
+          sha256sum secret.json plans
