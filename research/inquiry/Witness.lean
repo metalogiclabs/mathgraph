@@ -22,7 +22,7 @@ theorem required :
 
 -- First panel cases 56 and 64. Check the ENTIRE residue space.
 def g := observe 43 44 46 42 43 46
-def h := observe 37 35 35 39 40 35
+def h := observe 37 39 35 39 40 35
 theorem onlyTarget43 : ∀ x : Fin 43, (g 1 x.val ≠ g 17 x.val ↔ x.val = 35) := by
   unfold g
   decide +kernel
