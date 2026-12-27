@@ -28,9 +28,13 @@ jobs:
           curl --fail --location --retry 2 --max-time 120 --max-filesize 250000000 'https://www.nasa.gov/wp-content/uploads/2025/06/mtbii-data-tables-v2-052025.xlsx?emrc=49c3c0' -o data.xlsx
       - name: Verify workbook integrity and inventory
         working-directory: research/public-benchmark-audit
-        run: python3 audit.py "$RUNNER_TEMP/public-benchmark"
+        run: |
+          python3 audit.py "$RUNNER_TEMP/public-benchmark"
+          python3 keys.py "$RUNNER_TEMP/public-benchmark"
       - uses: actions/upload-artifact@v4
         with:
           name: public-benchmark-receipt
-          path: research/public-benchmark-audit/benchmark-receipt.json
+          path: |
+            research/public-benchmark-audit/benchmark-receipt.json
+            research/public-benchmark-audit/identity-receipt.json
           if-no-files-found: error
