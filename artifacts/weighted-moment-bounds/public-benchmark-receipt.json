@@ -1,0 +1,115 @@
+{
+  "schema": "public-benchmark-data-lineage-receipt-v1",
+  "run_id": 52130447484,
+  "verified_commit": "e573d3013af87b34b86403e20d3cd8a519835e63",
+  "conclusion": "success",
+  "artifact_id": 17984422791,
+  "artifact_sha256": "4bc7b68db9ea702984180c4c376eddc4741a8126dae55ff0e4734269f421187f",
+  "reports": [
+    {
+      "limitations": [
+        "nonempty rows are not necessarily distinct test points",
+        "numeric-cell counts are not proof that units or measurement semantics are correct",
+        "the original report and variable definitions govern interpretation"
+      ],
+      "physical_validation": "not performed",
+      "report": "https://ntrs.nasa.gov/citations/20250004795",
+      "scope": "raw public workbook download, archive CRC, independent spreadsheet parse and inventory",
+      "source": "https://www.nasa.gov/directorates/armd/aavp/armd-aavp-rvlt/multirotor-test-bed/",
+      "status": "acquisition_and_integrity_pass",
+      "workbooks": [
+        {
+          "bytes": 715741,
+          "file": "variables.xlsx",
+          "sha256": "a30a072af87d96bec8650a37a591e268985dc2de0cd30b2e88b4937db3ca3fca",
+          "sheets": [
+            {
+              "name": "MTB2_Parameter_Descriptions",
+              "nonempty_cells": 157,
+              "nonempty_rows": 42,
+              "nonfinite_numeric_cells": 0,
+              "numeric_cells": 0,
+              "spreadsheet_error_cells": 0
+            },
+            {
+              "name": "Shortened Test Matrix",
+              "nonempty_cells": 38,
+              "nonempty_rows": 11,
+              "nonfinite_numeric_cells": 0,
+              "numeric_cells": 6,
+              "spreadsheet_error_cells": 0
+            }
+          ],
+          "zip_members_crc_checked": 20
+        },
+        {
+          "bytes": 13195,
+          "file": "test-matrix.xlsx",
+          "sha256": "9cecc71e96b524b12f995eae889dd9370e7555a37a35d04e9437eecb80d9eaa2",
+          "sheets": [
+            {
+              "name": "Sorted By Run - Chronological",
+              "nonempty_cells": 625,
+              "nonempty_rows": 53,
+              "nonfinite_numeric_cells": 0,
+              "numeric_cells": 291,
+              "spreadsheet_error_cells": 0
+            }
+          ],
+          "zip_members_crc_checked": 11
+        },
+        {
+          "bytes": 611874,
+          "file": "data.xlsx",
+          "sha256": "ab82069b7d3e1131d67233a44928b51019530ab395612d21755d9ec39141749c",
+          "sheets": [
+            {
+              "name": "MTB2 Data Tables",
+              "nonempty_cells": 89441,
+              "nonempty_rows": 2237,
+              "nonfinite_numeric_cells": 0,
+              "numeric_cells": 86325,
+              "spreadsheet_error_cells": 0
+            }
+          ],
+          "zip_members_crc_checked": 11
+        }
+      ]
+    },
+    {
+      "common_run_keys": 47,
+      "coverage_status": "all_data_keys_found_in_matrix",
+      "data": {
+        "data_rows_nonempty": 2235,
+        "distinct_run_keys": 47,
+        "distinct_run_point_keys": 2235,
+        "duplicate_run_point_rows": 0,
+        "file": "data.xlsx",
+        "header_row": 2,
+        "missing_point": 0,
+        "missing_run": 0,
+        "point_header": "Point",
+        "run_header": "Run",
+        "status": "key_inventory"
+      },
+      "data_only_run_keys": 0,
+      "matrix": {
+        "data_rows_nonempty": 51,
+        "distinct_run_keys": 47,
+        "distinct_run_point_keys": null,
+        "duplicate_run_point_rows": null,
+        "file": "test-matrix.xlsx",
+        "header_row": 2,
+        "missing_point": null,
+        "missing_run": 0,
+        "point_header": null,
+        "run_header": "Run ",
+        "status": "key_inventory"
+      },
+      "matrix_only_run_keys": 0,
+      "physical_validation": "not performed",
+      "scope": "public source run-key inventory; data lineage only"
+    }
+  ],
+  "scope": "public data acquisition, integrity, unique key and experimental run coverage; no physical performance or architecture validation"
+}
