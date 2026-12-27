@@ -1,0 +1,15 @@
+name: Claim merge preview qualification
+on:
+  push:
+    branches: [qualify/check-preview-20261228]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p test_claim_merge_preview.py -v
