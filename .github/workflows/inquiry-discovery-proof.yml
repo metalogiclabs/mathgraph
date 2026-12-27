@@ -1,0 +1,27 @@
+name: Discovery kernel
+on:
+  push:
+    branches: [research/minimum-inquiry-20261227]
+    paths: ['research/inquiry/Discovery.lean','research/inquiry/discovery-rows.py','.github/workflows/inquiry-discovery-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52079397702 -n models
+          gh run download 52079397702 -n frozen
+          sha256sum -c seal
+          python research/inquiry/discovery-rows.py
+          wc -c Rows.lean
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.19.0
+          for f in research/inquiry/{Minimum,Discovery}.lean Rows.lean; do ~/.elan/bin/lean "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: equations
+          path: Rows.lean
