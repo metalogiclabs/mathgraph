@@ -1,9 +1,9 @@
 // Optional Node test with minimal DOM stand-ins. No third-party packages.
 const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('node:vm');
 const html=fs.readFileSync(__dirname+'/../public/pkc.html','utf8');
-const ids=Object.fromEntries([...html.matchAll(/\bid=(\w+)/g)].map(m=>[m[1],{selectedIndex:0}]));
+const ids=Object.fromEntries([...html.matchAll(/\bid="(\w+)"/g)].map(m=>[m[1],{selectedIndex:0}]));
 for(const id of ['cases','uses','sets']){
- let block=html.split('id='+id)[1].split('</button></')[0];
+ let block=html.split('id="'+id+'"')[1].split('</button></')[0];
  ids[id].children=Array.from(block.matchAll(/data-i="(\d+)"/g),m=>({dataset:{i:m[1]},setAttribute(){}}));
 }
 const env={document:{getElementById:k=>ids[k]}};
