@@ -1,0 +1,63 @@
+name: PKC live browser checks
+on:
+  push:
+    branches: [qa/pkc-viewports-20261228]
+permissions: {}
+jobs:
+  browsers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Install browser drivers
+        run: |
+          python3 -m pip install playwright==1.55.0
+          python3 -m playwright install --with-deps chromium webkit
+      - name: Check deployed page at phone and desktop sizes
+        run: |
+          python3 - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from urllib.request import urlopen
+          import time, hashlib
+          url='https://mathgraph.org/pkc'
+          for i in range(80):
+              try:
+                  if hashlib.sha256(urlopen(url,timeout=10).read()).hexdigest()=='f17370c53874af31aa53fc835b0138876db96b76bfbaa26fd5a2d279cebfb3ba': break
+              except OSError: pass
+              time.sleep(5)
+          else: raise RuntimeError('Public HTML did not match release')
+          with sync_playwright() as pw:
+              for browser,w,h in [(pw.chromium,1440,900),(pw.chromium,360,800),(pw.webkit,390,844),(pw.webkit,320,640)]:
+                  b=browser.launch()
+                  p=b.new_page(viewport=dict(width=w,height=h),is_mobile=w<500,has_touch=w<500)
+                  errors=[]
+                  p.on('pageerror',lambda e:errors.append(str(e)))
+                  assert p.goto(url,wait_until='networkidle').status==200
+                  def fit():
+                      assert p.evaluate('document.documentElement.scrollWidth<=innerWidth'),w
+                      assert p.evaluate('Array.from(document.querySelectorAll("button,select")).filter(x=>x.offsetWidth).every(x=>x.getBoundingClientRect().right<=innerWidth+1)'),w
+                  def choose(sel):
+                      el=p.locator(sel)
+                      el.tap() if w<500 else el.click()
+                  fit()
+                  assert '11.314' in p.inner_text('#bars')
+                  choose('#uses button:first-child')
+                  assert 'Pass.' in p.inner_text('#answer')
+                  choose('#uses button:last-child')
+                  assert 'Hold for review' in p.inner_text('#answer')
+                  for k,v in [(0,'8.000'),(4,'11.314'),(3,'10.583')]:
+                      choose(f'#cases [data-i="{k}"]')
+                      assert p.inner_text('#bars').strip().endswith(v)
+                      fit()
+                  choose('#sets button:first-child')
+                  assert 'tie' in p.inner_text('#pick')
+                  choose('#sets button:last-child')
+                  assert p.locator('#table tr').nth(1).locator('td').all_text_contents()[1:]==['37','20','0']
+                  for summary in p.locator('summary').all():
+                      summary.click()
+                      fit()
+                  p.select_option('#rule',index=3)
+                  assert p.locator('#list tr').count()==77
+                  assert not errors,errors
+                  print(browser.name,w,h,'PASS',p.url,flush=True)
+                  b.close()
+          PY
