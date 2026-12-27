@@ -1,0 +1,56 @@
+name: Generic weighted moment bounds
+on:
+  push:
+    branches: [research/weighted-moment-bounds-20261228]
+    paths:
+      - research/weighted-moment-bounds/**
+      - .github/workflows/weighted-moment-bounds.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  arithmetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Independent exact-arithmetic qualification
+        working-directory: research/weighted-moment-bounds
+        run: python3 -I qualify.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weighted-moment-arithmetic
+          path: research/weighted-moment-bounds/verification.json
+          if-no-files-found: error
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Lean toolchain
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.19.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Kernel-check mathematical bounds against pinned Mathlib
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v4.19.0 https://github.com/leanprover-community/mathlib4.git "$RUNNER_TEMP/mathlib"
+          cd "$RUNNER_TEMP/mathlib"
+          test "$(git rev-parse HEAD)" = c44e0c8ee63ca166450922a373c7409c5d26b00b
+          lean --version
+          lake exe cache get Mathlib.Data.Real.Sqrt Mathlib.Tactic.Positivity Mathlib.Tactic.Linarith Mathlib.Tactic.Ring
+          lake env lean "$GITHUB_WORKSPACE/research/weighted-moment-bounds/WeightedMoment.lean" | tee "$GITHUB_WORKSPACE/research/weighted-moment-bounds/lean-axioms.txt"
+          ! grep -E 'sorryAx|declaration uses .sorry.' "$GITHUB_WORKSPACE/research/weighted-moment-bounds/lean-axioms.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: weighted-moment-lean
+          path: |
+            research/weighted-moment-bounds/WeightedMoment.lean
+            research/weighted-moment-bounds/lean-axioms.txt
+          if-no-files-found: error
