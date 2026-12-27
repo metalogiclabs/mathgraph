@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   browsers:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - name: Install browser drivers
@@ -19,7 +19,7 @@ jobs:
           from urllib.request import urlopen
           import time, hashlib
           url='https://mathgraph.org/pkc'
-          for i in range(80):
+          for i in range(108):
               try:
                   if hashlib.sha256(urlopen(url,timeout=10).read()).hexdigest()=='f17370c53874af31aa53fc835b0138876db96b76bfbaa26fd5a2d279cebfb3ba': break
               except OSError: pass
