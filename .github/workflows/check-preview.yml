@@ -13,3 +13,4 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests -p test_claim_merge_preview.py -v
+      - run: python3 -m unittest discover -s tests -p test_mathgraph_claim_impact.py -v
