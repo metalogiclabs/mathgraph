@@ -1,0 +1,15 @@
+name: Direct polynomial certificates
+on:
+  push:
+    branches: [research/minimum-inquiry-20261227]
+    paths: ['research/inquiry/Witness.lean','.github/workflows/inquiry-witness.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.19.0
+          ~/.elan/bin/lean research/inquiry/Witness.lean
