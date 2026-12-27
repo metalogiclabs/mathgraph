@@ -1,0 +1,30 @@
+name: Expanded kernel
+on:
+  push:
+    branches: [research/minimum-inquiry-20261227]
+    paths: ['research/inquiry/Discovery.lean','research/inquiry/expand-rows.py','.github/workflows/inquiry-expand-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..30}; do
+            if gh run download 52079655441 -n models; then break; fi
+            sleep 5
+          done
+          gh run download 52079655441 -n frozen
+          sha256sum -c seal
+          python research/inquiry/expand-rows.py
+          wc -c Rows.lean
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.19.0
+          for f in research/inquiry/{Minimum,Discovery}.lean Rows.lean; do ~/.elan/bin/lean "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: equations
+          path: Rows.lean
