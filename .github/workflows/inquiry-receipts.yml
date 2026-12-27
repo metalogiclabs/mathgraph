@@ -1,0 +1,25 @@
+name: Inquiry concrete receipts
+on:
+  push:
+    branches: [research/minimum-inquiry-20261227]
+    paths: ['research/inquiry/receipts.py','.github/workflows/inquiry-receipts.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in graphs policy key; do gh run download 52055938776 -n "$n"; done
+          sha256sum -c seal
+          python research/inquiry/receipts.py
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.19.0
+          ~/.elan/bin/lean Rows.lean
+      - uses: actions/upload-artifact@v4
+        with:
+          name: certificates
+          path: Rows.lean
