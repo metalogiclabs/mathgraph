@@ -1,0 +1,53 @@
+{
+  "schema": "generic-mathematical-qualification-receipt-v1",
+  "verified_commit": "2876c57518161858b3187d72e956014937ad7e51",
+  "run_id": 52129428221,
+  "run_conclusion": "success",
+  "lean": {
+    "version": "4.19.0",
+    "mathlib_commit": "c44e0c8ee63ca166450922a373c7409c5d26b00b",
+    "verified_theorems": [
+      "moment_nonneg",
+      "tangent_residual",
+      "normalized_bound",
+      "universal_bound",
+      "uniform_moments",
+      "two_sample_identity",
+      "interval_strict_rank",
+      "pointwise_zero_iff",
+      "tangent_zero_iff",
+      "universal_bound_eq_iff"
+    ],
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "sorry_axioms": 0,
+    "artifact_id": 17983293426,
+    "artifact_sha256": "e793d80244125e8fb85dd9bef1e23b8ecede5802321318c98db3cdd98a67f060"
+  },
+  "arithmetic": {
+    "total": 407008,
+    "failures": 0,
+    "two_sample": 278784,
+    "multi_sample": 100000,
+    "interval": 28224,
+    "seed": 73109,
+    "artifact_id": 17983797145,
+    "artifact_sha256": "add8c7f827593cfc865605629f541d580baf4ff4f5810ddeb3d40d16433eee8d"
+  },
+  "lineage": {
+    "prior_run": 52129131688,
+    "prior_commit": "a2bbbaaa9328ca590099c442a26fa08c21007c6e"
+  },
+  "warranted": "finite nonnegative weighted moment inequality with necessary and sufficient equality condition and independent interval strict ranking",
+  "residuals": [
+    "ROS canonical retrieval failed",
+    "private execution environment unavailable",
+    "no native MathGraph architecture discovery engine replay",
+    "no proprietary designs on this branch",
+    "no real-aircraft or CFD validation",
+    "no claim of mathematical novelty"
+  ]
+}
