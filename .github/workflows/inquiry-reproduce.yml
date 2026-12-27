@@ -1,0 +1,26 @@
+name: Rebuild inquiry holdout from archived seed
+on:
+  push:
+    branches: [research/minimum-inquiry-20261227]
+    paths: ['.github/workflows/inquiry-reproduce.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in graphs policy key; do gh run download 52055938776 -n "$n" -D archived; done
+          seed=$(python -c 'import json;print(json.load(open("archived/key.json"))[0])')
+          echo "RESULT seed $seed"
+          sed "s/^seed=secrets.randbits(64)/seed=$seed/" research/inquiry/panel.py > replay.py
+          python replay.py
+          python -I research/inquiry/engine.py < graphs > votes
+          for f in graphs votes key.json; do cmp "$f" "archived/$f"; done
+          sha256sum -c archived/seal
+          sha256sum graphs key.json votes
+          node research/inquiry/audit.js
