@@ -1,0 +1,62 @@
+name: Sealed cross-domain inquiry
+on:
+  push:
+    branches: [research/minimum-inquiry-20261227]
+    paths: ['.github/workflows/inquiry.yml','research/inquiry/audit.js']
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          grep --version
+          python research/inquiry/panel.py
+          sha256sum graphs key.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graphs
+          path: graphs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key
+          path: key.json
+  freeze:
+    needs: generate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fa4814a964736185503a2f2d6655736856c5b31d
+          sparse-checkout: research/inquiry
+      - uses: actions/download-artifact@v4
+        with:
+          name: graphs
+      - run: |
+          test ! -e key.json
+          python -I research/inquiry/engine.py < graphs > votes
+          sha256sum graphs votes research/inquiry/engine.py > seal
+          cat seal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: policy
+          path: |
+            votes
+            seal
+  audit:
+    needs: freeze
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - run: |
+          sha256sum -c seal
+          node research/inquiry/audit.js | tee results
+          grep '^RESULT' results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: results
