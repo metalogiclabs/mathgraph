@@ -1,0 +1,48 @@
+name: Flight record coverage qualification
+on:
+  push:
+    branches: ['research/flight-evidence-native-20261228']
+    paths:
+      - 'research/flight-evidence-native/coverage-*'
+      - 'research/flight-evidence-native/Coverage.lean'
+      - '.github/workflows/flight-record-coverage.yml'
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned native decoders and browser
+        run: |
+          python -m pip install pymavlink==2.4.50 pyulog==1.4.0 playwright==1.66.1
+          python -m playwright install --with-deps chromium
+      - name: Qualify claim preservation against exact public logs
+        run: python research/flight-evidence-native/coverage-qualify.py
+      - name: Exercise independent browser verdicts
+        run: python research/flight-evidence-native/coverage-browser.py
+      - name: Preserve receipts and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flight-coverage-native
+          path: flight-coverage-results/
+          if-no-files-found: warn
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Lean 4.36.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
+          "$HOME/.elan/bin/lean" --version
+          "$HOME/.elan/bin/lean" research/flight-evidence-native/Coverage.lean
