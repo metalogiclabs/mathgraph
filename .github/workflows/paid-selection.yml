@@ -46,7 +46,30 @@ jobs:
       - name: Native holdout
         working-directory: research/paid
         run: |
-          if test -f native.py; then python3 native.py; fi
+          set -eo pipefail
+          if test -f blind.py; then python3 blind.py; fi
+      - name: Check representations
+        working-directory: research/paid
+        run: |
+          set -eo pipefail
+          curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst | tar --zstd -xf -
+          touch cert.txt
+          lean-4.19.0-linux/bin/lean -DwarningAsError=true --run Representation.lean <cert.txt | tee kernel.log
+          ! grep -q sorryAx kernel.log
+          if test -f blind.py; then
+            grep -qx 'CERTIFICATES 108' kernel.log
+            lean-4.19.0-linux/bin/lean -DwarningAsError=true Examples.lean
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: representation-evidence
+          path: |
+            research/paid/*.jsonl
+            research/paid/*.log
+            research/paid/cert.txt
+            research/paid/Examples.lean
+          if-no-files-found: ignore
   qualify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
