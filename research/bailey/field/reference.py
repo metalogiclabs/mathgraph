@@ -9,7 +9,8 @@ def audit(root, robot):
         a = np.loadtxt(root / (name + '.dat'))
         return a[np.argsort(a[:, 0], kind='stable')]
 
-    codes = dict(read('Barcodes'))
+    codes = {code: subject for subject, code in read('Barcodes')}
+    assert len(codes) == 5 + len(read('Landmark_Groundtruth'))
     landmarks = {row[0]: row[1:3] for row in read('Landmark_Groundtruth')}
     p = 'Robot' + str(robot) + '_'
     t, x, y, h = read(p+'Groundtruth').T
@@ -52,10 +53,14 @@ def audit(root, robot):
         end,_,_,h1=pose(ticks+s+1)
         return np.where(valid & end,np.abs(np.angle(np.exp(1j*(cmd-h1+h0)))),np.nan)
     z0,z1=turn(0),turn(dt)
+    ok1,_,_,h0=pose(ticks)
+    ok2,_,_,h1=pose(ticks+1)
+    active=ok1 & ok2 & (np.abs(cmd)>.1)
+    gain=np.median(np.angle(np.exp(1j*(h1-h0)))[active]/cmd[active])
     both=np.isfinite(z0)&np.isfinite(z1)
     print('REF',root.name[-1],robot,round(dt,3),ok.sum(),
           *(round(float(j),5) for j in (np.median(a[ok]),np.median(b[ok]),
-                                        np.mean(z0[both]),np.mean(z1[both]))))
+                                        np.mean(z0[both]),np.mean(z1[both]),gain)))
 
 
 if __name__=='__main__':
