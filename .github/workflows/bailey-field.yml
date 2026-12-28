@@ -27,11 +27,26 @@ jobs:
           git -C "$RUNNER_TEMP/mr" checkout -q 729e8e35c27e9cfcd86ecefa294fca86aa59e576 -- data/raw
           cd "$RUNNER_TEMP/mr/data/raw"
           sha256sum MRCLAM_Dataset*/*.dat | sha256sum
+      - name: Check camera reconstruction against surveyed landmarks and Vicon
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends octave python3-numpy
+          /usr/bin/python3 reference.py "$RUNNER_TEMP/mr/data/raw"
       - name: Score all robot sessions
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/scores"
+          export PROBES="$RUNNER_TEMP/probes"
+          mkdir "$RUNNER_TEMP/scores" "$PROBES"
           for i in {1..9}; do for j in {1..5}; do echo "$i $j"; done; done |
             xargs -n2 -P 4 bash -c 'node run.cjs "$RUNNER_TEMP/mr/data/raw/MRCLAM_Dataset$1" "$1" "$2" > "$RUNNER_TEMP/scores/$1-$2.json" && echo "Done $1 $2"' _
           node summary.cjs "$RUNNER_TEMP"/scores/*.json
           cat "$RUNNER_TEMP"/scores/*.json
+      - name: Independently replay every conflict scan and every hundredth scan
+        run: |
+          set -euo pipefail
+          git clone -q https://github.com/OpenSLAM-org/openslam_bailey-slam.git "$RUNNER_TEMP/bailey"
+          git -C "$RUNNER_TEMP/bailey" checkout -q --detach 2b4c1fcafac9759612d1af6a4f4807a8626b0f95
+          export OPENBLAS_NUM_THREADS=1
+          for i in {1..9}; do cat "$RUNNER_TEMP/probes/$i-"*.txt > "$RUNNER_TEMP/all-$i"; done
+          printf '%s\n' {1..9} | xargs -n1 -P 3 bash -c 'octave-cli -qf --path "$RUNNER_TEMP/bailey/ekfslam_v2" --eval "check_gate(\"$RUNNER_TEMP/all-$1\")" > "$RUNNER_TEMP/result-$1"' _
+          cat "$RUNNER_TEMP"/result-*

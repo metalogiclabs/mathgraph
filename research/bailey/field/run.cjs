@@ -13,7 +13,16 @@ const raw=read(prefix+'Measurement')
 const od=read(prefix+'Odometry').sort((a,b)=>a[0]-b[0])
 assert.equal(new Set(codes.map(r=>r[1])).size,codes.length)
 const unknown=raw.filter(r=>!codes.some(c=>c[1]===r[1])).length
-const inputs=modes.map(mode=>replay(raw,od,codes,mode))
+function save(x,P,scan,proposals,sequence){
+  const ids=proposals.map(q=>q.g?q.g.j+1:q.add?-1:0)
+  const matched=ids.filter(id=>id>0)
+  const excess=matched.length-new Set(matched).size
+  if(excess===0 && sequence%100!==0)return
+  const z=scan.flatMap(([r,b])=>[r,b])
+  const data=[x.length,scan.length,excess,...x,...P.flatMap((_,j)=>P.map(row=>row[j])),...z,...ids]
+  fs.appendFileSync(process.env.PROBES+'/'+dataset+'-'+robot+'.txt',data.join(' ')+'\n')
+}
+const inputs=modes.map(mode=>replay(raw,od,codes,mode,mode==="base"&&process.env.PROBES?save:null))
 const gt=read(prefix+'Groundtruth').sort((a,b)=>a[0]-b[0])
 let out={dataset,robot,unknown}
 for(let i=0;i<modes.length;i++){

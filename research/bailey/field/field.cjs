@@ -1,6 +1,6 @@
 'use strict'
 // UTIAS static-feature replay. Units are seconds, metres and radians.
-function replay(raw, od, codes, mode) {
+function replay(raw, od, codes, mode, probe) {
   const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t))
   const R=[.01,(Math.PI/180)**2]
   const index=new Map(codes.filter(([j])=>j>=6).map(([j,c])=>[c,j]))
@@ -86,6 +86,7 @@ function replay(raw, od, codes, mode) {
     move(t)
     const ms=tags.map(model)
     const proposals=scan.map(z=>gate(ms,z))
+    if(probe)probe(x,P,scan,proposals,counts.scans)
     if(new Set(scan.map(z=>z[2])).size!==scan.length)throw Error("duplicated barcode")
     counts.rows+=scan.length;counts.scans++
     const delta=x.map(()=>0)
