@@ -40,3 +40,6 @@ jobs:
       - name: Reproduce and isolate sequential update
         working-directory: research/bailey
         run: bash regression.sh "$RUNNER_TEMP/bailey"
+      - name: Masked trajectory replay on EKF v1
+        working-directory: research/bailey
+        run: bash trial.sh "$RUNNER_TEMP/bailey" 1 1 101 103 107
