@@ -1,0 +1,40 @@
+name: Frozen MTB2 baseline and independent SI audit
+on:
+  push:
+    branches: [research/weighted-moment-bounds-20261228]
+    paths:
+      - research/mtb2-trial/**
+      - .github/workflows/mtb2-trial.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned reader
+        run: python3 -m pip install --disable-pip-version-check openpyxl==3.1.5
+      - name: Acquire official public benchmark files
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/public-benchmark"
+          cd "$RUNNER_TEMP/public-benchmark"
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 250000000 'https://www.nasa.gov/wp-content/uploads/2025/06/mtbii-data-tables-v2-052025.xlsx?emrc=49c3c0' -o data.xlsx
+      - name: Predict and score frozen baseline
+        working-directory: research/mtb2-trial
+        run: python3 trial.py "$RUNNER_TEMP/public-benchmark/data.xlsx"
+      - name: Recompute in SI from raw XML
+        working-directory: research/mtb2-trial
+        run: python3 verify.py "$RUNNER_TEMP/public-benchmark/data.xlsx"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mtb2-trial
+          path: |
+            research/mtb2-trial/*.csv
+            research/mtb2-trial/*.json
+          if-no-files-found: error
