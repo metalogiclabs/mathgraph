@@ -16,7 +16,7 @@ print("RESULT archive",len(blob),hashlib.sha256(blob).hexdigest(),blob[:4])
 z=zipfile.ZipFile(io.BytesIO(blob))
 files=[]
 for name in 'apcsf_10x7 apcsf_11x3.8 apcsf_11x4.7 apcsf_11x7 apcsp_7x6 apcsp_7x9 apcsp_8x4 apcsp_8x5 apcsp_8x6 apcsp_8x7 apcsp_8x8 apcsp_8x9'.split():
-    hits=[k for k in z.namelist() if k.split('/')[-1].lower().startswith(name+'_static_') and 'volume-1/' in k.lower()]
+    hits=[k for k in z.namelist() if k.split('/')[-1].lower().startswith(name+'_static_') and 'volume-1/data/' in k.lower() and k.endswith('.txt')]
     assert len(hits)==1,(name,hits,[k for k in z.namelist() if '7x6_static_' in k][:6])
     files.append(hits[0])
 c=0.0058930841440189155
