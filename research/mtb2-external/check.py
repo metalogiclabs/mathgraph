@@ -26,7 +26,7 @@ for link in files:
     w=sum(abs(v-pred) for v in ct)/sum(map(abs,ct))
     # Independent scalar check in disk convention, separate decimal parser
     pi=D('3.141592653589793238462643383279')
-    alt=[D(line.split()[1])*4/pi**3 for line in raw.splitlines()[1:] if line.strip()]
+    alt=[D(line.split()[1].decode('ascii'))*4/pi**3 for line in raw.splitlines()[1:] if line.strip()]
     assert len(alt)==len(ct)
     assert math.isclose(w,sum(abs(v-D(str(c))) for v in alt)/sum(map(abs,alt)),rel_tol=1e-11)
     out.append([link,hashlib.sha256(raw).hexdigest(),len(ct),w,sum(abs(v-pred) for v in ct),sum(map(abs,ct))])
