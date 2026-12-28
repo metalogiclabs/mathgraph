@@ -5,6 +5,48 @@ on:
 permissions:
   contents: read
 jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: native
+          key: paid-native-04d8e1849222b60fd18a01a121aa83880036b940-e8697dbb54881a593eda740ac9587c0823244af4
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Build public engines
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -eo pipefail
+          mkdir native
+          curl -fsSL https://codeload.github.com/Open-MBEE/OpenSysML/tar.gz/e8697dbb54881a593eda740ac9587c0823244af4 | tar -xz
+          (cd OpenSysML-*; go build -o ../native/sysml ./cmd/sysml) &
+          gojob=$!
+          curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst | tar --zstd -xf -
+          export PATH="$PWD/lean-4.37.1-linux/bin:$PATH"
+          curl -fsSL https://codeload.github.com/nasa-jpl/L4YAML/tar.gz/04d8e1849222b60fd18a01a121aa83880036b940 | tar -xz
+          cd L4YAML-*
+          rm -f lake-manifest.json
+          printf 'import Lake\nopen Lake DSL\npackage localyaml\nlean_lib L4YAML\n' > lakefile.lean
+          lake build L4YAML.Scanner.IndexedDispatch L4YAML.Parser.Composition L4YAML.Parser.IndexedComposition >build.log || { tail -40 build.log; exit 1; }
+          cp ../research/paid/Probe.lean .
+          echo 'lean_exe probe where' >> lakefile.lean
+          echo '  root := `Probe' >> lakefile.lean
+          lake build probe >link.log || { tail -40 link.log; exit 1; }
+          cp .lake/build/bin/probe ../native/
+          wait "$gojob"
+      - name: Native holdout
+        working-directory: research/paid
+        run: |
+          if test -f native.py; then python3 native.py; fi
   qualify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
