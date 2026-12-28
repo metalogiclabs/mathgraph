@@ -1,0 +1,74 @@
+name: Coherence native
+on:
+  push:
+    branches: [research/coherence-verifier]
+    paths: ['qualification/coherence/**','mathgraph_check/coherence.py','.github/workflows/coherence-native.yml','tests/test_coherence.py']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: nasa-jpl/PropertyKindCalculus
+          ref: 33faacefc880eff467f43c23ab951c962714fb17
+          path: pk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: metalogiclabs/L4YAML
+          ref: 224ca9b5385790933bae94ea0258a91eb84d4b8d
+          path: yy
+          persist-credentials: false
+      - name: Check sources and compile PKC
+        run: |
+          set -eo pipefail
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          python3 -m pip install --only-binary=:all: PyYAML==6.0.3
+          python3 -m unittest discover -s tests -p test_coherence.py -v
+          cp pk/lean-toolchain .
+          cmp lean-toolchain yy/lean-toolchain
+          lean --version
+          cd pk
+          export LEAN_PATH="$PWD"
+          for name in Scale Foundations Kind Quantity; do
+            lean -o PropertyKindCalculus/$name.olean PropertyKindCalculus/$name.lean
+          done
+      - name: Native L4YAML composition and raw probes
+        run: |
+          set -eo pipefail
+          cd yy
+          export LEAN_PATH="$PWD"
+          sed '/^build(.L4YAML.Algebra/d' .github/receiver/build.py >/tmp/build.py
+          python3 /tmp/build.py
+          lean --run .github/shadow/Shadow.lean > /tmp/raw
+          lean --run .github/receiver/Probe.lean > /tmp/orbit
+      - name: Independent differential controls and gate search
+        run: |
+          set -eo pipefail
+          export PYTHONPATH="$PWD" LEAN_PATH="$PWD/pk"
+          python3 -u qualification/coherence/native.py
+      - name: Lean replay of all recorded verdicts
+        run: |
+          set -eo pipefail
+          export LEAN_PATH="$PWD"
+          cp qualification/coherence/Coherence.lean .
+          lean -o Coherence.olean Coherence.lean
+          lean -o Replay.olean Replay.lean | tee /tmp/replay
+          if grep -E 'sorryAx|ofReduceBool' /tmp/replay; then exit 1; fi
+          leanchecker Coherence
+          leanchecker Replay
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coherence
+          path: |
+            Replay.lean
+            report.json
+            Coherence.lean
