@@ -1,0 +1,27 @@
+name: Inquiry general bounds
+on:
+  push:
+    branches: [research/coherence-verifier]
+    paths: ['qualification/inquiry/Authority.lean','.github/workflows/inquiry-bounds.yml']
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -eo pipefail
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd qualification/inquiry
+          export LEAN_PATH="$PWD"
+          echo leanprover/lean4:v4.37.1 > lean-toolchain
+          lean -DautoImplicit=false -o Inquiry.olean Inquiry.lean | tee /tmp/log
+          if grep -E 'sorryAx|ofReduceBool' /tmp/log; then exit 1; fi
+          leanchecker Inquiry
+          lean -DautoImplicit=false -o Authority.olean Authority.lean | tee audit
+          if grep -E 'sorryAx|ofReduceBool' audit; then exit 1; fi
+          leanchecker Authority
