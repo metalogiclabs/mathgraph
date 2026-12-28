@@ -1,0 +1,42 @@
+name: Channel audit
+on:
+  push:
+    branches: [research/weighted-moment-bounds-20261228]
+    paths:
+      - research/mtb2-map/**
+      - .github/workflows/mtb2-map.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-data-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned reader
+        run: python3 -m pip install --disable-pip-version-check openpyxl==3.1.5 
+      - name: Acquire official public benchmark files
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/public-benchmark"
+          cd "$RUNNER_TEMP/public-benchmark"
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 250000000 'https://www.nasa.gov/wp-content/uploads/2025/06/mtb2readme-052025.xlsx?emrc=3ab806' -o variables.xlsx
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 250000000 'https://www.nasa.gov/wp-content/uploads/2025/06/mtb2-test-matrix-chronological-052025.xlsx?emrc=df58ff' -o test-matrix.xlsx
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 250000000 'https://www.nasa.gov/wp-content/uploads/2025/06/mtbii-data-tables-v2-052025.xlsx?emrc=49c3c0' -o data.xlsx
+      - run: |
+          cd "$RUNNER_TEMP/public-benchmark"
+          python3 - <<'PY'
+          import openpyxl as x,collections
+          rows=lambda f:x.load_workbook(f+'.xlsx',read_only=True,data_only=True).worksheets[0].iter_rows(min_row=3,values_only=True)
+          import statistics as st
+          groups=collections.defaultdict(list)
+          for r in rows('data'):
+              if any(r[8:34:8]):groups[r[0]].append(r)
+          for k in sorted(groups):
+              if k not in [101,102,103,104,105,113,140,141,147,148,155,156,121]:continue
+              g=groups[k]
+              print('RESULT',k,[[round(st.median(abs(r[i+j*8] or 0) for r in g),3) for j in range(4)] for i in (8,4,7)],sum(len(set(r[8:34:8]))==1 for r in g))
+          PY
