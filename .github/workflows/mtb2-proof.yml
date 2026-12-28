@@ -1,7 +1,7 @@
 name: MTB2 load obstruction
 on:
   push:
-    branches: [research/mtb2-proof-20261228]
+    branches: [research/weighted-moment-bounds-20261228]
     paths:
       - research/mtb2-proof/**
       - .github/workflows/mtb2-proof.yml
