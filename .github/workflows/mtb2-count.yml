@@ -1,0 +1,50 @@
+name: Count mismatch sensitivity
+on:
+  push:
+    branches: [research/weighted-moment-bounds-20261228]
+    paths:
+      - research/mtb2-count/**
+      - .github/workflows/mtb2-count.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-data-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned reader
+        run: python3 -m pip install --disable-pip-version-check openpyxl==3.1.5 
+      - name: Acquire official public benchmark files
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/public-benchmark"
+          cd "$RUNNER_TEMP/public-benchmark"
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 250000000 'https://www.nasa.gov/wp-content/uploads/2025/06/mtb2readme-052025.xlsx?emrc=3ab806' -o variables.xlsx
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 250000000 'https://www.nasa.gov/wp-content/uploads/2025/06/mtb2-test-matrix-chronological-052025.xlsx?emrc=df58ff' -o test-matrix.xlsx
+          curl --fail --location --retry 2 --max-time 120 --max-filesize 250000000 'https://www.nasa.gov/wp-content/uploads/2025/06/mtbii-data-tables-v2-052025.xlsx?emrc=49c3c0' -o data.xlsx
+      - run: |
+          cd "$RUNNER_TEMP/public-benchmark"
+          python3 - <<'PY'
+          import openpyxl as x,collections
+          rows=lambda f:x.load_workbook(f+'.xlsx',read_only=True,data_only=True).worksheets[0].iter_rows(min_row=3,values_only=True)
+          import math
+          counts={r[0]:r[5] for r in rows('test-matrix')}
+          s=collections.defaultdict(lambda:[0,0,0,0,0])
+          for r in rows('data'):
+              rpm=[abs(x) for x in r[8:34:8] if x]
+              if not rpm:continue
+              a=s[r[0]]
+              y=sum(abs(r[i-4]) for i in (8,16,24,32) if r[i])
+              p=.005*r[36]*math.pi**3*(24.5/24)**4*sum(x*x for x in rpm)/900
+              a[0]+=y
+              a[1]+=abs(p-y)
+              a[2]+=abs(p*counts[r[0]]/len(rpm)-y)
+              a[3]+=1
+              a[4]+=int(min(rpm)>.90*max(rpm))
+          print('RESULT',[(k,round(b/a,3),round(c/a,3),n,m) for k,(a,b,c,n,m) in s.items() if counts[k]==1])
+          print('RESULT',sum(v[2] for v in s.values())/sum(v[0] for v in s.values()),sum(v[2]>.2*v[0] for v in s.values()))
+          PY
