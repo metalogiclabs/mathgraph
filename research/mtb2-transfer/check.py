@@ -11,7 +11,12 @@ class Links(HTMLParser):
             links.append(url.urljoin(page,href))
 page='https://m-selig.ae.illinois.edu/props/volume-1/propDB-volume-1.html'
 links=[]
-Links().feed(u.urlopen(page,timeout=45).read().decode('latin1'))
+for suffix in ('','?volume=1'):
+    links.clear()
+    html=u.urlopen(u.Request(page+suffix,headers={'User-Agent':'Mozilla/5.0'}),timeout=45).read().decode('latin1')
+    Links().feed(html)
+    print('RESULT index',len(html),len(set(links)),html[:70])
+    if len(set(links))>=24:break
 files=list(dict.fromkeys(links))[12:24]
 assert len(files)==12,files
 c=0.0058930841440189155
