@@ -183,6 +183,46 @@ def verify(V,E,C):
                 scores[j]+=normal*n*(n-1)*p*(1-p)
     return models,scores
 
+def audit_choice(seen,cache,reply,ops):
+    # Reverse-distance check by breadth layers from every already paid checkpoint.
+    # A phase histogram is represented as disjoint constant-mass integer segments.
+    from math import lcm
+    u,s,y,price=reply
+    positions={sum(ops[int(a)] for a in w)%36000 for w in cache}
+    depth=dict.fromkeys(positions,0);queue=list(positions)
+    for k in queue:
+        for v in ops:
+            t=(k+v)%36000
+            if t not in depth:depth[t]=depth[k]+1;queue.append(t)
+    assert len(queue)==7200 and depth[y%36000]+1==price
+    knots={-18000,18000,-100,0,1,101}
+    for x in seen:
+        knots.update([(a-x+18000)%36000-18000 for a in [-500,501]])
+    hist=Counter(zip(*seen.values()));segments=defaultdict(list)
+    for l,r in it.pairwise(sorted(knots)):
+        signal=tuple(int(abs(math.remainder(l+x,36000))<=500) for x in seen)
+        segments[signal].append((l,r,10000 if l==0 else 100 if abs(l)<=100 else 1))
+    data=[]
+    for tag,n in hist.items():
+        assert segments[tag]
+        if n<2:continue
+        mass=sum((r-l)*w for l,r,w in segments[tag])
+        data.append((segments[tag],mass,n*(n-1)))
+    common=lcm(*(m*m for _,m,_ in data))
+    def gain(x):
+        value=0
+        lo=(-500-x+18000)%36000-18000
+        for spans,m,n in data:
+            hit=0
+            for l,r,w in spans:
+                hit+=w*max(0,min(r,lo+1001)-max(l,lo))
+                if lo+1001>18000:hit+=w*max(0,min(r,lo+1001-36000)-l)
+            value+=n*hit*(m-hit)*(common//(m*m))
+        return value
+    best=gain(y)
+    assert best>0
+    assert all(gain(x)*price<=best*(1+d) for x,d in depth.items())
+
 pairs=list(it.combinations(range(6),2))
 def cut(v):return {k for k,(i,j) in enumerate(pairs) if v[i]!=v[j]}
 def evaluate(proc,start,step,read):
@@ -219,14 +259,18 @@ def evaluate(proc,start,step,read):
             seen.append([w,y,V[y]])
         cp=dict(zip(words,Q))
         question=ask('plan',dict(ops=policy['found'],rootbits=V[0],seen=seen))
+        shifts=policy['found']
+        observed={sum(shifts[int(a)] for a in w):bits for w,bits in zip(words,V)}
         while question is not None:
+            audit_choice(observed,cp,question,shifts)
+            counts['verified_plans']+=1
             u,s,offset,price=question
             assert price==len(s)+1
             prefix=u[:-len(s)] if s else u
             state=cp[prefix]
             for a in s:
                 state=step(state,int(a));prefix+=a;cp[prefix]=state
-            reply=read(state);cost+=price;actual.update(cut(reply))
+            reply=read(state);observed[offset]=reply;cost+=price;actual.update(cut(reply))
             question=ask('reply',reply)
     else:
         # On an unmodelled trace, keep the FIFO closure algorithm.
