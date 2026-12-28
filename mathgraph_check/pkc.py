@@ -49,13 +49,15 @@ class Record(Rotation):
 
 def encode(engineering: Quaternion,
            receiver: Callable[[Quaternion], object] | None = None) -> Rotation:
-    """Use a constant flag on unsplit pairs. Omit the column for invariant uses.
+    """Use a constant flag on unsplit pairs. Pass None for invariant uses.
 
     For a supplied receiver this tests only the actual antipodes. A global
     zero-bit decision needs an invariance proof or exhaustive finite domain.
+    For exact finite answers use mathgraph_check.repair.Repair on pairs
+    of stored matrix and desired answer, using bytes for bitwise recovery.
     """
     w, a, b, c = map(float, engineering)
-    if not all(map(isfinite, (w,a,b,c))) or abs(hypot(w,a,b,c) - 1) > 2e-15:
+    if not all(map(isfinite, (w, a, b, c))) or abs(hypot(w, a, b, c) - 1) > 2e-15:
         raise ValueError("expected a finite unit engineering quaternion")
     q = w, -a, -b, -c
     w, x, y, z = q

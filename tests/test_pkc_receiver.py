@@ -23,3 +23,20 @@ class TestRepair(unittest.TestCase):
         for w in [inf, -inf, nan, 0, 2, 1+1e-12]:
             with self.assertRaises(ValueError):
                 encode((w,0,0,0), tuple)
+
+    def test_finite_width(self):
+        from mathgraph_check.repair import Repair
+
+        for n in range(1, 34):
+            table = Repair.fit([(0,i) for i in range(n)] + [(1,7)]*2)
+            self.assertEqual(table.bits, (n-1).bit_length())
+            for i in range(n):
+                self.assertEqual(table.read(0,table.tag(0,i)), i)
+            with self.assertRaises(ValueError):
+                table.tag(0,n)
+            with self.assertRaises(IndexError):
+                table.read(0,-1)
+            with self.assertRaises(IndexError):
+                table.read(1,1)
+            with self.assertRaises(KeyError):
+                table.read(2,0)
