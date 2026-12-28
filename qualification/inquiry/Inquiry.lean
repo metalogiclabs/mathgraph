@@ -16,10 +16,15 @@ def Gap (live : M → Prop) (use : M → A) (ask : Q → M → Bool)
 
 theorem gap_iff (live : M → Prop) (use : M → A) (ask : Q → M → Bool)
     (keep : Q → Prop) : ¬ Decides live use ask keep ↔ Gap live use ask keep := by
-  classical
-  unfold Decides Gap
-  simp only [not_forall,not_imp]
-  exact ⟨fun ⟨x,y,h,g,e,d⟩ => ⟨x,y,h,g,d,e⟩, fun ⟨x,y,h,g,d,e⟩ => ⟨x,y,h,g,e,d⟩⟩
+  constructor
+  · intro h
+    apply Classical.byContradiction
+    intro none
+    apply h
+    intro x y hx hy agree
+    exact Classical.byContradiction fun ne => none ⟨x,y,hx,hy,ne,agree⟩
+  · rintro ⟨x,y,hx,hy,ne,e⟩ ok
+    exact ne (ok x y hx hy e)
 
 -- Necessity of a question is a stronger claim than usefulness.
 theorem essential (live : M → Prop) (use : M → A) (ask : Q → M → Bool)

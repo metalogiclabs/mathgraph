@@ -1,0 +1,28 @@
+name: Inquiry discovery
+on:
+  push:
+    branches: [research/coherence-verifier]
+    paths: ['qualification/inquiry/find.py','mathgraph_check/inquiry.py','.github/workflows/inquiry.yml','qualification/inquiry/verify.py','qualification/inquiry/Inquiry.lean','tests/test_inquiry.py']
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          export PYTHONPATH="$PWD"
+          python3 -m unittest discover -s tests -p test_inquiry.py
+          python3 qualification/inquiry/find.py
+          sha256sum pkc.json yaml.json questions.json > seal
+          cat seal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: questions
+          path: |
+            pkc.json
+            yaml.json
+            questions.json
+            seal
