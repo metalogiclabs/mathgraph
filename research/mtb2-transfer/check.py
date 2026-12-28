@@ -10,20 +10,19 @@ class Links(HTMLParser):
         if tag=='a' and 'static' in href.lower() and href.lower().endswith('.txt'):
             links.append(url.urljoin(page,href))
 page='https://m-selig.ae.illinois.edu/props/volume-1/propDB-volume-1.html'
-links=[]
-for suffix in ('','?volume=1'):
-    links.clear()
-    html=u.urlopen(u.Request(page+suffix,headers={'User-Agent':'Mozilla/5.0'}),timeout=45).read().decode('latin1')
-    Links().feed(html)
-    print('RESULT index',len(html),len(set(links)),html[:70])
-    if len(set(links))>=24:break
-files=list(dict.fromkeys(links))[12:24]
-assert len(files)==12,files
+import zipfile,io
+blob=u.urlopen('https://m-selig.ae.illinois.edu/props/download/UIUC-propDB.zip',timeout=120).read()
+print("RESULT archive",len(blob),hashlib.sha256(blob).hexdigest(),blob[:4])
+z=zipfile.ZipFile(io.BytesIO(blob))
+files=[]
+for name in 'apcsf_10x7 apcsf_11x3.8 apcsf_11x4.7 apcsf_11x7 apcsp_7x6 apcsp_7x9 apcsp_8x4 apcsp_8x5 apcsp_8x6 apcsp_8x7 apcsp_8x8 apcsp_8x9'.split():
+    hits=[k for k in z.namelist() if k.split('/')[-1].lower().startswith(name+'_static_') and 'volume-1/' in k.lower()]
+    assert len(hits)==1,(name,hits,[k for k in z.namelist() if '7x6_static_' in k][:6])
+    files.append(hits[0])
 c=0.0058930841440189155
 out=[]
 for link in files:
-    assert link.startswith('https://m-selig.ae.illinois.edu/')
-    raw=u.urlopen(link,timeout=40).read()
+    raw=z.read(link)
     lines=raw.decode('latin1').strip().splitlines()
     assert lines[0].lower().split()[:2]==['rpm','ct'],lines[0]
     ct=[float(x.split()[1]) for x in lines[1:] if x.strip()]
