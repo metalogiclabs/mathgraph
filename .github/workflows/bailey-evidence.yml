@@ -56,5 +56,6 @@ jobs:
         working-directory: research/bailey
         run: |
           set -euo pipefail
-          octave-cli -qf --path "$RUNNER_TEMP/bailey/ekfslam_v2" --eval 'for s=[1709 1721 1723 1733 1741 3101:3120], paired(s); end' | tee "$RUNNER_TEMP/paired.log"
+          printf '%s\n' 1709 1721 1723 1733 1741 {3101..3120} | xargs -P 3 -I@ bash -c 'octave-cli -qf --path "$RUNNER_TEMP/bailey/ekfslam_v2" --eval "paired(@)" > "$RUNNER_TEMP/seed-@.txt"'
+          cat "$RUNNER_TEMP"/seed-*.txt | tee "$RUNNER_TEMP/paired.log"
           /usr/bin/python3 paired_score.py < "$RUNNER_TEMP/paired.log"

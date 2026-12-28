@@ -141,4 +141,28 @@ theorem robustVeto (x y e : Nat) :
 #print axioms commonRange
 #print axioms robustVeto
 
+
+-- If one static landmark can generate at most one return per scan, a
+-- group assigned to the same ID has at most one correct member.
+theorem collision {T : Type} [DecidableEq T] (xs : List T) (a : T)
+    (h : xs.Nodup) : xs.length ≤ (xs.filter (· != a)).length + 1 := by
+  induction xs with
+  | nil => simp
+  | cons x xs ih =>
+    obtain ⟨notin, nodup⟩ := List.nodup_cons.mp h
+    by_cases e : x = a
+    · subst x
+      have same : xs.filter (· != a) = xs := by
+        apply List.filter_eq_self.mpr
+        intro y hy
+        have ne : y ≠ a := by
+          intro eq
+          exact notin (eq ▸ hy)
+        simp [ne]
+      simp [same]
+    · have bound := ih nodup
+      simp [e] <;> omega
+
+#print axioms collision
+
 end Evidence
