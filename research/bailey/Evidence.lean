@@ -69,4 +69,48 @@ theorem all_queries (b c : Nat) :
 #print axioms three_distinct
 #print axioms three_suffice
 #print axioms all_queries
+
+-- After fixing a winner and its score, each rival must individually
+-- fail to displace it. For a new feature every candidate must be far.
+-- This theorem concerns independent local possibilities, with a
+-- disclosure revealing one entire local record.
+section
+variable {I R : Type} (possible safe : I → R → Prop) (actual : I → R)
+
+def needed (i : I) := ∃ r, possible i r ∧ ¬ safe i r
+
+def certifies (reveal : I → Prop) :=
+  ∀ f : I → R, (∀ i, possible i (f i)) →
+    (∀ i, reveal i → f i = actual i) → ∀ i, safe i (f i)
+
+theorem leastDisclosure (ha : ∀ i, possible i (actual i))
+    (hs : ∀ i, safe i (actual i)) (reveal : I → Prop) :
+    certifies possible safe actual reveal ↔
+      ∀ i, needed possible safe i → reveal i := by
+  classical
+  constructor
+  · intro cert i need
+    obtain ⟨r, hp, hn⟩ := need
+    apply Classical.byContradiction
+    intro hidden
+    let f := fun j => if j = i then r else actual j
+    have fp : ∀ j, possible j (f j) := by
+      intro j
+      by_cases h : j = i
+      · subst j
+        simpa [f] using hp
+      · simpa [f, h] using ha j
+    have fr : ∀ j, reveal j → f j = actual j := by
+      intro j hj
+      have h : j ≠ i := fun e => hidden (e ▸ hj)
+      simp [f, h]
+    exact hn (by simpa [f] using cert f fp fr i)
+  · intro includeAll f fp fr i
+    apply Classical.byContradiction
+    intro bad
+    have h := fr i (includeAll i ⟨f i, fp i, bad⟩)
+    exact bad (by rw [h]; exact hs i)
+
+#print axioms leastDisclosure
+end
 end Evidence
