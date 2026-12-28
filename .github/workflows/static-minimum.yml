@@ -1,0 +1,20 @@
+name: External static prediction test
+on:
+  push:
+    branches: [research/weighted-moment-bounds-20261228]
+    paths: ['research/static-minimum/**', '.github/workflows/static-minimum.yml']
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 research/static-minimum/trial.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: external
+          path: '*.json'
