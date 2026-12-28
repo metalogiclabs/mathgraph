@@ -4,7 +4,7 @@ const calibrate=require('./gain.cjs')
 const {replay,score}=require('./field.cjs')
 function trial(raw,od,codes,fetchTruth){
   const allowed=new Set(codes.filter(([j])=>j>=6).map(r=>r[1]))
-  const start=od[0][0],end=od.at(-1)[0]
+  const start=od[0][0],end=Math.min(od.at(-1)[0],raw.at(-1)[0])
   const split=start+120*Math.ceil((end-start)/240)
   const scans=new Map()
   for(const [t,c,r,b] of raw){

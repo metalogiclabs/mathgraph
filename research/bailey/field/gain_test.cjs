@@ -11,3 +11,9 @@ for(const stable of [false,true]){
   const ambiguous=scans.map(([t,z])=>[t,z.concat(z)])
   assert.equal(calibrate(ambiguous,od,false,stable).gain,1)
 }
+
+const trial=require('./temporal.cjs')
+const gt=Array.from({length:3001},(_,i)=>[i/10,0,0,0])
+const r=trial([[10,30,2,0],[250,30,2,0]],[[0,0,0],[900,0,0]],[[6,30]],()=>gt)
+assert.equal(r.base.n,1)
+assert.equal(r.base.sse,0)
