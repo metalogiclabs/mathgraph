@@ -122,15 +122,22 @@ for rules in product(['required','optional','forbidden','unresolved'],repeat=4):
 print('EXHAUSTIVE',count)
 
 # Emit closed data, never interpolated document text, into a Lean replay.
-cert=['import Coherence','open Coherence']
+cert=['import Coherence','open Coherence','set_option maxRecDepth 10000','set_option maxHeartbeats 4000000']
 report={}
+def evidence(s):
+    allowed=('required','optional','forbidden')
+    rule=s.ruling if s.ruling in allowed else 'unresolved'
+    choice=s.choice if s.choice in allowed else 'unresolved'
+    return '⟨%s,.%s,%s,%s,.%s,%s⟩'%(json.dumps(s.clause.strip()),rule,
+        str(s.ruling=='open').lower(),json.dumps(s.owner.strip()),choice,json.dumps(s.reason.strip()))
 for i,(title,items,results) in enumerate(tables):
     keys={}
     rs=[]; fs=[]
     report[title]=[]
     for r in items:
         k=keys.setdefault(r.key,len(keys))
-        rs.append('⟨%d,.%s,%s⟩'%(k,ruling(r),str(r.actual).lower()))
+        cert.append(f'def evidence{i}_{len(rs)} : List Evidence := ['+','.join(map(evidence,r.evidence))+']')
+        rs.append('⟨%d,settle evidence%d_%d,%s⟩'%(k,i,len(rs),str(r.actual).lower()))
         fs.append('.'+results[r.name])
         report[title].append([r.name,k,ruling(r),r.actual,results[r.name],[vars(s) for s in r.evidence]])
     cert.append(f'def rows{i} : List Row := ['+','.join(rs)+']')

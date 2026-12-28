@@ -7,6 +7,81 @@ inductive Rule where
   | required | optional | forbidden | unresolved
   deriving DecidableEq, Repr
 open Rule
+
+-- Scope and interpretation of a cited clause are reviewed inputs.
+-- A local choice is admitted only at a cited open question. Strings are
+-- trimmed on input. No attempt to authenticate signatures or parse prose.
+structure Evidence where
+  citation : String
+  source : Rule
+  delegated : Bool
+  owner : String
+  choice : Rule
+  reason : String
+  deriving Repr
+
+def decideSource (e : Evidence) : Rule :=
+  if e.citation = "" then unresolved
+  else if e.delegated then
+    if e.source = unresolved ∧ e.owner ≠ "" ∧ e.reason ≠ "" then e.choice else unresolved
+  else if e.owner = "" ∧ e.reason = "" ∧ e.choice = unresolved then e.source else unresolved
+
+def settle : List Evidence → Rule
+  | [] => unresolved
+  | e :: es =>
+    if es.all (fun x => decide (decideSource x = decideSource e)) then decideSource e
+    else unresolved
+
+theorem unanimity (es : List Evidence) (r : Rule) (hr : r ≠ unresolved) :
+    settle es = r ↔ es ≠ [] ∧ ∀ e ∈ es, decideSource e = r := by
+  cases es with
+  | nil => simp [settle,Ne.symm hr]
+  | cons a l =>
+    simp only [settle,List.all_eq_true,decide_eq_true_eq]
+    split
+    · rename_i h
+      constructor
+      · intro e
+        refine ⟨by simp,?_⟩
+        intro x hx
+        rcases List.mem_cons.mp hx with rfl | g
+        · exact e
+        · exact (h x g).trans e
+      · exact fun h => h.2 a (by simp)
+    · rename_i h
+      constructor
+      · intro e; exact False.elim (hr e.symm)
+      · intro g
+        exfalso
+        apply h
+        intro x hx
+        exact (g.2 x (List.mem_cons_of_mem _ hx)).trans (g.2 a (by simp)).symm
+
+theorem provenance (e : Evidence) (h : decideSource e ≠ unresolved) :
+    e.citation ≠ "" ∧
+      ((e.delegated = false ∧ decideSource e = e.source) ∨
+       (e.delegated = true ∧ e.source = unresolved ∧ e.owner ≠ "" ∧
+        e.reason ≠ "" ∧ decideSource e = e.choice)) := by
+  unfold decideSource at *
+  split at h
+  · contradiction
+  · rename_i cit
+    refine ⟨cit,?_⟩
+    rw [ite_eq_right cit]
+    by_cases d : e.delegated = true
+    · rw [ite_eq_left d] at h ⊢
+      split at h
+      · rename_i g
+        exact Or.inr ⟨d,g.1,g.2.1,g.2.2,ite_eq_left g⟩
+      · contradiction
+    · rw [ite_eq_right d] at h ⊢
+      split at h
+      · rename_i g
+        exact Or.inl ⟨by cases z : e.delegated <;> simp_all,ite_eq_left g⟩
+      · contradiction
+#print axioms unanimity
+#print axioms provenance
+
 structure Row where
   key : Nat
   rule : Rule
