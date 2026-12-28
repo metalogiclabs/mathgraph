@@ -40,6 +40,15 @@ jobs:
       - name: Reproduce and isolate sequential update
         working-directory: research/bailey
         run: bash regression.sh "$RUNNER_TEMP/bailey"
+      - name: Verify frozen decision code and run controls
+        working-directory: research/bailey
+        run: |
+          git fetch --depth=1 origin 72a4622412f11388bf13801a57cd5287de2a83d2
+          git diff --exit-code 72a4622412f11388bf13801a57cd5287de2a83d2 HEAD -- verifier.py trajectory.m predict.py trial.sh
+          /usr/bin/python3 -m unittest -v test_evidence
       - name: Masked trajectory replay on EKF v1
         working-directory: research/bailey
         run: bash trial.sh "$RUNNER_TEMP/bailey" 1 1 101 103 107
+      - name: Frozen EKF v2 transfer on new paired landmarks
+        working-directory: research/bailey
+        run: bash trial.sh "$RUNNER_TEMP/bailey" 2 2 1709 1721 1723 1733 1741

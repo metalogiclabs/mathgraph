@@ -113,4 +113,32 @@ theorem leastDisclosure (ha : ∀ i, possible i (actual i))
 
 #print axioms leastDisclosure
 end
+
+-- Integer ticks, common nonnegative error budget e. Intervals are closed.
+def near (x y e : Nat) := x ≤ y + e ∧ y ≤ x + e
+
+theorem commonRange (a b e : Nat) :
+    (∃ r, near a r e ∧ near b r e) ↔ near a b (2*e) := by
+  unfold near
+  constructor
+  · rintro ⟨r, h, g⟩
+    omega
+  · intro h
+    exact ⟨(a+b)/2, by omega⟩
+
+-- A pair of actual ranges is guaranteed to trigger rejection exactly
+-- when the true gap exceeds four times the measurement error bound.
+theorem robustVeto (x y e : Nat) :
+    (∀ a b, near x a e → near y b e → ¬ near a b (2*e)) ↔
+    ¬ near x y (4*e) := by
+  unfold near
+  constructor
+  · intro h overlap
+    exact h ((3*x+y)/4) ((x+3*y)/4) (by omega) (by omega) (by omega)
+  · intro h a b ha hb
+    omega
+
+#print axioms commonRange
+#print axioms robustVeto
+
 end Evidence

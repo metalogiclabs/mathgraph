@@ -16,7 +16,7 @@ ERR = .025
 
 def score(folder, seed):
     rng = random.Random(seed+29033)
-    world = [tuple(map(float,line.split())) for line in (folder/'world').read_text().splitlines()]
+    world = [tuple(map(float,line.split(','))) for line in (folder/'world').read_text().splitlines()]
     pred = [json.loads(line) for line in (folder/'pred').read_text().splitlines()]
     truth = [tuple(map(int,line.split())) for line in (folder/'labels').read_text().splitlines()]
     assert len(pred)==len(truth)>0
