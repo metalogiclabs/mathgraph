@@ -26,3 +26,73 @@ jobs:
             yaml.json
             questions.json
             seal
+  qualify:
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: questions
+      - name: Enforce original pre-native seal
+        run: |
+          sha256sum -c seal
+          sha256sum -c <<'EOF'
+          908784946d632d079fec960a958f4d490caa6f8af7e65298b3facfabc661a8f3  pkc.json
+          cbd7be6837444a037d41beff9aca1d3a34dd442c54cf4ae44578b3444838d1dd  yaml.json
+          c9c2443def91eb1ef16d663426035a6073ed619a158adb4cdb52f8a35724c852  questions.json
+          EOF
+      - uses: actions/checkout@v4
+        with:
+          repository: metalogiclabs/PropertyKindCalculus
+          ref: 2de24b47e6037ebf196b8b0693437ad182936367
+          path: pk
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: metalogiclabs/L4YAML
+          ref: 224ca9b5385790933bae94ea0258a91eb84d4b8d
+          path: yy
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build exact PKC and native YAML parser
+        run: |
+          set -eo pipefail
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          python3 -m pip install --only-binary=:all: PyYAML==6.0.3 numpy==1.26.4 spiceypy==6.0.3
+          cp yy/lean-toolchain .
+          cp qualification/inquiry/Keys.lean yy/
+          cd pk
+          export LEAN_PATH="$PWD"
+          for name in Scale Foundations Kind Quantity QuantityClassification QuantityVector Frame RotationMatrix FrameQuaternion; do
+            lean -o PropertyKindCalculus/$name.olean PropertyKindCalculus/$name.lean
+          done
+          cd ../yy
+          export LEAN_PATH="$PWD"
+          sed '/^build(.L4YAML.Algebra/d' .github/receiver/build.py >/tmp/build.py
+          python3 /tmp/build.py
+      - name: Independent enumeration and kernel replay
+        run: |
+          set -eo pipefail
+          python3 -u qualification/inquiry/verify.py
+          export LEAN_PATH="$PWD"
+          cp qualification/inquiry/Inquiry.lean .
+          lean -o Inquiry.olean Inquiry.lean | tee audit
+          lean -o Replay.olean Replay.lean | tee -a audit
+          if grep -E 'sorryAx|ofReduceBool' audit; then exit 1; fi
+          leanchecker Inquiry
+          leanchecker Replay
+      - uses: actions/upload-artifact@v4
+        with:
+          name: certificates
+          path: |
+            Replay.lean
+            Inquiry.lean
+            audit
