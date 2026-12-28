@@ -12,7 +12,7 @@ function select(V,E) {
  const C=[]
  for(let x=0;x<V.length;x++) for(let j=0;j<3;j++)if(E[x][j]<0)C.push([x,j])
  const profiles=V[0].map((_,i)=>V.map(v=>v[i]).join(''))
- let weights=C.map(()=>0n),models=0
+ let weights=C.map(()=>0n),models=0,found=null
  for(let a of [125,-370,290])for(let b of [125,-370,290]){
    if(a===b)continue
    const ops=[a,b,45-a-b],S=[0]
@@ -31,7 +31,7 @@ function select(V,E) {
      if(support.has(t))support.get(t).push([h,h===0?10000n:Math.abs(h)<=100?100n:1n])
    }
    if([...support.values()].some(p=>!p.length))continue
-   models++
+   models++;found=ops
    let total=1n,parts=[]
    for(const [t,H] of support){
      const n=profiles.filter(p=>p===t).length
@@ -49,10 +49,52 @@ function select(V,E) {
  }
  // Exchangeable fallback when no structured model fits. Tied scores use FIFO.
  const best=weights.reduce((k,v,i)=>v>weights[k]?i:k,0)
- return {best,models,weights:weights.map(String),C}
+ return {best,models,found,weights:weights.map(String),C}
 }
 const rl=require('readline').createInterface({input:process.stdin})
-rl.on('line',s=>console.log(JSON.stringify(select(...JSON.parse(s)))))
+function* adaptive(b){
+ const op=b.ops,wrap=x=>(x+54000)%36000-18000,states=[0],word=[''],seen=[b.rootbits],cache=new Map([[0,'']]),lines=[]
+ for(const [u,i,v] of b.seen)if(i===states.length){let off=[...u].reduce((x,a)=>wrap(x+op[a]),0);cache.set(off,u);word.push(u);states.push(off);seen.push(v)}
+ const H=Array.from({length:6},(_,i)=>Array.from({length:36000},(_,j)=>j-18000).filter(x=>states.every((s,j)=>+(Math.abs(wrap(x+s))<=500)===seen[j][i])))
+ const mass=h=>h===0?10000:Math.abs(h)<=100?100:1
+ function groups(){let g=new Map();H.forEach((_,i)=>{let tag=seen.map(v=>v[i]).join('');if(!g.has(tag))g.set(tag,[]);g.get(tag).push(i)});return [...g.values()].filter(x=>x.length>1)}
+ for(let z=0;z<80;z++){
+ let g=groups();if(!g.length)break
+ let arr=g.map(I=>{let hs=H[I[0]],pre=[0];for(let h of hs)pre.push(pre.at(-1)+mass(h))
+ let sum=x=>{let l=0,r=hs.length;while(l<r){let m=l+r>>1;if(hs[m]<=x)l=m+1;else r=m}return pre[l]}
+ return {n:I.length,m:pre.at(-1),q:s=>sum(500-s)-sum(-501-s)+sum(36500-s)-sum(35499-s)+sum(-35500-s)-sum(-36501-s)}})
+ let den=arr.reduce((d,x)=>d*BigInt(x.m)**2n,1n)
+ let Q=[...cache.keys()],paths=new Map(Q.map(k=>[k,[k,'']]))
+ let best=null
+ for(let y of Q){
+ let [start,s]=paths.get(y),cost=s.length+1
+ if(!states.includes(y)){
+ let u=0n
+ for(let {n,m,q} of arr){let hit=q(y);u+=BigInt(n*(n-1))*BigInt(hit)*BigInt(m-hit)*(den/(BigInt(m)**2n))}
+ if(u&&(!best||u*BigInt(best.cost)>best.u*BigInt(cost)))best={start,s,y,cost,u}
+ }
+ for(let i=0;i<3;i++){let t=wrap(y+op[i]);if(!paths.has(t)){paths.set(t,[start,s+i]);Q.push(t)}}
+ }
+ if(!best)break
+ let {start,s,y,cost}=best,u=cache.get(start),a=start
+ for(let j of s){u+=j;a=wrap(a+op[j]);cache.set(a,u)}
+ let reply=yield [u,s,y,cost],gain=0
+ for(let I of g){let k=I.filter(i=>reply[i]).length;gain+=k*(I.length-k)}
+ seen.push(reply);states.push(y)
+ for(let i=0;i<6;i++)H[i]=H[i].filter(h=>+(Math.abs(wrap(h+y))<=500)===reply[i])
+ lines.push({u,s,y,cost,gain})
+ }
+ return null
+}
+let session
+rl.on('line',s=>{
+ let [op,x]=JSON.parse(s)
+ if(op==='rank')console.log(JSON.stringify(select(...x)))
+ else{
+ if(op==='plan')session=adaptive(x)
+ console.log(JSON.stringify(session.next(op==='plan'?undefined:x).value))
+ }
+})
 """
 seed=int(os.getenv("DRAW",str(int.from_bytes(os.urandom(16),"big"))))
 print("DRAW",seed,hashlib.sha256(JS.encode()).hexdigest(),flush=True)
@@ -155,7 +197,7 @@ def evaluate(proc,start,step,read):
         E[x][j]=ids[y]
     counts=Counter(trials=1)
     if len(known)==15 or all(-1 not in row for row in E):counts['settled']=1;return counts
-    print(json.dumps([V,E]),file=proc.stdin,flush=True)
+    print(json.dumps(['rank',[V,E]]),file=proc.stdin,flush=True)
     policy=json.loads(proc.stdout.readline())
     j=policy['best'];C=policy['C']
     models,scores=verify(V,E,C)
@@ -164,6 +206,45 @@ def evaluate(proc,start,step,read):
     # Reveal outcomes after the reply.
     gain=[len(cut(read(step(Q[x],a)))-known) for x,a in C]
     counts.update(active=1,unknown=15-len(known),fifo=gain[0],chosen=gain[j],oracle=max(gain),calls=2,fits=int(models>0))
+    # Secondary evaluation. The primary choice is already sealed.
+    def ask(tag,v):
+        print(json.dumps([tag,v]),file=proc.stdin,flush=True)
+        return json.loads(proc.stdout.readline())
+    actual=set(known);cost=0
+    if models==1:
+        words=[''];seen=[]
+        for i in range(39):
+            x,a=divmod(i,3);y=E[x][a];w=words[x]+str(a)
+            if y==len(words):words.append(w)
+            seen.append([w,y,V[y]])
+        cp=dict(zip(words,Q))
+        question=ask('plan',dict(ops=policy['found'],rootbits=V[0],seen=seen))
+        while question is not None:
+            u,s,offset,price=question
+            assert price==len(s)+1
+            prefix=u[:-len(s)] if s else u
+            state=cp[prefix]
+            for a in s:
+                state=step(state,int(a));prefix+=a;cp[prefix]=state
+            reply=read(state);cost+=price;actual.update(cut(reply))
+            question=ask('reply',reply)
+    else:
+        # On an unmodelled trace, keep the FIFO closure algorithm.
+        for i in range(39,30000):
+            x,a=divmod(i,3)
+            if x>=len(Q) or len(actual)==15:break
+            y=step(Q[x],a);cost+=2
+            if y not in ids:
+                ids[y]=len(Q);Q.append(y);actual.update(cut(read(y)));cost+=1
+    # Score against the complete reachable relation after the policy has stopped.
+    universe={start};todo=[start];truth=set()
+    for v in todo:
+        truth.update(cut(read(v)))
+        for a in range(3):
+            target=step(v,a)
+            if target not in universe:universe.add(target);todo.append(target)
+    assert known<=actual<=truth
+    counts.update(future=len(truth-known),recovered=len(actual-known),missed=len(truth-actual),extra_calls=cost)
     return counts
 
 if __name__=='__main__':
