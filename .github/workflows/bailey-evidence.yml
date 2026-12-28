@@ -52,3 +52,9 @@ jobs:
       - name: Frozen EKF v2 transfer on new paired landmarks
         working-directory: research/bailey
         run: bash trial.sh "$RUNNER_TEMP/bailey" 2 2 1709 1721 1723 1733 1741
+      - name: Paired closed-loop EKF v2 intervention on 20 new seeds
+        working-directory: research/bailey
+        run: |
+          set -euo pipefail
+          octave-cli -qf --path "$RUNNER_TEMP/bailey/ekfslam_v2" --eval 'for s=[1709 1721 1723 1733 1741 3101:3120], paired(s); end' | tee "$RUNNER_TEMP/paired.log"
+          /usr/bin/python3 paired_score.py < "$RUNNER_TEMP/paired.log"
