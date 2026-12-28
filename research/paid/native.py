@@ -292,12 +292,23 @@ def evaluate(proc,start,step,read):
     return counts
 
 if __name__=='__main__':
-    summary=defaultdict(Counter)
+    summary=defaultdict(Counter);delayed=defaultdict(Counter)
     with tempfile.TemporaryDirectory() as d:
         p=subprocess.Popen(['node','-e',JS],cwd=d,text=True,stdin=subprocess.PIPE,stdout=subprocess.PIPE,env={'PATH':os.environ['PATH']})
         for label,start,step,read in cases():
             summary[label].update(evaluate(p,start,step,read))
+            # Negative control: sealed three-command batches. The fourth command
+            # exposes the actual terminal result. The sealed value persists.
+            def report(w):
+                if len(w)<4:return [0]*6
+                x=start
+                for a in w[:3]:x=step(x,a)
+                return read(x)
+            delayed[label].update(evaluate(p,(),lambda w,a:w+(a,) if len(w)<4 else w,report))
         p.stdin.close();assert p.wait()==0
     for k,v in summary.items():print('RESULT',k,dict(v))
     assert len(summary)==5 and sum(x['trials'] for x in summary.values())==108
+    for k,v in delayed.items():
+        print('RESULT delayed',k,dict(v))
+        assert v['future']>0 and v['missed']==0
     print('RESULT total',dict(sum(summary.values(),Counter())))
