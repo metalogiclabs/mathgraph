@@ -48,6 +48,74 @@ jobs:
         run: |
           set -eo pipefail
           if test -f blind.py; then python3 blind.py; fi
+      - name: Independent prediction and product check
+        working-directory: research/paid
+        run: |
+          node <<'JS'
+          // Independent scorer. Read the sealed files and rebuild predictions, failures,
+          // and the mapping relation without importing either Python implementation.
+          const fs=require('fs'),assert=require('assert/strict')
+          const lines=f=>fs.readFileSync(f,'utf8').trim().split('\n')
+          const L=lines('guesses.jsonl').map(JSON.parse),S=lines('scores.jsonl').map(JSON.parse),tables=lines('cert.txt')
+          assert.equal(L.length,108);assert.equal(S.length,108);assert.equal(tables.length,324)
+          function state(g,w){let x=0;for(let a of w)x=g[4*x+1+Number(a)];return x}
+          function output(g,w){return g[state(g,w)*4]}
+          function disprove(g,h,w){
+           const N=h.length/4,T=new Set([0])
+           let depth=0,front=[0]
+           while(front.length){
+              let next=[]
+              for(let code of front){
+                 let x=Math.floor(code/N),y=code%N
+                 if(g[4*x]!=h[4*y]){
+                    assert.notEqual(w,null);assert.equal(w.length,depth)
+                    assert.notEqual(output(g,w),output(h,w));return
+                 }
+                 for(let i=1;i<=3;i++){
+                    let v=g[x*4+i]*N+h[y*4+i]
+                    if(!T.has(v)){T.add(v);next.push(v)}
+                 }
+              }
+              front=next;depth++
+           }
+           assert.equal(w,null)
+          }
+          let all=0,good=0,unseen=0,exact=0,mutants=0,stats={}
+          L.forEach(({learner:k,query,guesses},i)=>{
+           const [g,q,m]=tables.slice(3*i,3*i+3).map(v=>v.split(' ').map(Number))
+           const {truth,old,failure,label}=S[i]
+           const b=k.base.flat(),h=k.model.flat()
+           disprove(g,b,old);disprove(g,h,failure);disprove(g,q,null)
+           exact+=+(failure===null)
+           assert.equal(g.length,m.length*4)
+           for(let x=0;x<m.length;x++){
+              assert.equal(g[4*x],q[4*m[x]])
+              for(let j=1;j<=3;j++)assert.equal(m[g[4*x+j]],q[4*m[x]+j])
+           }
+           let training=new Set()
+           for(let [w,y] of Object.entries(query)){assert.equal(output(g,w),y);training.add(state(g,w))}
+           for(let [j,[x,y,s,a,c]] of k.fail.entries()){
+              assert.notEqual(a,c);assert.equal(output(g,x+s),a);assert.equal(output(g,y+s),c)
+              for(let z of k.features.slice(0,j+1))assert.equal(output(g,x+z),output(g,y+z))
+           }
+           const row=stats[label]??={n:0,raw:0,learn:0,final:0,improved:0,worse:0,newStates:0,alwaysRight:0}
+           let novel=new Set(),hits=new Set()
+           guesses.forEach(([w,a,v],j)=>{
+              assert(!(w in query))
+              assert.equal(a,output(b,w));assert.equal(v,output(h,w))
+              let y=truth[j],r=state(g,w)
+              assert.equal(y,g[4*r]);assert.equal(y,output(q,w))
+              all++;good+=+(v==y);unseen+=+(!training.has(r))
+              if(!training.has(r)){novel.add(r);if(v!=y)hits.add(r)}
+           })
+           row.n++;row.raw+=+(old===null);row.learn+=+(failure===null);row.final++
+           row.improved+=+(old!==null&&failure===null);row.worse+=+(old===null&&failure!==null)
+           row.newStates+=novel.size;row.alwaysRight+=novel.size-hits.size
+           let altered=q.slice();altered[0]^=1;assert.notEqual(output(g,''),output(altered,''));mutants++
+          })
+          console.log('RESULT independent',JSON.stringify({all,good,unseen,exact,mutants}))
+          for(let k in stats)console.log('RESULT product',k,JSON.stringify(stats[k]))
+          JS
       - name: Check representations
         working-directory: research/paid
         run: |
