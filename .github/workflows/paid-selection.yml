@@ -1,0 +1,25 @@
+name: Paid selection
+on:
+  push:
+    branches: [research/paid-selection-20261229]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kernel
+        working-directory: research/paid
+        run: |
+          set -eo pipefail
+          curl -fsSL https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst | tar --zstd -xf -
+          lean-4.19.0-linux/bin/lean -DwarningAsError=true Rank.lean | tee check.log
+          ! grep -q sorryAx check.log
+      - name: Selection
+        if: always()
+        working-directory: research/paid
+        run: |
+          if test -f qualify.js; then node qualify.js; fi
+          if test -f trial.py; then python3 trial.py; fi
