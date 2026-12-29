@@ -1,7 +1,7 @@
 'use strict'
 // Adjacent static-feature scans. Estimate yaw scale without position truth.
 // d(bearing)/dt = v sin(bearing)/range - yaw_rate for a stationary point.
-function calibrate(scans,od,tagged=false,steady=false){
+function calibrate(scans,od,tagged=false,steady=false,observe){
   let votes=[],p=0,last=null
   for(const [t,zs] of scans) {
     if(last){
@@ -37,7 +37,11 @@ function calibrate(scans,od,tagged=false,steady=false){
             const value=(b-f+shift)/angle
             if(Number.isFinite(value))local.push(value)
           }
-          if(local.length)votes.push(median(local))
+          if(local.length){
+            const value=median(local)
+            votes.push(value)
+            if(observe)observe({t,angle,value})
+          }
         }
       }
     }
