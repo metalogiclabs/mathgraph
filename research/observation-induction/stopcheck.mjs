@@ -126,4 +126,14 @@ for(let [name,start,count] of [['train',0,train],['fresh',train,384],['shift',tr
   }
   console.log('summary',name,JSON.stringify(s),JSON.stringify(fixed))
 }
+const bucket={}
+for(let i=train;i<jobs.length;i++){
+  const j=jobs[i], a=live[i], d=a.length-1, [v,w]=a[d], base=a[0][0]
+  const b=bucket[j.uses]??={n:0,funded:0,wins:0,charges:0,saved:0,max:0,sizes:{}}
+  b.n++;b.funded+=+(d>0);b.wins+=+(v+w+a.length<base)
+  b.charges+=w+a.length;b.saved+=base-v-w-a.length;b.max=Math.max(b.max,w+a.length)
+  b.sizes[d]=(b.sizes[d]||0)+1
+}
+for(const [u,b] of Object.entries(bucket))console.log('reuse',u,JSON.stringify(b))
+for(const [h,row] of Object.entries(policy))if(h.endsWith(':'))console.log('gate',h,...row)
 console.log('receipt digest',createHash('sha256').update(JSON.stringify([jobs,policy,live,traces])).digest('hex'))
