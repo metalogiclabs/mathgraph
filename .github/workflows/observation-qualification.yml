@@ -21,7 +21,7 @@ jobs:
         run: |
           cd research/observation-induction
           sha256sum *.py
-          python3 qualify.py | tee /tmp/result
+          python3 blind.py | tee /tmp/result
           echo "receipt=$(tail -1 /tmp/result | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
           echo "seed=$(head -1 /tmp/result | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
     outputs:
@@ -33,5 +33,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          python3 research/observation-induction/qualify.py "${{ needs.trial.outputs.seed }}" | tee /tmp/result
+          python3 research/observation-induction/blind.py "${{ needs.trial.outputs.seed }}" | tee /tmp/result
           test "$(tail -1 /tmp/result | cut -d' ' -f3)" = "${{ needs.trial.outputs.receipt }}"
