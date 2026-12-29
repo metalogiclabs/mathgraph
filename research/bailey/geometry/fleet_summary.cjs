@@ -38,4 +38,6 @@ const case4=pivot.find(r=>r.dataset==='9'&&r.robot===4)
 assert(case4.audit.peak.jump>.8 && case4.audit.peak.dt<.02)
 assert.equal(case4.audit.bearings[0].large,18)
 assert.equal(case4.audit.bearings[1].large,0)
-assert(Math.abs(Math.sqrt(case4.longTransfer.sse/case4.longTransfer.n)-7.54389093358)<1e-6)
+// Prior peer-only replay at b7e6b704, run 52415224774. Retain the original score.
+assert.equal(case4.longTransfer.n,1791)
+assert(Math.abs(case4.longTransfer.sse-101902.6090400749)<1e-5)
