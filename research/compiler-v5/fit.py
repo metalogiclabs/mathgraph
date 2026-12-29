@@ -63,7 +63,7 @@ def fit():
     for j,n in enumerate(nodes):
         t=f'.done {str(bool(n[0])).lower()}' if len(n)==1 else f'.ask {n[0]} g{n[1]} g{n[2]}'
         code.append(f'def g{j} : Gate := '+t)
-    code+=['def deployed := g'+str(root),'example : legal m deployed := by simp [legal,deployed,'+','.join('g'+str(j) for j in range(len(nodes)))+']',
+    code+=['example : ['+','.join('g'+str(j) for j in range(len(nodes)))+'].Nodup := by decide +kernel','def deployed := g'+str(root),'example : legal m deployed := by simp [legal,m,deployed,'+','.join('g'+str(j) for j in range(len(nodes)))+']',
            f'example : price m deployed = {val} := by decide +kernel',
            'theorem minimum : ∀ q, legal m q → price m deployed ≤ price m q := optimal m deployed (by decide +kernel)',
            '#print axioms minimum']
