@@ -37,7 +37,8 @@ theorem prune (f : Row → Bool) (s : List Nat) (h : Enough f s)
 
 theorem least (f : Row → Bool) (s : List Nat) (h : Enough f s)
     (cert : ∀ i ∈ s, Essential f i) :
-    ∀ t, Enough f t → ∀ i ∈ s, i ∈ t := by
+    Enough f s ∧ ∀ t, Enough f t → ∀ i ∈ s, i ∈ t := by
+  refine ⟨h, ?_⟩
   intro t ok i hi
   exact required f t ok i (cert i hi)
 
@@ -57,4 +58,49 @@ theorem balanced (a b c d : Nat) (total : a+b = c+d)
 #print axioms prune
 #print axioms transfer
 #print axioms balanced
+
+-- Even unlimited free access to the projected sensor cannot help
+-- against a legal encoding that makes its readings constant.
+def panel (s : List Nat) (r : Row) : Row := fun i => if i ∈ s then r i else false
+
+theorem robust (n : Nat) (xs : List Word) (nd : xs.Nodup)
+    (len : ∀ t ∈ xs, t.length = n) (big : 2*n+1 < xs.length)
+    (f : Row → Bool) (s : List Nat) (planner : (Word → Row) → Plan)
+    (budgeted : ∀ obs, (negatives (planner obs)).length ≤ 2*n+1)
+    (works : ∀ t ∈ xs, ∀ raw : Word → Row,
+      (∀ w, f (raw w) = away t w) →
+      finds t (planner (fun w => panel s (raw w)))) :
+    Enough f s := by
+  intro x y eq
+  apply Classical.byContradiction
+  intro diff
+  have same : panel s x = panel s y := by
+    funext i
+    by_cases hi : i ∈ s
+    · simp [panel,hi,eq i hi]
+    · simp [panel,hi]
+  let obs : Word → Row := fun _ => panel s x
+  have all : ∀ t ∈ xs, finds t (planner obs) := by
+    intro t ht
+    let raw : Word → Row := fun w => if away t w = f x then x else y
+    have law : ∀ w, f (raw w) = away t w := by
+      intro w
+      simp only [raw]
+      split
+      · exact (by assumption : away t w = f x).symm
+      · rename_i h
+        exact (by decide : ∀ a b c : Bool, a ≠ b → c ≠ a → b = c) _ _ _ diff h
+    have e : (fun w => panel s (raw w)) = obs := by
+      funext w
+      dsimp [raw,obs]
+      split
+      · rfl
+      · exact same.symm
+    have ok := works t ht raw law
+    rw [e] at ok
+    exact ok
+  have count := adaptive n xs nd len (planner obs) all
+  have limit := budgeted obs
+  omega
+#print axioms robust
 end Sensor
