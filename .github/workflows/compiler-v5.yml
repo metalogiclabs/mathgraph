@@ -2,19 +2,67 @@ name: V5
 on:
   push:
     branches: [research/observation-induction-20261229]
-    paths: ['.github/workflows/compiler-v5.yml']
+    paths: ['research/compiler-v5/Gate.lean','research/compiler-v5/fit.py','research/compiler-v5/trial.py','research/compiler-v5/draw.py','research/compiler-v5/audit.mjs']
 permissions:
   contents: read
-  actions: read
 jobs:
-  audit:
+  draw:
     runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.s.outputs.seed }}
+    steps:
+      - id: s
+        run: echo "seed=440620f14e220f55" | tee -a "$GITHUB_OUTPUT"
+  test:
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        cohort: [0,1]
+        os: [ubuntu-latest,ubuntu-24.04-arm]
+        cc: [g++,clang++]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - shell: bash
+        run: |
+          cd research/compiler-v5
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          export LEAN_PATH=.
+          start=$(date +%s%N)
+          cp ../observation-induction/Stop.lean .
+          lean -o Stop.olean Stop.lean
+          lean -o Gate.olean Gate.lean
+          python3 fit.py
+          lean Fit.lean | tee proof.log
+          echo $(($(date +%s%N)-start)) > setup.ns
+          if grep -q sorryAx proof.log; then exit 1; fi
+          echo "01fed074b43134b5b4014f46c83455204f4b3bc95d7138bafb7f7e5e37e933b0  policy.json" | sha256sum -c -
+          mkdir obj
+          python3 -m venv env
+          source env/bin/activate
+          pip install numpy pillow
+          python3 draw.py "${{ needs.draw.outputs.seed }}" ${{ matrix.cohort }}
+          sha256sum *.npy *.py *.lean *.mjs ../compiler-v4/{trial,mgc4}.py
+          lscpu | head -25
+          cc=${{ matrix.cc }}
+          "$cc" --version
+          python3 trial.py "$cc"
+          node audit.mjs | tee result.stats
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          run-id: 52486777252
-          github-token: ${{ github.token }}
-          pattern: 'v5-*'
-          path: research/compiler-v5/receipts
-      - run: cd research/compiler-v5 && python3 replay.py
+          name: v5-${{ matrix.cohort }}-${{ matrix.os }}-${{ matrix.cc }}
+          path: |
+            research/compiler-v5/*.lean
+            research/compiler-v5/*.stats
+            research/compiler-v5/policy.json
+            research/compiler-v5/horizons.json
+            research/compiler-v5/plans.json
+            research/compiler-v5/deployment.json
+            research/compiler-v5/timings.json
+            research/compiler-v5/setup.ns
+            research/compiler-v5/proof.log
