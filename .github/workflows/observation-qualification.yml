@@ -13,22 +13,22 @@ jobs:
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           cd research/observation-induction
-          ~/.elan/bin/lean -o Cost.olean Cost.lean
-          LEAN_PATH=. ~/.elan/bin/lean Question.lean
+          ~/.elan/bin/lean Total.lean
   trial:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - id: run
+        shell: bash
         run: |
           cd research/observation-induction
-          sha256sum *.py
-          python3 sensors.py | tee /tmp/result
-          echo "draw=$(grep '^draw ' /tmp/result | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+          sha256sum total.py *.mjs
+          node challenge.mjs | tee /tmp/draw
+          python3 total.py < tasks.json > answers.json
+          node audit.mjs | tee /tmp/result
           echo "receipt=$(tail -1 /tmp/result | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
-          echo "seed=$(head -1 /tmp/result | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+          echo "seed=$(cut -d' ' -f2 /tmp/draw)" >> "$GITHUB_OUTPUT"
     outputs:
-      draw: ${{ steps.run.outputs.draw }}
       receipt: ${{ steps.run.outputs.receipt }}
       seed: ${{ steps.run.outputs.seed }}
   replay:
@@ -36,7 +36,10 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - shell: bash
+        run: |
           cd research/observation-induction
-          python3 sensors.py "${{ needs.trial.outputs.seed }}" "${{ needs.trial.outputs.draw }}" | tee /tmp/result
+          node challenge.mjs "${{ needs.trial.outputs.seed }}"
+          python3 total.py < tasks.json > answers.json
+          node audit.mjs | tee /tmp/result
           test "$(tail -1 /tmp/result | cut -d' ' -f3)" = "${{ needs.trial.outputs.receipt }}"
