@@ -29,9 +29,41 @@ jobs:
             g++ -std=c++17 -O3 -ffp-contract=off runner.cpp -o dynamics
           }
           build_native source
+          start=$(date +%s%N)
           ./logic dump
           ./rational dump
           ./dynamics dump
+          echo timing extraction_ns $(( $(date +%s%N) - start ))
           python3 mgc.py kernel yaml sysml spacecraft robotics pkc coprime
           lean Equiv.lean
           build_native optimized
+          echo timing full_rebuild_ns $(( $(date +%s%N) - start ))
+          sha256sum mgc.py emit.py bench.py *.in
+          python3 bench.py | tee measurements.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          for name in json.loads(Path('plans.json').read_text()):
+              if name not in ('yaml','pkc'): continue
+              ref=Path(name+'.raw').read_bytes()
+              v=sum(x<<i for i,x in enumerate(ref))
+              with open('Bridge.lean','a') as f:
+                  if name=='yaml':print('import Main\nset_option maxHeartbeats 16000000',file=f)
+                  print(f'theorem source_{name} : ∀ x : Fin 1024, ({name} x.val).toNat = (({v} : Nat) >>> x.val) % 2 := by decide +kernel\n#print axioms source_{name}',file=f)
+          PY
+          lean -o Main.olean Main.lean
+          LEAN_PATH=. lean Bridge.lean
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compiler-${{ matrix.os }}
+          path: |
+            research/compiler/*.raw
+            research/compiler/*.bin
+            research/compiler/*.out
+            research/compiler/*.log
+            research/compiler/*.json
+            research/compiler/seed
+            research/compiler/measurements.txt
+            research/compiler/Equiv.lean
+            research/compiler/Bridge.lean
