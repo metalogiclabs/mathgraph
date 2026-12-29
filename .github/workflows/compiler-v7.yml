@@ -1,0 +1,23 @@
+name: V7
+on:
+  push:
+    branches: [research/observation-induction-20261229]
+    paths: ['.github/workflows/compiler-v7.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          cd research/compiler-v7
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          start=$(date +%s%N)
+          lean Reuse.lean | tee proof.log
+          echo $(($(date +%s%N)-start)) > proof.ns
+          if grep -q sorryAx proof.log; then exit 1; fi
