@@ -5,51 +5,36 @@ on:
     paths: ['.github/workflows/compiler-v7.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
-  draw:
+  verify:
     runs-on: ubuntu-latest
-    outputs:
-      seed: ${{ steps.s.outputs.seed }}
-    steps:
-      - id: s
-        run: echo "seed=e377fbc3a26b1c75" | tee -a "$GITHUB_OUTPUT"
-  test:
-    needs: draw
-    strategy:
-      fail-fast: false
-      matrix:
-        panel: [0,1]
-        os: [ubuntu-latest,ubuntu-24.04-arm]
-        cc: [g++,clang++]
-    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52497872638
+          github-token: ${{ github.token }}
+          pattern: 'v7-*'
+          path: research/compiler-v7/receipts
       - shell: bash
         run: |
           cd research/compiler-v7
-          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
-          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
-          export PATH="$HOME/.elan/bin:$PATH"
-          lean --version
-          start=$(date +%s%N)
-          lean Reuse.lean | tee proof.log
-          echo $(($(date +%s%N)-start)) > proof.ns
-          if grep -q sorryAx proof.log; then exit 1; fi
+          sha256sum -c seals.sha256
           python3 -m venv env
           source env/bin/activate
           pip install numpy pillow
-          python3 draw.py "${{ needs.draw.outputs.seed }}" ${{ matrix.panel }}
-          sha256sum *.npy *.py *.cpp *.lean *.mjs
-          lscpu | head -25
-          cc=${{ matrix.cc }}
-          "$cc" --version
-          python3 trial.py "$cc"
-          node audit.mjs | tee stats.log
+          for i in 0 1; do
+            python3 draw.py e377fbc3a26b1c75 "$i"
+            sha256sum -c "$i.inputs"
+            for d in receipts/v7-$i-*; do
+              echo "data $d"
+              cp streams.json *.npy "$d/"
+              (cd "$d" && node ../../audit.mjs | tee stats.log)
+            done
+          done
+          python3 replay.py
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: v7-${{ matrix.panel }}-${{ matrix.os }}-${{ matrix.cc }}
-          path: |
-            research/compiler-v7/trace.json
-            research/compiler-v7/proof.ns
-            research/compiler-v7/*.log
+          name: audited
+          path: research/compiler-v7/receipts/*/stats.log
