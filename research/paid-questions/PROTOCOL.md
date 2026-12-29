@@ -1,0 +1,9 @@
+# Frozen transfer protocol
+
+The optimizer sees a finite task with target labels, primitive columns, local site symbols and integer prices. It has no family label, trial number or oracle. One new predicate is shared across all sites. Invertible answer polarity is free. Search all nonconstant normalized truth tables and keep the first minimum. The catalog price is shared by all synthesized choices.
+
+Generate once from a fresh 128-bit seed on a GitHub runner after the freeze. Save the seed and digests before scoring. Predict every task before the Python judge runs. Score every candidate minimum, selected tree and both economic ledgers. Any mismatch fails the trial. Never discard a batch or require a positive saving. Replay with the logged seed. This is same-operator, algorithmically independent synthetic validation.
+
+Five batches of 32. Group partitions, register labels, graph reachability, deliberately indistinguishable states and new team samples with five to seven people. The first four expose pairs of bits as the sites. Team tasks use ten sampled triples. Separately count strict execution savings and ties for frozen code 11 on team samples, including cases where another rule wins. The target is restricted to each supplied support.
+
+The baseline policy is treated as installed. Prices count one per generated site-cell, one per split considered at a distinct unresolved state in each language, one per validated cell and one per replayed node including leaves. Infeasible candidates have no tree to replay. The full scan is paid even on failure. CPU time, authoring, proof compilation and overhead of the external judge are excluded. The cheaper of the two ledgers is a planning comparison with known tariffs. Learning a losing result still incurs the full scan. No pruning, retuning or inference about human evaluation time.
