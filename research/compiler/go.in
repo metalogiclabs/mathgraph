@@ -1,0 +1,35 @@
+package main
+import ("fmt";"time";"os";"math/big")
+RATIONAL
+//go:noinline
+func sysml(_ []byte, x int) byte {
+    n:=int64(1<<54)+int64(x)
+    if NewRational(big.NewRat(n,16)).Float64()==NewRational(big.NewRat(n+1,16)).Float64(){return 1}
+    return 0
+}
+func plain(a []byte,x int) byte{return a[x]}
+GENERATED
+func main(){
+    input,_:=os.Open("input")
+    xs:=[]int{}
+    for {var x int;if _,err:=fmt.Fscan(input,&x);err!=nil{break};xs=append(xs,x)}
+    a:=make([]byte,1024)
+    for i:=range a{a[i]=sysml(nil,i)}
+    if os.Args[1]=="dump"{os.WriteFile("sysml.raw",a,0644);return}
+    t,_:=os.ReadFile("sysml.bin")
+    b:=make([]byte,1024)
+    for i:=range b{b[i]=fast_sysml(t,i)}
+    os.WriteFile("sysml.out",b,0644)
+    for j:=0;j<12;j++{for k:=0;k<3;k++{
+        m:=(j+k)%3
+        f:=[]func([]byte,int)byte{sysml,plain,fast_sysml}[m]
+        table:=a
+        reps:=16
+        if m==2{table=t}
+        if m==0{reps=1}
+        var s uint64
+        start:=time.Now()
+        for r:=0;r<reps;r++{for _,x:=range xs{s+=uint64(f(table,x))}}
+        fmt.Println("sysml",m,j,time.Since(start).Nanoseconds(),reps,s)
+    }}
+}
