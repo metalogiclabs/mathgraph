@@ -15,11 +15,15 @@ BOUNDS
 @[noinline] def plain (a : ByteArray) (x : Nat) := a[x]!
 GENERATED
 
-@[noinline] def batch (f : Nat → UInt8) (xs : Array Nat) (n : Nat) : UInt64 := Id.run do
-  let mut s : UInt64 := 0
+@[noinline] def batch (f : Nat → UInt8) (xs : Array Nat) (n : Nat) (salt : UInt64) : UInt64 := Id.run do
+  let mut s : UInt64 := salt
   for _ in [:n] do
     for x in xs do s := s + (f x).toUInt64
   return s
+
+@[noinline] def finishBatch (s : UInt64) : IO (Nat × UInt64) := do
+  let stop ← IO.monoNanosNow
+  return (stop,s)
 
 def main (args : List String) : IO Unit := do
   let env ← mkEmptyEnvironment
@@ -41,6 +45,6 @@ def main (args : List String) : IO Unit := do
           let f := if m == 0 then ref else if m == 1 then plain a else gen t
           let reps := if m == 0 && name == "kernel" then 1 else 16
           let start ← IO.monoNanosNow
-          let sum := batch f xs reps
-          let stop ← IO.monoNanosNow
+          let (stop,result) ← finishBatch (batch f xs reps start.toUInt64)
+          let sum := result - start.toUInt64
           IO.println s!"{name} {m} {j} {stop-start} {reps} {sum}"
