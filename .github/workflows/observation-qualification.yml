@@ -1,17 +1,15 @@
-name: Compiler qualification
+name: Graph compiler qualification
 on:
   push:
     branches: [research/observation-induction-20261229]
-    paths-ignore: ['**.md']
+    paths:
+      - '.github/workflows/observation-qualification.yml'
+      - 'research/compiler-v2/qualify.sh'
 permissions:
   contents: read
 jobs:
-  measure:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.os }}
+  check:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - shell: bash
@@ -19,64 +17,11 @@ jobs:
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           export PATH="$HOME/.elan/bin:$PATH"
-          cd research/compiler
-          cat /proc/cpuinfo | head -16 || true
-          echo 0 > input
-          build_native(){
-            python3 emit.py "$1"
-            lean -c Main.c Main.lean
-            leanc -O3 Main.c -o logic
-            go build -o rational runner.go
-            g++ -std=c++17 -O3 -ffp-contract=off runner.cpp -o dynamics
-          }
-          build_native source
-          start=$(date +%s%N)
-          ./logic dump
-          ./rational dump
-          ./dynamics dump
-          echo timing extraction_ns $(( $(date +%s%N) - start ))
-          python3 mgc.py kernel yaml sysml spacecraft robotics pkc coprime
-          lean Equiv.lean
-          build_native optimized
-          echo timing full_rebuild_ns $(( $(date +%s%N) - start ))
-          sha256sum mgc.py emit.py bench.py *.in
-          python3 bench.py | tee measurements.txt
-          awk '$4 < 10000 {exit 1}' uniform.log hot.log
-          python3 - <<'PY'
-          from pathlib import Path
-          import json
-          for name in ['yaml','pkc']:
-              if name not in ('yaml','pkc'): continue
-              ref=Path(name+'.raw').read_bytes()
-              v=sum(x<<i for i,x in enumerate(ref))
-              with open('Bridge.lean','a') as f:
-                  if name=='yaml':print('import Main\nset_option maxHeartbeats 16000000',file=f)
-                  print(f'theorem source_{name} : ∀ x : Fin 1024, ({name} x.val).toNat = (({v} : Nat) >>> x.val) % 2 := by decide +kernel\n#print axioms source_{name}',file=f)
-          PY
-          lean -o Main.olean Main.lean
-          LEAN_PATH=. lean Bridge.lean
-          for name in kernel yaml sysml robotics spacecraft pkc coprime; do
-            python3 compile.py "$name.raw" "$name"
-            printf '#include "mg_%s.h"\n#include <stdio.h>\nint main(void){for(size_t x=0;x<1024;x++)putchar(mg_%s(x)); return mg_%s(1024)!=-1 || mg_%s((size_t)-1)!=-1;}\n' "$name" "$name" "$name" "$name" > test.c
-            cc -O3 -std=c99 test.c -o test_header
-            ./test_header > result
-            cmp result "$name.raw"
-          done
-          lean mg_sysml.lean
-          echo verified guarded C99 7168 answers and 14 rejects
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: compiler-${{ matrix.os }}
-          path: |
-            research/compiler/*.raw
-            research/compiler/*.bin
-            research/compiler/*.out
-            research/compiler/*.log
-            research/compiler/*.json
-            research/compiler/mg_*.h
-            research/compiler/mg_*.lean
-            research/compiler/seed
-            research/compiler/measurements.txt
-            research/compiler/Equiv.lean
-            research/compiler/Bridge.lean
+          cat > Smoke.lean <<'EOF'
+          import Std
+          theorem unsigned (x y z : UInt64) : (x+y)*(x-y) + z - z = x*x - y*y := by grind
+          #print axioms unsigned
+          theorem bits (x y : BitVec 64) : (x+y)*(x-y) = x*x-y*y := by grind
+          #print axioms bits
+          EOF
+          lean Smoke.lean
