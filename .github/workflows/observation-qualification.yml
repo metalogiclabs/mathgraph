@@ -21,3 +21,41 @@ jobs:
           go build -o rational rational.go
           lean Native.lean
           lean -o Portfolio.olean Portfolio.lean
+          python3 allocate.py | tee /tmp/draw
+          node portfolio-check.mjs | tee /tmp/result
+          LEAN_PATH=. lean Winner.lean
+          echo "seed=$(grep '^seed ' /tmp/draw | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+          echo "draw=$(grep '^seed ' /tmp/draw | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
+          echo "receipt=$(tail -1 /tmp/result | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portfolio
+          path: |
+            research/observation-induction/pilot.json
+            research/observation-induction/live.json
+            research/observation-induction/counter.json
+            research/observation-induction/Winner.lean
+    outputs:
+      receipt: ${{ steps.run.outputs.receipt }}
+      seed: ${{ steps.run.outputs.seed }}
+      draw: ${{ steps.run.outputs.draw }}
+  replay:
+    needs: trial
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd research/observation-induction
+          python3 native.py
+          g++ -O2 heading.cpp -o heading
+          go build -o rational rational.go
+          lean Native.lean
+          lean -o Portfolio.olean Portfolio.lean
+          python3 allocate.py "${{ needs.trial.outputs.seed }}" "${{ needs.trial.outputs.draw }}"
+          node portfolio-check.mjs | tee /tmp/result
+          LEAN_PATH=. lean Winner.lean
+          test "$(tail -1 /tmp/result | cut -d' ' -f3)" = "${{ needs.trial.outputs.receipt }}"
