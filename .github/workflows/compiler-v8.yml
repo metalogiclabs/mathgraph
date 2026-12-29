@@ -24,7 +24,7 @@ jobs:
           lean Certified.lean | tee -a proof.log
           echo $(($(date +%s%N)-start)) > proof.ns
           if grep -q sorryAx proof.log; then exit 1; fi
-          lean Attain.lean
+          lean Attain.lean | tee attain.log
           sed -E 's/(solve rate0 survival = \([0-9]+,)[0-9]+/\199/' Certified.lean > Wrong.lean
           if lean Wrong.lean > negative.log; then exit 1; fi
           grep 'Tactic `decide` proved' negative.log
