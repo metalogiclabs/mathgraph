@@ -1,0 +1,33 @@
+name: Twenty Questions Lean proofs
+on:
+  push:
+    branches: [research/twenty-questions-lean]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: research/twenty-questions
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify original proof inputs
+        run: sha256sum -c manifest.sha256
+      - name: Install Lean 4.19.0
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/lean" --version
+      - name: Compile proofs and check axiom reports
+        run: |
+          set -eo pipefail
+          bash all.sh 2>&1 | tee build.log
+          ! grep -E 'sorryAx|declaration uses .sorry.' build.log || exit 1
+          grep -F 'Result.exactEleven' build.log
+          grep -F 'Threshold.first' build.log
+          grep -F 'LocalLimit.unbounded' build.log
+          grep -F 'Law.exactDepth' build.log
