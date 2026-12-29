@@ -18,6 +18,7 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           "$HOME/.elan/bin/lean" -DwarningAsError=true -o Language.olean Language.lean
           LEAN_PATH=. "$HOME/.elan/bin/lean" -DwarningAsError=true Ledger.lean
+          LEAN_PATH=. "$HOME/.elan/bin/lean" -DwarningAsError=true Price.lean
   blind:
     runs-on: ubuntu-24.04
     steps:
