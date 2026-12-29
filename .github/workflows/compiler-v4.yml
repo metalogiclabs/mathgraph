@@ -1,0 +1,20 @@
+name: V4 Policy
+on:
+  push:
+    branches: [research/observation-induction-20261229]
+    paths: ['.github/workflows/compiler-v4.yml','research/compiler-v4/Policy.lean']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          cd research/compiler-v4
+          lean Policy.lean
