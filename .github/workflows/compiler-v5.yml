@@ -21,3 +21,6 @@ jobs:
           cp ../observation-induction/Stop.lean .
           lean -o Stop.olean Stop.lean
           lean -o Gate.olean Gate.lean
+          python3 fit.py
+          lean Fit.lean
+          sha256sum policy.json
