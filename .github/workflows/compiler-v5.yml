@@ -24,3 +24,6 @@ jobs:
           python3 fit.py
           lean Fit.lean
           sha256sum policy.json
+          sed 's/def deployed := g6/def deployed := g0/' Fit.lean > Bad.lean
+          if lean Bad.lean > bad.log; then exit 1; fi
+          grep 'error:' bad.log
