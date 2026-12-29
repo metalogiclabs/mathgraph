@@ -8,11 +8,13 @@ def check (g : Nat) : Bool :=
   let z := 40 + 2*g
   fits (menu g) 6 worlds z && !(fits (menu g) 6 worlds (z-1))
 
+theorem table : (List.range 11).all check = true := by native_decide
+
+set_option maxHeartbeats 4000000 in
 theorem curve (g : Nat) (h : g ≤ 10) :
     Wins (menu g) worlds (40+2*g) ∧
     ∀ d, Wins (menu g) worlds d → 40+2*g ≤ d := by
-  have cert : (List.range 11).all check = true := by native_decide
-  have one := List.all_eq_true.mp cert g (List.mem_range.mpr (by omega))
+  have one := List.all_eq_true.mp table g (List.mem_range.mpr (by omega))
   simp only [check,Bool.and_eq_true,Bool.not_eq_true'] at one
   refine ⟨(exactFit (menu g) 6 worlds (40+2*g) (by omega)).mp one.1,?_⟩
   intro d w
