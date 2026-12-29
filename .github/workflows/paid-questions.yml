@@ -1,0 +1,19 @@
+name: Paid questions
+on:
+  push:
+    branches: [research/paid-questions-v1]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          cd research/paid-questions
+          node example.cjs
+          curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          "$HOME/.elan/bin/lean" -DwarningAsError=true Language.lean
