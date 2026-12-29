@@ -1,6 +1,6 @@
 'use strict'
 // UTIAS static-feature replay. Units are seconds, metres and radians.
-function replay(raw, od, codes, mode, probe) {
+function replay(raw, od, codes, mode, probe, period=120) {
   const wrap=t=>Math.atan2(Math.sin(t),Math.cos(t))
   const R=[.01,(Math.PI/180)**2]
   const index=new Map(codes.filter(([j])=>j>=6).map(([j,c])=>[c,j]))
@@ -77,11 +77,11 @@ function replay(raw, od, codes, mode, probe) {
     lost:0,veto:0,added:0,duplicate:0,dropped:0}
   let start=od[0][0],segment=-1
   for(const [t,scan] of scans){
-    let bin=Math.floor((t-start)/120)
+    let bin=Math.floor((t-start)/period)
     if(bin!==segment){
       segment=bin
       x=[0,0,0];P=x.map(()=>[0,0,0]);tags=[]
-      t0=start+120*bin
+      t0=start+period*bin
     }
     move(t)
     const ms=tags.map(model)
@@ -112,7 +112,7 @@ function replay(raw, od, codes, mode, probe) {
       birth(...scan[i])
     }
     if(!x.every(Number.isFinite)||counts.floor>counts.conflictWrong)throw Error("audit")
-    trace.push([start+120*bin,t,x[0],x[1]])
+    trace.push([start+period*bin,t,x[0],x[1]])
   }
   return {counts,trace}
 }

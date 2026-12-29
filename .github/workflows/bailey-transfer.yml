@@ -1,0 +1,35 @@
+name: Held-out robot calibration
+on:
+  push:
+    branches: [research/bailey-evidence-20261229]
+    paths: ['research/bailey/**', '.github/workflows/bailey-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  field:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: research/bailey/geometry
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test gates and identity masking
+        run: node transfer_test.cjs
+      - name: Fetch only public research input in temporary storage
+        run: |
+          git clone -q --no-checkout https://github.com/doclorenzo/SLAM-Project.git "$RUNNER_TEMP/mr"
+          git -C "$RUNNER_TEMP/mr" checkout -q 729e8e35c27e9cfcd86ecefa294fca86aa59e576 -- data/raw
+          cd "$RUNNER_TEMP/mr/data/raw"
+          sha256sum MRCLAM_Dataset*/*.dat | sha256sum
+      - name: Score all robot sessions
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/scores"
+          printf '%s\n' {1..9} | xargs -n1 -P 3 bash -c 'node fleet.cjs "$RUNNER_TEMP/mr/data/raw/MRCLAM_Dataset$1" "$1" > "$RUNNER_TEMP/scores/$1.json"' _
+          node fleet_summary.cjs "$RUNNER_TEMP"/scores/*.json

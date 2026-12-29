@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict')
+const transfer=require('./transfer.cjs')
+const donors=[1,2,3].map(robot=>({robot,support:[.1,.2,.8,1],rate:.4+.1*robot,use:true}))
+const held=transfer(donors,3)
+assert.deepEqual(held.donors,[1,2])
+assert(Math.abs(held.turn(.16,-.95)+.55)<1e-12)
+assert.equal(held.turn(0,-.95),-.95)
+assert.equal(held.turn(.3,.9),.9)
+assert.equal(held.turn(.15,.6),.6)
+donors[2].rate=1.5
+assert.equal(transfer(donors,3).turn(.15,.9),held.turn(.15,.9))
+assert(!transfer(donors.slice(0,2),2).enabled)
+assert.throws(()=>transfer([donors[0],donors[0]],2))
