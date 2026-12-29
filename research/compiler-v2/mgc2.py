@@ -1,5 +1,5 @@
 """MathGraph V2: symbolic translation validation for straight-line UInt64 graphs."""
-import json,sys,re,time
+import json,sys,re,time,math
 from pathlib import Path
 from collections import Counter
 MOD=1<<64
@@ -78,9 +78,28 @@ def emit(forms,mode):
         return g.make('*',min(i,j),max(i,j))
     def build(poly):
         if not poly:return g.make('k',0)
+        if len(poly)>1:
+            common=math.gcd(*(min(v,MOD-v) for v in poly.values()))
+            if common>1:
+                divided={m:((v if v<=MOD//2 else v-MOD)//common)%MOD for m,v in poly.items()}
+                return product(g.make('k',common),build(divided))
+        if mode=='square' and all(len(m)==2 for m in poly):
+            # Try a rank-one square plus a diagonal correction.
+            xs=sorted({x for mon in poly for x in mon})
+            if len(xs)>1:
+                cross={poly.get((i,j),0) for i in xs for j in xs if i<j}
+                if len(cross)==1:
+                    c=cross.pop()
+                    c=c if c<=MOD//2 else c-MOD
+                    if c and c%2==0:
+                        a=c//2
+                        diag={(i,i):(poly.get((i,i),0)-a)%MOD for i in xs}
+                        u=build({(i,):1 for i in xs})
+                        v=product(g.make('k',abs(a)),product(u,u))
+                        return g.make('-' if a<0 else '+',build({m:k for m,k in diag.items() if k}),v)
         freq=Counter(x for m in poly for x in set(m))
         if freq and mode!='flat':
-            x={'high':max(freq),'low':min(freq),'common':max(freq,key=lambda i:(freq[i],-i))}[mode]
+            x={'square':min(freq),'high':max(freq),'low':min(freq),'common':max(freq,key=lambda i:(freq[i],-i))}[mode]
             if freq[x]>1:
                 a,b={},{}
                 for m,c in poly.items():
@@ -105,7 +124,7 @@ def optimize(g,roots):
     try:
         allforms=normal(g)
         goals=[allforms[i] for i in roots]
-        for mode in ('flat','common','low','high'):
+        for mode in ('flat','common','low','high','square'):
             q,ends=emit(goals,mode)
             if q.cost()<best[0].cost():
                 chk=normal(q)
