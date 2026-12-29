@@ -31,13 +31,13 @@ The manifest contains the original checksums of the 34 proof inputs from the Mat
 
 ## Independent check
 
-Run `node replay.cjs` from this directory. It enumerates all 820,985 groupings for sizes 3 through 11, checks that the strategy leaves are distinct at each size, and measures worst-case depth. The two-person strategy is a single equality test in First.lean. The separate four-person strategy below is checked for 15 distinct transcripts as well. This replay checks achievability. Lean supplies the impossibility proofs.
+Run `node replay.cjs` from this directory. It enumerates all 820,984 groupings for sizes 3 through 11, checks that the strategy leaves are distinct at each size, and measures worst-case depth. The two-person strategy is a single equality test in First.lean. The separate four-person strategy below is checked for 15 distinct transcripts as well. This replay checks achievability. Lean supplies the impossibility proofs.
 
 ### The four-person puzzle
 
 Ask whether A is with B or C (including both). Follow the matching row. Each column after the first is one yes/no question.
 
-| First answer | Second question | Third question | Fourth question |
+| Branch | Second question | Third question | Fourth question |
 |---|---|---|---|
 | No | Are B and C together? | Is D with A or B? | Is D with B or C? |
 | Yes, then yes | Is D with exactly one of B and C? | Are A and B together? | Are A and D together? |
