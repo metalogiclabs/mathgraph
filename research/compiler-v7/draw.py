@@ -1,3 +1,4 @@
+import io
 import csv,json,random,sys,hashlib,subprocess
 from pathlib import Path
 from xml.etree import ElementTree as ET
