@@ -18,6 +18,9 @@ jobs:
           export PATH="$HOME/.elan/bin:$PATH"
           lean --version
           start=$(date +%s%N)
+          export LEAN_PATH=.
+          python3 plan.py
           lean -o Life.olean Life.lean | tee proof.log
+          lean Certified.lean | tee -a proof.log
           echo $(($(date +%s%N)-start)) > proof.ns
           if grep -q sorryAx proof.log; then exit 1; fi
