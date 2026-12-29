@@ -7,14 +7,24 @@ permissions:
   contents: read
   actions: read
 jobs:
-  archive:
+  proof:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 52486777252
-          github-token: ${{ github.token }}
-          pattern: 'v5-*'
-          path: research/compiler-v6/receipts
-      - run: cd research/compiler-v6 && python3 archive.py
+      - shell: bash
+        run: |
+          cd research/compiler-v6
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          export LEAN_PATH=.
+          start=$(date +%s%N)
+          python3 discover.py
+          lean -o Min.olean Min.lean
+          lean Fit.lean | tee proof.log
+          echo $(($(date +%s%N)-start)) > setup.ns
+          if grep -q sorryAx proof.log; then exit 1; fi
+          sed 's/^def gate :.*/def gate : Tree := .test .a (.leaf false) (.leaf true)/' Fit.lean > Bad.lean
+          if lean Bad.lean > bad.log; then exit 1; fi
+          grep 'error:' bad.log
