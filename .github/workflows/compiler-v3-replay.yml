@@ -41,9 +41,9 @@ jobs:
           echo $(($(date +%s%N)-start)) > proof.ns
           echo timing $(cat proof.ns)
           sha256sum Proof.lean compiled.h plans.json
-          head -5 Proof.lean | sed '3s/ = f / = 1 + f /' > Bad.lean
+          head -5 Proof.lean | sed '3s/ = f (/ = f (1 + /' > Bad.lean
           if lean Bad.lean > negative.log 2>&1; then exit 1; fi
-          grep -q 'error:' negative.log
+          grep -q 'omega' negative.log
           for compiler in g++ clang++; do
             "$compiler" --version
             start=$(date +%s%N)
