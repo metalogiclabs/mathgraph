@@ -16,7 +16,8 @@ jobs:
           cd research/paid-questions
           node example.cjs
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          "$HOME/.elan/bin/lean" -DwarningAsError=true Language.lean
+          "$HOME/.elan/bin/lean" -DwarningAsError=true -o Language.olean Language.lean
+          LEAN_PATH=. "$HOME/.elan/bin/lean" -DwarningAsError=true Ledger.lean
   blind:
     runs-on: ubuntu-24.04
     steps:
@@ -24,14 +25,15 @@ jobs:
         with:
           ref: 4d6526fc1cc826543b16e06d86b62d353f18d094
           persist-credentials: false
-      - name: Draw once and commit predictions before independent scoring
+      - name: Reproduce the original trial from its recorded seed
         run: |
           cd research/paid-questions
-          seed=$(python3 -c "import os;print(os.urandom(16).hex())")
+          seed=bf6c933d00420064d976eeaf5a79fcdd
           echo "RESULT seed $seed"
           python3 generate.py "$seed" > /tmp/tasks.json
           node predict.cjs < /tmp/tasks.json > /tmp/pred.json
-          sha256sum /tmp/tasks.json /tmp/pred.json
+          echo '714899d71625fa9a34cb0dbc822487cb524b43cbe04b4cc8a3d9641d7a54700e  /tmp/tasks.json' | sha256sum -c -
+          echo 'cab6f8ebd98e8042f4cc68e9d597c21ae4c77221bbff5c2755a0f2df7bf33a15  /tmp/pred.json' | sha256sum -c -
           python3 judge.py /tmp/tasks.json /tmp/pred.json
           node predict.cjs < calibration.json > /tmp/cal.json
           python3 judge.py calibration.json /tmp/cal.json
