@@ -20,12 +20,28 @@ def fixture(kind):
     return {x:int(x in active) for x in cube}
 
 def calibrate(table):
-    # Anonymous starts of one-step fixtures, each action returns terminal success only.
-    rows=rng.sample(cube,len(cube))
-    targets=[rng.randrange(3) for x in rows]
-    def test(i,a):
-        return bool(table[rows[i]] and a==targets[i])
-    rule,cost=learn(rows,range(3),test)
+    # Collect unlabelled first-step readings from short reset machines.
+    # Every trial is fresh. No next action or hidden word enters learn().
+    pools=[[x for x in cube if table[x]==v] for v in (0,1)]
+    records={}
+    prefix_calls=0
+    for _ in range(4096):
+        secret=rng.choices(range(3),k=3)
+        T=[[j+1 if a==b else 0 for a in range(3)] for j,b in enumerate(secret)]+[[0]*3]
+        codes=[rng.choice(pools[int(i!=0)]) for i in range(4)]
+        for a in range(3):
+            prefix_calls+=1
+            records.setdefault(codes[T[0][a]],(T,a))
+        if len(records)==64:break
+    assert len(records)==64
+    rows=list(records)
+    def test(i,suffix):
+        T,a=records[rows[i]]
+        state=T[0][a]
+        for b in suffix:state=T[state][b]
+        return state==3
+    rule,cost=learn(rows,list(product(range(3),repeat=2)),test)
+    costs.append((prefix_calls,cost))
     cols,m=rule
     # Independent finite certificate: sufficiency + forced coordinates.
     for x in cube:
@@ -38,6 +54,7 @@ def calibrate(table):
     assert required==set(cols)
     return rule,cost
 
+costs=[]
 panels=[]
 for kind in ['native','one','pair','random']:
     for _ in range(8):
@@ -45,7 +62,8 @@ for kind in ['native','one','pair','random']:
         rule,cost=calibrate(table)
         panels.append((kind,table,rule,cost))
 lock=hashlib.sha256(repr([(c,sorted(m.items())) for _,_,(c,m),_ in panels]).encode()).hexdigest()
-print('lock',lock,'calibration terminal',sum(p[-1] for p in panels),'raw bits',len(panels)*64*6,flush=True)
+print('lock',lock,'calibration terminal',sum(p[-1] for p in panels),'raw bits',sum(x for x,y in costs)*6,flush=True)
+print('acquisition',sum(x for x,y in costs),'first panel',costs[0])
 print('width',collections.Counter((k,len(r[0])) for k,t,r,c in panels))
 # No long target used to fit. Fresh seed sampled only after the lock.
 draw=sys.argv[2] if len(sys.argv)>2 else secrets.token_hex(16)
