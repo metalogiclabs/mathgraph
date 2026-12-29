@@ -70,11 +70,11 @@ theorem bound (m : Menu) (g : Gate) (h : legal m g) :
   induction m generalizing g with
   | last d f =>
     cases g with
-    | done k => cases k <;> simp [reduce,project,price,Inquiry.cost]
-    | ask .. => simp [legal] at h
+    | done k => cases k <;> simp [reduce,project,price,Inquiry.cost] <;> omega
+    | ask j l r => simp [legal] at h
   | node d f i c a b ha hb =>
     cases g with
-    | done k => cases k <;> simp [reduce,project,price,Inquiry.cost]
+    | done k => cases k <;> simp [reduce,project,price,Inquiry.cost] <;> omega
     | ask j l r =>
       simp only [legal] at h
       have x := ha l h.2.1
