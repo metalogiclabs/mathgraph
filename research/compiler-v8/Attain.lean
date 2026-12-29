@@ -15,7 +15,8 @@ theorem fixed (p : Rate) (w : List Nat) (n : Nat) (h : w.length ≤ n) :
       have a : (if decide (p.native < p.generic) then p.native else p.generic) =
           min p.generic p.native := by simp only [decide_eq_true_eq]; split <;> omega
       rw [a]
-      simp [active,Nat.mul_add,Nat.mul_comm]
+      simp only [active,List.sum_cons,Nat.mul_add]
+      rw [Nat.mul_comm x]
 
 theorem realizes (p : Rate) (w : List Nat) (delay k : Nat) (h : w.length ≤ k) :
     bill p w delay (List.replicate k (decide (p.native < p.generic))) = cost p w delay := by
