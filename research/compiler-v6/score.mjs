@@ -35,7 +35,10 @@ const {arm,cc,test,loadtime,pilotcost}=read('timings.json')
 const proof=Number(fs.readFileSync('setup.ns'))
 assert.equal(plans.length,100)
 assert.equal(dep.length,100)
-assert.equal(new Set(plans.map(p=>p.model+'-'+p.index)).size,100)
+const jobs=read('jobs.json')
+assert.deepEqual(jobs.map(j=>j.slice(0,2)),plans.map(p=>[p.model,p.index]))
+assert.equal(new Set(jobs.map(j=>JSON.stringify(j.slice(0,3)))).size,100)
+assert.equal(new Set(jobs.map(j=>JSON.stringify(j[3]))).size,100)
 const med=a=>{assert.equal(a.length,15);return a.slice().sort((a,b)=>a-b)[7]}
 const sum=a=>a.reduce((x,y)=>x+y,0)
 function report(label,list,measured){
