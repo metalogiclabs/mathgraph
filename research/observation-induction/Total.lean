@@ -82,20 +82,32 @@ def value (m s : Pair) : Nat :=
 theorem checked (m : Pair) : Certificate xorGame m (value m) := by
   constructor
   · intro s
-    exact (by decide : ∀ a b : Pair, value a b ≤ xorGame.finish b) m s
+    exact (by
+      intro a b
+      obtain ⟨i,j⟩ := a
+      obtain ⟨k,l⟩ := b
+      cases i <;> cases j <;> cases k <;> cases l <;> decide : ∀ a b : Pair, value a b ≤ xorGame.finish b) m s
   · intro s q ok
     refine ⟨successor s q,rfl,?_⟩
-    exact (by decide : ∀ a b : Pair, ∀ x : Bool, enabled a b x = true →
+    exact (by
+      intro a b
+      obtain ⟨i,j⟩ := a
+      obtain ⟨k,l⟩ := b
+      cases i <;> cases j <;> cases k <;> cases l <;> decide : ∀ a b : Pair, ∀ x : Bool, enabled a b x = true →
       value a b ≤ 1 + value a (successor b x)) m s q ok
   · intro s
-    have h := (by decide : ∀ a b : Pair, xorGame.finish b ≤ value a b ∨
+    have h := (by
+      intro a b
+      obtain ⟨i,j⟩ := a
+      obtain ⟨k,l⟩ := b
+      cases i <;> cases j <;> cases k <;> cases l <;> decide : ∀ a b : Pair, xorGame.finish b ≤ value a b ∨
       ∃ x : Bool, enabled a b x = true ∧ 1 + value a (successor b x) ≤ value a b) m s
     rcases h with stop | ⟨x,ok,price⟩
     · exact .inl stop
     · refine .inr ⟨x,value m (successor s x),ok,price,by omega,?_⟩
       intro t edge
       change t = successor s x at edge
-      rw [edge]
+      exact Nat.le_of_eq (congrArg (value m) edge)
 
 theorem xorCurve (u : Nat) (m : Pair) (b : Nat)
     (h : Can xorGame m (false,false) b) :
