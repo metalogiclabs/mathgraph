@@ -74,7 +74,9 @@ jobs:
             research/compiler/*.out
             research/compiler/*.log
             research/compiler/*.json
-            research/compiler/mg_*.h\n            research/compiler/mg_*.lean\n            research/compiler/seed
+            research/compiler/mg_*.h
+            research/compiler/mg_*.lean
+            research/compiler/seed
             research/compiler/measurements.txt
             research/compiler/Equiv.lean
             research/compiler/Bridge.lean
