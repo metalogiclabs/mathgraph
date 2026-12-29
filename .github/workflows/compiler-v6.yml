@@ -41,7 +41,7 @@ jobs:
               (cd "$r" && node ../../score.mjs | tee result.stats)
             done
           done
-          python3 replay.py
+          python3 replay.py | tee replay.log
       - uses: actions/upload-artifact@v4
         with:
           name: rescored
