@@ -6,8 +6,22 @@ on:
 permissions:
   contents: read
 jobs:
-  proof:
+  draw:
     runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.s.outputs.seed }}
+    steps:
+      - id: s
+        run: echo "seed=$(openssl rand -hex 8)" | tee -a "$GITHUB_OUTPUT"
+  test:
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        cohort: [0,1]
+        os: [ubuntu-latest,ubuntu-24.04-arm]
+        cc: [g++,clang++]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - shell: bash
@@ -18,12 +32,37 @@ jobs:
           export PATH="$HOME/.elan/bin:$PATH"
           lean --version
           export LEAN_PATH=.
+          start=$(date +%s%N)
           cp ../observation-induction/Stop.lean .
           lean -o Stop.olean Stop.lean
           lean -o Gate.olean Gate.lean
           python3 fit.py
-          lean Fit.lean
-          sha256sum policy.json
-          sed 's/def deployed := g6/def deployed := g0/' Fit.lean > Bad.lean
-          if lean Bad.lean > bad.log; then exit 1; fi
-          grep 'error:' bad.log
+          lean Fit.lean | tee proof.log
+          echo $(($(date +%s%N)-start)) > setup.ns
+          if grep -q sorryAx proof.log; then exit 1; fi
+          echo "01fed074b43134b5b4014f46c83455204f4b3bc95d7138bafb7f7e5e37e933b0  policy.json" | sha256sum -c -
+          mkdir obj
+          python3 -m venv env
+          source env/bin/activate
+          pip install numpy pillow
+          python3 draw.py "${{ needs.draw.outputs.seed }}" ${{ matrix.cohort }}
+          sha256sum *.npy *.py *.lean *.mjs ../compiler-v4/{trial,mgc4}.py
+          lscpu | head -25
+          cc=${{ matrix.cc }}
+          "$cc" --version
+          python3 trial.py "$cc"
+          node audit.mjs | tee result.stats
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v5-${{ matrix.cohort }}-${{ matrix.os }}-${{ matrix.cc }}
+          path: |
+            research/compiler-v5/*.lean
+            research/compiler-v5/*.stats
+            research/compiler-v5/policy.json
+            research/compiler-v5/horizons.json
+            research/compiler-v5/plans.json
+            research/compiler-v5/deployment.json
+            research/compiler-v5/timings.json
+            research/compiler-v5/setup.ns
+            research/compiler-v5/proof.log
