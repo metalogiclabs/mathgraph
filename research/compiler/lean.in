@@ -1,0 +1,46 @@
+import Lean.Environment
+open Lean
+INDICATOR
+BOUNDS
+
+@[noinline] def kernel (env : Environment) (x : Nat) : UInt8 :=
+  let u := (mkLevelParam `u).addOffset (x % 32)
+  let v := (mkLevelParam `u).addOffset (x / 32)
+  if Kernel.isDefEqGuarded env {} (mkSort (mkLevelMax u v)) (mkSort v) then 1 else 0
+@[noinline] def yaml (x : Nat) : UInt8 :=
+  if isIndicatorBool (Char.ofNat x) then 1 else 0
+@[noinline] def pkc (x : Nat) : UInt8 :=
+  if low 128 x && high 767 x then 1 else 0
+
+@[noinline] def plain (a : ByteArray) (x : Nat) := a[x]!
+GENERATED
+
+@[noinline] def batch (f : Nat → UInt8) (xs : Array Nat) (n : Nat) : UInt64 := Id.run do
+  let mut s : UInt64 := 0
+  for _ in [:n] do
+    for x in xs do s := s + (f x).toUInt64
+  return s
+
+def main (args : List String) : IO Unit := do
+  let env ← mkEmptyEnvironment
+  let mode := args.head!
+  let xs := (← IO.FS.readFile "input").trimAscii.toString.splitOn " " |>.map String.toNat! |>.toArray
+  for (name,ref,gen) in [("kernel",kernel env,fast_kernel),("yaml",yaml,fast_yaml),("pkc",pkc,fast_pkc)] do
+    let mut a := ByteArray.empty
+    for i in [:1024] do a := a.push (ref i)
+    if mode == "dump" then
+      IO.FS.writeBinFile (name ++ ".raw") a
+    else
+      let t ← IO.FS.readBinFile (name ++ ".bin")
+      let mut b := ByteArray.empty
+      for i in [:1024] do b := b.push (gen t i)
+      IO.FS.writeBinFile (name ++ ".out") b
+      for j in [:12] do
+        for k in [:3] do
+          let m := (k+j)%3
+          let f := if m == 0 then ref else if m == 1 then plain a else gen t
+          let reps := if m == 0 && name == "kernel" then 1 else 16
+          let start ← IO.monoNanosNow
+          let sum := batch f xs reps
+          let stop ← IO.monoNanosNow
+          IO.println s!"{name} {m} {j} {stop-start} {reps} {sum}"
