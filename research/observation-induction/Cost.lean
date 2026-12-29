@@ -161,4 +161,37 @@ theorem gap (n : Nat) (xs : List Word) (nd : xs.Nodup)
     rw [e]
     exact own t
 #print axioms gap
+
+-- Indexed experiment syntax enforces a worst-case budget independently of build.
+inductive BitTree : Nat → Type where
+  | done (w : Word) : BitTree 0
+  | query {d : Nat} (w : Word) (yes no : BitTree d) : BitTree (d+1)
+
+def execute (b : Word → Bool) : {d : Nat} → BitTree d → Word
+  | _, .done w => w
+  | _, .query w y n => if b w then execute b y else execute b n
+
+def design (p : Word) : (n : Nat) → BitTree (2*n)
+  | 0 => .done p
+  | n+1 =>
+    let a := design (p ++ [0]) n
+    let b := design (p ++ [1]) n
+    let c := design (p ++ [2]) n
+    .query (p ++ [0]) (.query (p ++ [1]) a a) (.query (p ++ [1]) b c)
+
+theorem budget (b : Word → Bool) (p : Word) (n : Nat) :
+    execute b (design p n) = build b p n := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih =>
+    cases h : b (p ++ [0]) <;> cases j : b (p ++ [1]) <;>
+      simp [design,execute,pick,build,h,j,ih]
+
+theorem certified (n : Nat) : ∃ tree : BitTree (2*n),
+    ∀ t : Word, t.length = n → (∀ a ∈ t, a < 3) → hits t (execute (away t) tree) := by
+  refine ⟨design [] n, ?_⟩
+  intro t len bound
+  rw [budget, ← len, recover t bound]
+  exact own t
+#print axioms certified
 end Cost
