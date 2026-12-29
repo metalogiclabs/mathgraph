@@ -1,0 +1,69 @@
+name: V6
+on:
+  push:
+    branches: [research/observation-induction-20261229]
+    paths: ['research/compiler-v6/discover.py','research/compiler-v6/Min.lean','research/compiler-v6/trial.py','research/compiler-v6/draw.py','research/compiler-v6/score.mjs']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.s.outputs.seed }}
+    steps:
+      - id: s
+        run: echo "seed=fe79acd768e493b4" | tee -a "$GITHUB_OUTPUT"
+  test:
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        cohort: [0,1]
+        os: [ubuntu-latest,ubuntu-24.04-arm]
+        cc: [g++,clang++]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          cd research/compiler-v6
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          export LEAN_PATH=.
+          start=$(date +%s%N)
+          python3 discover.py
+          lean -o Min.olean Min.lean
+          lean Fit.lean | tee proof.log
+          echo $(($(date +%s%N)-start)) > setup.ns
+          if grep -q sorryAx proof.log; then exit 1; fi
+          echo "d7c1a941cb8d9479d301ab9ab19b3b5006c7b36e6cf0a08577bc0db9a9fbdef2  policy.json" | sha256sum -c -
+          mkdir obj
+          python3 -m venv env
+          source env/bin/activate
+          pip install numpy pillow
+          python3 draw.py "${{ needs.draw.outputs.seed }}" ${{ matrix.cohort }}
+          sha256sum *.npy *.py *.lean *.mjs ../compiler-v4/{trial,mgc4}.py
+          lscpu | head -25
+          cc=${{ matrix.cc }}
+          "$cc" --version
+          python3 trial.py "$cc"
+          node score.mjs | tee result.stats
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v6-${{ matrix.cohort }}-${{ matrix.os }}-${{ matrix.cc }}
+          path: |
+            research/compiler-v6/*.lean
+            research/compiler-v6/*.stats
+            research/compiler-v6/counted.json
+            research/compiler-v6/prices.json
+            research/compiler-v6/policy.json
+            research/compiler-v6/horizons.json
+            research/compiler-v6/plans.json
+            research/compiler-v6/deployment.json
+            research/compiler-v6/timings.json
+            research/compiler-v6/setup.ns
+            research/compiler-v6/proof.log
