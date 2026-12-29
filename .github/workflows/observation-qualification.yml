@@ -1,16 +1,16 @@
-name: Portfolio independent requalification
+name: Compiler qualification
 on:
   push:
     branches: [research/observation-induction-20261229]
 permissions:
   contents: read
 jobs:
-  qualify:
+  measure:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - shell: bash
@@ -18,23 +18,20 @@ jobs:
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           export PATH="$HOME/.elan/bin:$PATH"
-          cd research/observation-induction
-          python3 native.py
-          g++ -O2 heading.cpp -o heading
-          go build -o rational rational.go
-          lean Native.lean
-          lean -o Portfolio.olean Portfolio.lean
-          replay_portfolio() {
-            python3 allocate.py "$1" "$2"
-            node portfolio-check.mjs | tee /tmp/result
-            LEAN_PATH=. lean Winner.lean
-            test "$(tail -1 /tmp/result | cut -d' ' -f3)" = "$3"
-            mkdir -p "evidence/$1"
-            cp pilot.json live.json counter.json Winner.lean /tmp/result "evidence/$1/"
+          cd research/compiler
+          cat /proc/cpuinfo | head -16 || true
+          echo 0 > input
+          build_native(){
+            python3 emit.py "$1"
+            lean -c Main.c Main.lean
+            leanc -O3 Main.c -o logic
+            go build -o rational runner.go
+            g++ -std=c++17 -O3 -ffp-contract=off runner.cpp -o dynamics
           }
-          replay_portfolio 1ff136da2325d7236ce69b9171736bf2 df2c4649815c6045183e01b4977bcc2d 015bdcfc198c6fd529890888e53263d411fd05bc7709fa0e6dd69e0c4a01d785
-          replay_portfolio 7e6eb7bbaf5bc48f2a641602a5ef5e05 27c79f8e45422031fee49f8c549d5542 8562251eee9e8a731d88d8240d2bd1785a16734dae0624f94dc0aebacc04f566
-      - uses: actions/upload-artifact@v4
-        with:
-          name: verified-${{ matrix.runner }}
-          path: research/observation-induction/evidence/
+          build_native source
+          ./logic dump
+          ./rational dump
+          ./dynamics dump
+          python3 mgc.py kernel yaml sysml spacecraft robotics pkc coprime
+          lean Equiv.lean
+          build_native optimized
