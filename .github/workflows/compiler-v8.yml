@@ -5,14 +5,23 @@ on:
     paths: ['.github/workflows/compiler-v8.yml']
 permissions:
   contents: read
+  actions: read
 jobs:
-  proof:
+  audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52499674720
+          github-token: ${{ github.token }}
+          pattern: 'v8-*'
+          path: research/compiler-v8/receipts
       - shell: bash
         run: |
           cd research/compiler-v8
+          sha256sum -c seals.sha256
+          python3 rescore.py
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           export PATH="$HOME/.elan/bin:$PATH"
@@ -24,7 +33,13 @@ jobs:
           lean Certified.lean | tee -a proof.log
           echo $(($(date +%s%N)-start)) > proof.ns
           if grep -q sorryAx proof.log; then exit 1; fi
-          lean Attain.lean | tee attain.log
-          sed -E 's/(solve rate0 survival = \([0-9]+,)[0-9]+/\199/' Certified.lean > Wrong.lean
-          if lean Wrong.lean > negative.log; then exit 1; fi
-          grep 'Tactic `decide` proved' negative.log
+          lean Attain.lean
+          cp Certified.lean Wrong.lean
+          echo 'example : (solve rate0 survival).2 = 99 := by decide +kernel' >> Wrong.lean
+          if lean Wrong.lean > negative.log 2>&1; then exit 1; fi
+          tail -12 negative.log
+          grep 'error:' negative.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v8-rescore
+          path: research/compiler-v8/replay.json
