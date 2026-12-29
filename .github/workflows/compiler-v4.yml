@@ -1,20 +1,56 @@
-name: V4 Policy
+name: V4 blind
 on:
   push:
     branches: [research/observation-induction-20261229]
-    paths: ['.github/workflows/compiler-v4.yml','research/compiler-v4/Policy.lean']
+    paths: ['.github/workflows/compiler-v4.yml']
 permissions:
   contents: read
 jobs:
-  proof:
+  draw:
     runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.s.outputs.seed }}
+    steps:
+      - id: s
+        run: echo "seed=$(openssl rand -hex 8)" | tee -a "$GITHUB_OUTPUT"
+  test:
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest,ubuntu-24.04-arm]
+        cc: [g++,clang++]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - shell: bash
         run: |
+          cd research/compiler-v4
+          mkdir obj
+          python3 -m venv env
+          source env/bin/activate
+          pip install numpy pillow
+          echo "seed=${{ needs.draw.outputs.seed }}"
+          python3 draw.py "${{ needs.draw.outputs.seed }}"
+          sha256sum *.py *.npy *.mjs Policy.lean
+          lscpu | head -25
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           export PATH="$HOME/.elan/bin:$PATH"
           lean --version
-          cd research/compiler-v4
-          lean Policy.lean
+          cc=${{ matrix.cc }}
+          "$cc" --version
+          python3 trial.py "$cc" | tee trial.log
+          if grep -q sorryAx trial.log; then exit 1; fi
+          node score.mjs "$cc" | tee result.stats
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v4-${{ matrix.os }}-${{ matrix.cc }}
+          path: |
+            research/compiler-v4/*.lean
+            research/compiler-v4/*.plans
+            research/compiler-v4/*.stats
+            research/compiler-v4/*.log
+            research/compiler-v4/g++.json
+            research/compiler-v4/clang++.json
