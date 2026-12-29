@@ -8,7 +8,7 @@ const frames=[0,1,2,3].map(j=>{
  const bytes=readFileSync(j+'.npy').subarray(-40960)
  const a=new Int32Array(321*129)
  for(let i=0;i<40960;i++){
-   let u=i+321+Math.floor(i/320)
+   let u=i+322+Math.floor(i/320)
    a[u]=bytes[i]+a[u-1]+a[u-321]-a[u-322]
  }
  return a
