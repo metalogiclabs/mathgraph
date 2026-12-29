@@ -1,4 +1,4 @@
-name: V4 blind
+name: V4 replication
 on:
   push:
     branches: [research/observation-induction-20261229]
@@ -23,15 +23,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 5
       - shell: bash
         run: |
           cd research/compiler-v4
+          git diff --exit-code 58ada29c0761ff7b3f7ad45accb4e8529c20dffa HEAD -- mgc4.py Policy.lean trial.py score.mjs ../compiler-v3/mgc3.py ../compiler-v3/extract.py ../compiler-v3/local-medians.csv
           mkdir obj
           python3 -m venv env
           source env/bin/activate
           pip install numpy pillow
           echo "seed=${{ needs.draw.outputs.seed }}"
-          python3 draw.py "${{ needs.draw.outputs.seed }}"
+          python3 replication.py "${{ needs.draw.outputs.seed }}"
           sha256sum *.py *.npy *.mjs Policy.lean
           lscpu | head -25
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
