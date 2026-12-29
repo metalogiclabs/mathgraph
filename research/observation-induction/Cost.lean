@@ -29,7 +29,8 @@ theorem invariant (t q r : Word) (h : q.foldl (step t) r = []) :
 theorem suffixHit (t q : Word) (h : hits t q) :
     q.reverse.take t.length = t.reverse := by
   rcases invariant t q t h with e | ⟨u,e⟩
-  · simp [e]
+  · rw [e]
+    exact List.take_of_length_le (by simp)
   · simp [e]
 
 theorem singleton (x y q : Word) (len : x.length = y.length)
@@ -78,4 +79,32 @@ theorem minimum (n : Nat) (xs : List Word) (nd : xs.Nodup)
   ⟨fun x hx => ⟨x,hx,own x⟩,fun qs => lower n xs qs nd len⟩
 #print axioms minimum
 #print axioms singleton
+
+inductive Plan where
+  | stop
+  | ask (q : Word) (no yes : Plan)
+
+def negatives : Plan → List Word
+  | .stop => []
+  | .ask q no _ => q :: negatives no
+
+def finds (t : Word) : Plan → Prop
+  | .stop => False
+  | .ask q no _ => hits t q ∨ finds t no
+
+theorem adaptive (n : Nat) (xs : List Word) (nd : xs.Nodup)
+    (len : ∀ x ∈ xs, x.length = n) (p : Plan)
+    (ok : ∀ x ∈ xs, finds x p) : xs.length ≤ (negatives p).length := by
+  apply lower n xs _ nd len
+  intro x hx
+  have h := ok x hx
+  clear ok
+  induction p with
+  | stop => exact False.elim h
+  | ask q no yes ih _ =>
+    rcases h with hit | later
+    · exact ⟨q,by simp [negatives],hit⟩
+    · obtain ⟨u,m,a⟩ := ih later
+      exact ⟨u,by simp [negatives,m],a⟩
+#print axioms adaptive
 end Cost
