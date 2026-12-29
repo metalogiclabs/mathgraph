@@ -107,4 +107,58 @@ theorem adaptive (n : Nat) (xs : List Word) (nd : xs.Nodup)
     · obtain ⟨u,m,a⟩ := ih later
       exact ⟨u,by simp [negatives,m],a⟩
 #print axioms adaptive
+
+-- A known length permits inferring the third symbol after two negative bits.
+def away (t p : Word) : Bool := decide (p.foldl (step t) t ≠ t)
+def pick (bit : Word → Bool) (p : Word) : Nat :=
+  if bit (p ++ [0]) then 0 else if bit (p ++ [1]) then 1 else 2
+
+def build (bit : Word → Bool) (p : Word) : Nat → Word
+  | 0 => p
+  | n+1 => build bit (p ++ [pick bit p]) n
+
+theorem guided (t r p : Word) (range : ∀ a ∈ t, a < 3)
+    (path : t = p ++ r) (state : p.foldl (step t) t = r) :
+    build (away t) p r.length = t := by
+  induction r generalizing p with
+  | nil => simpa [build] using path.symm
+  | cons a r ih =>
+    have bound := range a (by rw [path]; simp)
+    have ne : r ≠ t := by
+      have h := congrArg List.length path
+      simp at h
+      intro eq
+      have e := congrArg List.length eq
+      omega
+    have sel : pick (away t) p = a := by
+      have cases3 : a = 0 ∨ a = 1 ∨ a = 2 := by omega
+      rcases cases3 with h | h | h <;> subst a <;>
+        simp [pick, away, List.foldl_append, state, step, ne]
+    rw [List.length_cons, build, sel]
+    apply ih
+    · simpa using path
+    · simp [List.foldl_append, state, step]
+
+theorem recover (t : Word) (range : ∀ a ∈ t, a < 3) :
+    build (away t) [] t.length = t :=
+  guided t t [] range rfl rfl
+
+-- No terminal-only plan with fewer than |xs| trials can cover xs.
+-- One extra Boolean suffices within 2*n+1 queries (including confirmation).
+theorem gap (n : Nat) (xs : List Word) (nd : xs.Nodup)
+    (len : ∀ t ∈ xs, t.length = n)
+    (range : ∀ t ∈ xs, ∀ a ∈ t, a < 3)
+    (big : 2*n+1 < xs.length) :
+    (∀ p : Plan, (negatives p).length ≤ 2*n+1 → ¬ ∀ t ∈ xs, finds t p) ∧
+    (∀ t ∈ xs, hits t (build (away t) [] n)) := by
+  constructor
+  · intro p budget ok
+    have b := adaptive n xs nd len p ok
+    omega
+  · intro t ht
+    have e := recover t (range t ht)
+    rw [len t ht] at e
+    rw [e]
+    exact own t
+#print axioms gap
 end Cost
