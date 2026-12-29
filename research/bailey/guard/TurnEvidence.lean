@@ -35,4 +35,12 @@ theorem oppositeFutures {X : Type} (predict : X → Int) (past : X)
 #print axioms countNecessary
 #print axioms countInsufficient
 #print axioms oppositeFutures
+-- For a strict majority, changing a supporting vote to dissent consumes
+-- one unit of the margin above ten. Exactly that many switches can stop it.
+theorem switchesToAbstain (yes flips : Nat) (h : 10 < yes) (bound : yes ≤ 20) :
+    (yes - flips ≤ 10 ↔ yes - 10 ≤ flips) ∧
+    (yes - 10 ≤ 10 ∧ yes - 10 > 0) := by
+  omega
+
+#print axioms switchesToAbstain
 end TurnEvidence

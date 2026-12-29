@@ -17,3 +17,16 @@ for(const i of [0,1,2,3]){
 }
 assert.equal(select(new Map(),[[0,0,0]],100).guarded,1)
 assert.throws(()=>decide(.5,[{value:NaN,t:1,angle:1}],2))
+
+const monitor=require('./recent.cjs')
+const votes=Array.from({length:40},(_,i)=>({t:i,value:i<20?.6:1}))
+const control=monitor(votes,.6)
+assert.equal(control(19+.15),1)
+assert.equal(control(19+.16),.6)
+assert.equal(control(28+.16),.6)
+assert.equal(control(29+.16),1)
+assert.throws(()=>control(0),/nonmonotone/)
+const all=monitor(votes,.6)
+for(let t=0;t<41;t+=.125){
+  assert.equal(all(t),monitor(votes.filter(v=>v.t+.15<t),.6)(t))
+}

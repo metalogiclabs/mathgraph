@@ -1,10 +1,10 @@
 'use strict'
 const fs=require('node:fs'),assert=require('node:assert/strict')
 const data=process.argv.slice(2).flatMap(f=>fs.readFileSync(f,'utf8').trim().split('\n').map(l=>JSON.parse(l)))
-for(const fraction of [.5,.25,.75]){
+for(const fraction of [.5,.25,.75,1/3,2/3]){
   const runs=data.filter(r=>r.fraction===fraction)
   assert.equal(new Set(runs.map(r=>r.dataset+'-'+r.robot)).size,45)
-  for(const m of ['orig','steady','countOnly','guarded']){
+  for(const m of ['orig','steady','countOnly','guarded','live']){
     let n=0,sse=0,wrong=0,ok=0,wins=0,losses=0
     for(const r of runs){
       const d=r[m]
