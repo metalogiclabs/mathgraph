@@ -17,3 +17,21 @@ jobs:
           node example.cjs
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           "$HOME/.elan/bin/lean" -DwarningAsError=true Language.lean
+  blind:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4d6526fc1cc826543b16e06d86b62d353f18d094
+          persist-credentials: false
+      - name: Draw once and commit predictions before independent scoring
+        run: |
+          cd research/paid-questions
+          seed=$(python3 -c "import os;print(os.urandom(16).hex())")
+          echo "RESULT seed $seed"
+          python3 generate.py "$seed" > /tmp/tasks.json
+          node predict.cjs < /tmp/tasks.json > /tmp/pred.json
+          sha256sum /tmp/tasks.json /tmp/pred.json
+          python3 judge.py /tmp/tasks.json /tmp/pred.json
+          node predict.cjs < calibration.json > /tmp/cal.json
+          python3 judge.py calibration.json /tmp/cal.json
