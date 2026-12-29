@@ -1,0 +1,67 @@
+name: Compiler V3 replay
+on:
+  push:
+    branches: [research/observation-induction-20261229]
+    paths: ['research/compiler-v3/*.py', 'research/compiler-v3/*.mjs', 'research/compiler-v3/*.cpp']
+permissions:
+  contents: read
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.seed.outputs.seed }}
+    steps:
+      - id: seed
+        run: echo "seed=43d75d6501d0b843" | tee -a "$GITHUB_OUTPUT"
+  test:
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          cd research/compiler-v3
+          seed="${{ needs.draw.outputs.seed }}"
+          echo "draw $seed"
+          python3 extract.py "$seed"
+          sha256sum mgc3.py *.cpp *.mjs graphs.json
+          lscpu | head -25
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          start=$(date +%s%N)
+          python3 mgc3.py graphs.json
+          lean Proof.lean | tee proof.log
+          ! grep -q sorryAx proof.log || exit 1
+          echo $(($(date +%s%N)-start)) > proof.ns
+          echo timing $(cat proof.ns)
+          sha256sum Proof.lean compiled.h plans.json
+          head -5 Proof.lean | sed '3s/ = f / = 1 + f /' > Bad.lean
+          if lean Bad.lean > negative.log 2>&1; then exit 1; fi
+          grep -q 'error:' negative.log
+          for compiler in g++ clang++; do
+            "$compiler" --version
+            start=$(date +%s%N)
+            "$compiler" -O3 -march=native -std=c++17 -DNDEBUG bench.cpp -o runner
+            echo $(($(date +%s%N)-start)) > "$compiler.ns"
+            ./runner "$seed" > "$compiler.log"
+            node audit.mjs
+            python3 score.py "$compiler" | tee "$compiler.stats"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v3-${{ matrix.os }}
+          path: |
+            research/compiler-v3/seed
+            research/compiler-v3/*.json
+            research/compiler-v3/*.log
+            research/compiler-v3/*.stats
+            research/compiler-v3/*.ns
+            research/compiler-v3/Proof.lean
+            research/compiler-v3/compiled.h
