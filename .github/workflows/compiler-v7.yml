@@ -6,8 +6,22 @@ on:
 permissions:
   contents: read
 jobs:
-  proof:
+  draw:
     runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.s.outputs.seed }}
+    steps:
+      - id: s
+        run: echo "seed=$(openssl rand -hex 8)" | tee -a "$GITHUB_OUTPUT"
+  test:
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        panel: [0,1]
+        os: [ubuntu-latest,ubuntu-24.04-arm]
+        cc: [g++,clang++]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - shell: bash
@@ -21,3 +35,21 @@ jobs:
           lean Reuse.lean | tee proof.log
           echo $(($(date +%s%N)-start)) > proof.ns
           if grep -q sorryAx proof.log; then exit 1; fi
+          python3 -m venv env
+          source env/bin/activate
+          pip install numpy pillow
+          python3 draw.py "${{ needs.draw.outputs.seed }}" ${{ matrix.panel }}
+          sha256sum *.npy *.py *.cpp *.lean *.mjs
+          lscpu | head -25
+          cc=${{ matrix.cc }}
+          "$cc" --version
+          python3 trial.py "$cc"
+          node audit.mjs | tee stats.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v7-${{ matrix.panel }}-${{ matrix.os }}-${{ matrix.cc }}
+          path: |
+            research/compiler-v7/trace.json
+            research/compiler-v7/proof.ns
+            research/compiler-v7/*.log
