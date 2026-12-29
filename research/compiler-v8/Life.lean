@@ -30,8 +30,7 @@ theorem attained (p : Rate) (w : List Nat) :
   induction w with
   | nil => rfl
   | cons x xs ih =>
-    rw [solve p (x::xs)]
-    dsimp only
+    simp only [solve]
     split <;> simp [cost,ih]
 
 theorem lower (p : Rate) (w : List Nat) (n : Nat) :
@@ -39,14 +38,13 @@ theorem lower (p : Rate) (w : List Nat) (n : Nat) :
   induction w generalizing n with
   | nil => simp [solve,cost]
   | cons x xs ih =>
-    rw [solve p (x::xs)]
-    dsimp only
+    simp only [solve]
     cases n with
-    | zero => rw [cost]; split <;> simp only <;> omega
+    | zero => rw [cost]; split <;> dsimp only <;> omega
     | succ n =>
       have h := ih n
       rw [cost]
-      split <;> simp only <;> omega
+      split <;> dsimp only <;> omega
 
 -- After installation, even arbitrary switching cannot beat the cheaper rate.
 def switches (p : Rate) : List Nat → List Bool → Nat
