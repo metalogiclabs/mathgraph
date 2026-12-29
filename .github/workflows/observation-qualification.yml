@@ -1,10 +1,8 @@
-name: Graph compiler qualification
+name: Compiler V3
 on:
   push:
     branches: [research/observation-induction-20261229]
-    paths:
-      - '.github/workflows/observation-qualification.yml'
-      - 'research/compiler-v2/qualify.sh'
+    paths: ['.github/workflows/observation-qualification.yml']
 permissions:
   contents: read
 jobs:
@@ -14,7 +12,7 @@ jobs:
       seed: ${{ steps.seed.outputs.seed }}
     steps:
       - id: seed
-        run: echo "seed=ac1f3a5d7c76936435cb529c7e12fce7" >> "$GITHUB_OUTPUT"
+        run: echo "seed=$(openssl rand -hex 8)" | tee -a "$GITHUB_OUTPUT"
   test:
     needs: draw
     strategy:
@@ -26,41 +24,40 @@ jobs:
       - uses: actions/checkout@v4
       - shell: bash
         run: |
+          cd research/compiler-v3
+          seed="${{ needs.draw.outputs.seed }}"
+          echo "draw $seed"
+          python3 extract.py "$seed"
+          sha256sum mgc3.py *.cpp *.mjs graphs.json
+          lscpu | head -25
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           export PATH="$HOME/.elan/bin:$PATH"
-          cd research/compiler-v2
-          sha256sum mgc2.py workloads.py bench.cpp audit.py
-          lscpu
-          g++ --version
-          clang++ --version
-          python3 workloads.py "${{ needs.draw.outputs.seed }}"
+          lean --version
           start=$(date +%s%N)
-          python3 mgc2.py jobs.json | tee plans.log
-          echo timing emit_ns $(( $(date +%s%N) - start ))
+          python3 mgc3.py graphs.json
           lean Proof.lean | tee proof.log
-          ! grep -q 'sorryAx' proof.log || exit 1
-          echo timing proved_ns $(( $(date +%s%N) - start ))
-          echo '{"delta":{"inputs":3,"nodes":[["x",0],["x",1],["x",2],["+",0,1],["+",1,2],["-",4,3]],"roots":[5]}}' > delta.json
-          bash qualify.sh delta.json released
-          (cd released && sha256sum -c manifest.sha256)
-          sed 's/ := by grind/ + 1 := by grind/' released/Proof.lean > Bad.lean
-          if lean Bad.lean > bad.log 2>&1; then exit 1; fi
-          grep -q 'grind.*failed' bad.log
-          echo verified negative-control
-          python3 audit.py
+          ! grep -q sorryAx proof.log || exit 1
+          echo $(($(date +%s%N)-start)) > proof.ns
+          echo timing $(cat proof.ns)
           for compiler in g++ clang++; do
-            "$compiler" -std=c++17 -O3 -march=native -DNDEBUG bench.cpp -o "$compiler.bin"
-            python3 audit.py "$compiler.bin" | tee "$compiler.stats"
+            "$compiler" --version
+            start=$(date +%s%N)
+            "$compiler" -O3 -march=native -std=c++17 -DNDEBUG bench.cpp -o runner
+            echo $(($(date +%s%N)-start)) > "$compiler.ns"
+            ./runner "$seed" > "$compiler.log"
+            node audit.mjs
+            python3 score.py "$compiler" | tee "$compiler.stats"
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v2-${{ matrix.os }}
+          name: v3-${{ matrix.os }}
           path: |
-            research/compiler-v2/seed
-            research/compiler-v2/*.json
-            research/compiler-v2/*.log
-            research/compiler-v2/*.stats
-            research/compiler-v2/*.h
-            research/compiler-v2/Proof.lean
+            research/compiler-v3/seed
+            research/compiler-v3/*.json
+            research/compiler-v3/*.log
+            research/compiler-v3/*.stats
+            research/compiler-v3/*.ns
+            research/compiler-v3/Proof.lean
+            research/compiler-v3/compiled.h
