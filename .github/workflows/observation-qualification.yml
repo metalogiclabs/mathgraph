@@ -2,6 +2,7 @@ name: Compiler qualification
 on:
   push:
     branches: [research/observation-induction-20261229]
+    paths-ignore: ['**.md']
 permissions:
   contents: read
 jobs:
@@ -40,10 +41,11 @@ jobs:
           echo timing full_rebuild_ns $(( $(date +%s%N) - start ))
           sha256sum mgc.py emit.py bench.py *.in
           python3 bench.py | tee measurements.txt
+          awk '$4 < 10000 {exit 1}' uniform.log hot.log
           python3 - <<'PY'
           from pathlib import Path
           import json
-          for name in json.loads(Path('plans.json').read_text()):
+          for name in ['yaml','pkc']:
               if name not in ('yaml','pkc'): continue
               ref=Path(name+'.raw').read_bytes()
               v=sum(x<<i for i,x in enumerate(ref))
@@ -53,6 +55,15 @@ jobs:
           PY
           lean -o Main.olean Main.lean
           LEAN_PATH=. lean Bridge.lean
+          for name in kernel yaml sysml robotics spacecraft pkc coprime; do
+            python3 compile.py "$name.raw" "$name"
+            printf '#include "mg_%s.h"\n#include <stdio.h>\nint main(void){for(size_t x=0;x<1024;x++)putchar(mg_%s(x)); return mg_%s(1024)!=-1 || mg_%s((size_t)-1)!=-1;}\n' "$name" "$name" "$name" "$name" > test.c
+            cc -O3 -std=c99 test.c -o test_header
+            ./test_header > result
+            cmp result "$name.raw"
+          done
+          lean mg_sysml.lean
+          echo verified guarded C99 7168 answers and 14 rejects
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -63,7 +74,7 @@ jobs:
             research/compiler/*.out
             research/compiler/*.log
             research/compiler/*.json
-            research/compiler/seed
+            research/compiler/mg_*.h\n            research/compiler/mg_*.lean\n            research/compiler/seed
             research/compiler/measurements.txt
             research/compiler/Equiv.lean
             research/compiler/Bridge.lean
