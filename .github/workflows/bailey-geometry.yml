@@ -1,0 +1,52 @@
+name: Observation geometry
+on:
+  push:
+    branches: [research/bailey-evidence-20261229]
+    paths: ['research/bailey/**', '.github/workflows/bailey-geometry.yml']
+permissions:
+  contents: read
+jobs:
+  proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check theorems with Lean 4
+        working-directory: research/bailey/geometry
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst | tar --zstd -x
+          lean-4.19.0-linux/bin/lean -DwarningAsError=true Observation.lean | tee "$RUNNER_TEMP/proof.log"
+          ! grep -E 'sorryAx|warning:|error:' "$RUNNER_TEMP/proof.log"
+  field:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: research/bailey/geometry
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test gates and identity masking
+        run: node test.cjs
+      - name: Fetch only public research input in temporary storage
+        run: |
+          git clone -q --no-checkout https://github.com/doclorenzo/SLAM-Project.git "$RUNNER_TEMP/mr"
+          git -C "$RUNNER_TEMP/mr" checkout -q 729e8e35c27e9cfcd86ecefa294fca86aa59e576 -- data/raw
+          cd "$RUNNER_TEMP/mr/data/raw"
+          sha256sum MRCLAM_Dataset*/*.dat | sha256sum
+      - name: Score all robot sessions
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/scores"
+          for i in {1..9}; do for j in {1..5}; do echo "$i $j"; done; done |
+            xargs -n2 -P 4 bash -c 'node run.cjs "$RUNNER_TEMP/mr/data/raw/MRCLAM_Dataset$1" "$1" "$2" > "$RUNNER_TEMP/scores/$1-$2.json" && echo "Done $1 $2"' _
+          node summary.cjs "$RUNNER_TEMP"/scores/*.json
+          cat "$RUNNER_TEMP"/scores/*.json
+

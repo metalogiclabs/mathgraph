@@ -40,7 +40,7 @@ function calibrate(scans,od,tagged=false,steady=false,observe){
           if(local.length){
             const value=median(local)
             votes.push(value)
-            if(observe)observe({t,angle,value})
+            if(observe)observe({t,angle,value,from:start})
           }
         }
       }
