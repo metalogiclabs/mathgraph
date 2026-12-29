@@ -112,7 +112,7 @@ function replay(raw, od, codes, mode, probe, period=120) {
       birth(...scan[i])
     }
     if(!x.every(Number.isFinite)||counts.floor>counts.conflictWrong)throw Error("audit")
-    trace.push([start+period*bin,t,x[0],x[1]])
+    trace.push([start+period*bin,t,x[0],x[1],x[2]])
   }
   return {counts,trace}
 }

@@ -27,3 +27,15 @@ for(const fraction of [.5,.25,.75,1/3,2/3]){
   }
 }
 for(const r of all.filter(r=>r.enabled))console.log('DETAIL',JSON.stringify(r))
+
+const pivot=all.filter(r=>r.fraction===.5 && r.enabled)
+for(const r of pivot){
+  const [a,b]=r.sensitivity
+  assert(a.every((v,i)=>v.n===b[i].n&&v.offset===b[i].offset&&v.n>0))
+  console.log('REFERENCE',r.dataset,r.robot,JSON.stringify(r.audit),JSON.stringify(r.sensitivity))
+}
+const case4=pivot.find(r=>r.dataset==='9'&&r.robot===4)
+assert(case4.audit.peak.jump>.8 && case4.audit.peak.dt<.02)
+assert.equal(case4.audit.bearings[0].large,18)
+assert.equal(case4.audit.bearings[1].large,0)
+assert(Math.abs(Math.sqrt(case4.longTransfer.sse/case4.longTransfer.n)-7.54389093358)<1e-6)

@@ -61,6 +61,12 @@ for(const {p,robot} of robots){
   const gt=read(p+'Groundtruth')
   for(const {dataset,donors,enabled,fraction,results} of frozen.filter(r=>r.robot===robot)){
     const out={dataset,robot,fraction,donors,enabled}
+    if(results.longBase){
+      const {audit,sensitivity}=require('./anchor.cjs')
+      const inf=robots.find(x=>x.robot===robot)
+      out.audit=audit(gt,results.longBase.trace[0][0],inf.od,inf.raw,read('Landmark_Groundtruth'),codes)
+      out.sensitivity=[results.longBase,results.longTransfer].map(r=>sensitivity(r.trace,gt))
+    }
     for(const [k,r] of Object.entries(results)){
       const s=score(r.trace,gt)
       out[k]={...s,wrong:r.counts.wrong,ok:r.counts.ok,added:r.counts.added}
