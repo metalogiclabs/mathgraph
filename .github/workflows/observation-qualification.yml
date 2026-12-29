@@ -8,8 +8,20 @@ on:
 permissions:
   contents: read
 jobs:
-  check:
+  draw:
     runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.seed.outputs.seed }}
+    steps:
+      - id: seed
+        run: echo "seed=$(openssl rand -hex 16)" >> "$GITHUB_OUTPUT"
+  test:
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - shell: bash
@@ -18,6 +30,30 @@ jobs:
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           export PATH="$HOME/.elan/bin:$PATH"
           cd research/compiler-v2
-          python3 workloads.py development
-          python3 mgc2.py jobs.json
-          lean Proof.lean
+          sha256sum mgc2.py workloads.py bench.cpp audit.py
+          lscpu
+          g++ --version
+          clang++ --version
+          python3 workloads.py "${{ needs.draw.outputs.seed }}"
+          start=$(date +%s%N)
+          python3 mgc2.py jobs.json | tee plans.log
+          echo timing emit_ns $(( $(date +%s%N) - start ))
+          lean Proof.lean | tee proof.log
+          ! grep -q 'sorryAx' proof.log || exit 1
+          echo timing proved_ns $(( $(date +%s%N) - start ))
+          python3 audit.py
+          for compiler in g++ clang++; do
+            "$compiler" -std=c++17 -O3 -march=native -DNDEBUG bench.cpp -o "$compiler.bin"
+            python3 audit.py "$compiler.bin" | tee "$compiler.stats"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-${{ matrix.os }}
+          path: |
+            research/compiler-v2/seed
+            research/compiler-v2/*.json
+            research/compiler-v2/*.log
+            research/compiler-v2/*.stats
+            research/compiler-v2/*.h
+            research/compiler-v2/Proof.lean
