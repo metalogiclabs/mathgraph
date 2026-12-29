@@ -12,6 +12,7 @@ for r in folders:
     setup=int((r/'setup.ns').read_text())
     counted=get('counted.json')
     for scenario in ('mixed','counted'):
+        changes=[]
         rule=0
         target=test['loadtime']
         use_rule=use_target=False
@@ -29,6 +30,9 @@ for r in folders:
                 for j in (0,1):assert sum(n for k,n,_ in counted['data'] if k==j)*256==10**9
                 if not p['winner']:d=f=(d+f)/2
             f+=sum(p['fees'])
+            if action!=base:
+                assert not action and base
+                changes.append((p['winner'],f-d,sum(p['fees'])))
             target+=p['common']+fee+(f if action else d)
             rule+=p['common']+simple+(f if base else d)
             use_rule|=bool(base)
@@ -39,4 +43,5 @@ for r in folders:
         fields=row.split('seconds ')[1].split()
         for measured,original in zip((rule,target,target+setup),fields[2:5]):
             assert abs(measured-float(original)*1e9)<10
+        print('summary',r.name,scenario,len(changes),sum(x[0]==0 for x in changes),sum(x[1]>0 for x in changes),sum(x[1] for x in changes)/1e9,sum(x[2] for x in changes)/1e9)
         print('verified',r.name,scenario,round(rule/1e9,7),round(target/1e9,7),round((target+setup)/1e9,7))
