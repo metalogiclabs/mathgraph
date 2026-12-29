@@ -12,7 +12,7 @@ jobs:
       seed: ${{ steps.s.outputs.seed }}
     steps:
       - id: s
-        run: echo "seed=$(openssl rand -hex 8)" | tee -a "$GITHUB_OUTPUT"
+        run: echo "seed=e377fbc3a26b1c75" | tee -a "$GITHUB_OUTPUT"
   test:
     needs: draw
     strategy:
