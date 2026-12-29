@@ -1,0 +1,49 @@
+#include <chrono>
+#include <cmath>
+#include <numeric>
+#include <cstdio>
+#include <fstream>
+#include <vector>
+#include <string>
+#include <cstdint>
+using namespace std;
+SLICES
+using Bytes=vector<unsigned char>;
+using Fn=unsigned char(*)(const Bytes&,unsigned);
+#define FN __attribute__((noinline)) unsigned char
+FN robotics(const Bytes&,unsigned x){return wrap_180(int(x)-512)>0;}
+FN spacecraft(const Bytes&,unsigned x){
+    // 32 yaw and 32 pitch bins. Body-axis projection gate, fixed roll.
+    double a[3]={ (int(x%32)-16)*0.125,(int(x/32)-16)*0.0625,0.25 },C[3][3];
+    Euler3212C(a,C);
+    return C[0][0]>=0.6;
+}
+FN coprime(const Bytes&,unsigned x){return gcd(x,210u)==1;}
+FN plain(const Bytes& a,unsigned x){return a[x];}
+GENERATED
+__attribute__((noinline)) uint64_t batch(Fn f,const Bytes& t,const vector<unsigned>& xs,int n){
+    uint64_t s=0;
+    for(int r=0;r<n;r++)for(auto i:xs)s+=f(t,i);
+    return s;
+}
+int main(int argc,char**argv){
+    ifstream input("input");vector<unsigned> xs;unsigned x;
+    while(input>>x)xs.push_back(x);
+    struct Job{string name;Fn ref;Fn gen;};
+    for(auto job:vector<Job>{{"robotics",robotics,fast_robotics},{"spacecraft",spacecraft,fast_spacecraft},{"coprime",coprime,fast_coprime}}){
+        auto [name,ref,gen]=job;
+        Bytes a(1024);
+        for(unsigned i=0;i<1024;i++)a[i]=ref(a,i);
+        if(string(argv[1])=="dump"){ofstream(name+".raw",ios::binary).write((char*)a.data(),1024);continue;}
+        ifstream in(name+".bin",ios::binary);Bytes t((istreambuf_iterator<char>(in)),{});
+        ofstream out(name+".out",ios::binary);
+        for(unsigned i=0;i<1024;i++)out.put(gen(t,i));
+        for(int j=0;j<12;j++)for(int k=0;k<3;k++){
+            int m=(k+j)%3;
+            auto start=chrono::steady_clock::now();
+            auto s=batch(m==0?ref:m==1?plain:gen,m==2?t:a,xs,16);
+            auto ns=chrono::duration_cast<chrono::nanoseconds>(chrono::steady_clock::now()-start).count();
+            printf("%s %d %d %lld 16 %llu\n",name.c_str(),m,j,(long long)ns,(unsigned long long)s);
+        }
+    }
+}
