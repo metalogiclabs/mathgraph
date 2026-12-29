@@ -12,7 +12,7 @@ jobs:
       - run: |
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
-          ~/.elan/bin/lean research/observation-induction/Minimal.lean
+          ~/.elan/bin/lean research/observation-induction/Cost.lean
   trial:
     runs-on: ubuntu-latest
     steps:
