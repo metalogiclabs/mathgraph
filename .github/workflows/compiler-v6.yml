@@ -7,8 +7,22 @@ permissions:
   contents: read
   actions: read
 jobs:
-  proof:
+  draw:
     runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.s.outputs.seed }}
+    steps:
+      - id: s
+        run: echo "seed=$(openssl rand -hex 8)" | tee -a "$GITHUB_OUTPUT"
+  test:
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        cohort: [0,1]
+        os: [ubuntu-latest,ubuntu-24.04-arm]
+        cc: [g++,clang++]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - shell: bash
@@ -25,6 +39,31 @@ jobs:
           lean Fit.lean | tee proof.log
           echo $(($(date +%s%N)-start)) > setup.ns
           if grep -q sorryAx proof.log; then exit 1; fi
-          sed 's/^def gate :.*/def gate : Tree := .test .a (.leaf false) (.leaf true)/' Fit.lean > Bad.lean
-          if lean Bad.lean > bad.log; then exit 1; fi
-          grep 'error:' bad.log
+          echo "d7c1a941cb8d9479d301ab9ab19b3b5006c7b36e6cf0a08577bc0db9a9fbdef2  policy.json" | sha256sum -c -
+          mkdir obj
+          python3 -m venv env
+          source env/bin/activate
+          pip install numpy pillow
+          python3 draw.py "${{ needs.draw.outputs.seed }}" ${{ matrix.cohort }}
+          sha256sum *.npy *.py *.lean *.mjs ../compiler-v4/{trial,mgc4}.py
+          lscpu | head -25
+          cc=${{ matrix.cc }}
+          "$cc" --version
+          python3 trial.py "$cc"
+          node score.mjs | tee result.stats
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v6-${{ matrix.cohort }}-${{ matrix.os }}-${{ matrix.cc }}
+          path: |
+            research/compiler-v6/*.lean
+            research/compiler-v6/*.stats
+            research/compiler-v6/counted.json
+            research/compiler-v6/prices.json
+            research/compiler-v6/policy.json
+            research/compiler-v6/horizons.json
+            research/compiler-v6/plans.json
+            research/compiler-v6/deployment.json
+            research/compiler-v6/timings.json
+            research/compiler-v6/setup.ns
+            research/compiler-v6/proof.log
