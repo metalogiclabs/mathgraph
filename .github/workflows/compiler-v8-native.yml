@@ -1,0 +1,62 @@
+name: V8 native
+on:
+  push:
+    branches: [research/observation-induction-20261229]
+    paths: ['research/compiler-v8/engine.py','research/compiler-v8/draw8.py','research/compiler-v8/plan.py','research/compiler-v8/trial8.py','research/compiler-v8/Life.lean','research/compiler-v8/audit8.mjs']
+permissions:
+  contents: read
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    outputs:
+      seed: ${{ steps.s.outputs.seed }}
+    steps:
+      - id: s
+        run: echo "seed=613b17146e797926" | tee -a "$GITHUB_OUTPUT"
+  test:
+    needs: draw
+    strategy:
+      fail-fast: false
+      matrix:
+        panel: [0,1]
+        os: [ubuntu-latest,ubuntu-24.04-arm]
+        cc: [g++,clang++]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          cd research/compiler-v8
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
+          export PATH="$HOME/.elan/bin:$PATH"
+          lean --version
+          start=$(date +%s%N)
+          export LEAN_PATH=.
+          python3 plan.py
+          lean -o Life.olean Life.lean | tee proof.log
+          lean Certified.lean | tee -a proof.log
+          echo $(($(date +%s%N)-start)) > proof.ns
+          if grep -q sorryAx proof.log; then exit 1; fi
+          echo "7fe76e82f2be1527d6f0c6b90f991e0eb031fba40fbf9c800eb98618382ca352  policy.json" | sha256sum -c -
+          python3 -m venv env
+          source env/bin/activate
+          pip install numpy pillow
+          python3 draw8.py "${{ needs.draw.outputs.seed }}" ${{ matrix.panel }}
+          sha256sum *.npy *.py ../compiler-v7/{host.cpp,mgc7.py} jobs.json events.json *.lean *.mjs
+          lscpu | head -25
+          cc=${{ matrix.cc }}
+          "$cc" --version
+          python3 trial8.py "$cc"
+          node audit8.mjs | tee stats.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v8-${{ matrix.panel }}-${{ matrix.os }}-${{ matrix.cc }}
+          path: |
+            research/compiler-v8/trace.json
+            research/compiler-v8/events.json
+            research/compiler-v8/policy.json
+            research/compiler-v8/Certified.lean
+            research/compiler-v8/proof.ns
+            research/compiler-v8/*.log
