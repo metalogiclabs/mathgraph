@@ -17,6 +17,8 @@ jobs:
           persist-credentials: false
       - name: Verify original proof inputs
         run: sha256sum -c manifest.sha256
+      - name: Independently replay every packed strategy and the four-person puzzle
+        run: node replay.cjs
       - name: Install Lean 4.19.0
         run: |
           curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none

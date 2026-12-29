@@ -28,3 +28,19 @@ bash all.sh
 ```
 
 The manifest contains the original checksums of the 34 proof inputs from the MathGraph proof archive. Lean 4.19.0 builds the native plugin from the supplied Lean files. No Mathlib or search software is required. The finite checks use `native_decide` and trust Lean's native compiler via `Lean.ofReduceBool`. The general recurrence and unbounded overhead theorem avoid that dependency. The build prints axiom reports. The model counts truthful answers in the worst case and assigns no cost to designing or evaluating predicates.
+
+## Independent check
+
+Run `node replay.cjs` from this directory. It enumerates all 820,985 groupings for sizes 3 through 11, checks that the strategy leaves are distinct at each size, and measures worst-case depth. The two-person strategy is a single equality test in First.lean. The separate four-person strategy below is checked for 15 distinct transcripts as well. This replay checks achievability. Lean supplies the impossibility proofs.
+
+### The four-person puzzle
+
+Ask whether A is with B or C (including both). Follow the matching row. Each column after the first is one yes/no question.
+
+| First answer | Second question | Third question | Fourth question |
+|---|---|---|---|
+| No | Are B and C together? | Is D with A or B? | Is D with B or C? |
+| Yes, then yes | Is D with exactly one of B and C? | Are A and B together? | Are A and D together? |
+| Yes, then no | Is D with exactly one of B and C? | Are B and C together? | Is B with exactly one of A and D? |
+
+All instances of “or” allow both unless explicitly qualified.
