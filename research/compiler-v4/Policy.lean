@@ -9,24 +9,11 @@ def bill (i a b c : Nat) : Nat :=
 
 theorem optimal (a b c : Nat) :
     choose a b c ≤ 2 ∧ ∀ i : Nat, bill (choose a b c) a b c ≤ bill i a b c := by
-  unfold choose
-  split
-  · constructor
-    · decide
-    · intro i
-      simp [bill]
-      split_ifs <;> omega
-  · split
-    · constructor
-      · decide
-      · intro i
-        simp [bill]
-        split_ifs <;> omega
-    · constructor
-      · decide
-      · intro i
-        simp [bill]
-        split_ifs <;> omega
+  unfold choose bill
+  constructor
+  · grind
+  · intro i
+    grind
 
 def budget (work fee : Nat) := choose (100*work) (94*work+100*fee) (91*work+200*fee)
 
@@ -37,7 +24,7 @@ theorem budget_optimal (work fee : Nat) :
 
 theorem stop (work fee : Nat) : budget work fee = 0 ↔ 6*work ≤ 100*fee := by
   unfold budget choose
-  split_ifs <;> omega
+  grind
 
 -- Missing options cost strictly more than the available direct action.
 def pick (k a b c : Nat) := choose (100*a)
@@ -46,12 +33,12 @@ def pick (k a b c : Nat) := choose (100*a)
 
 theorem feasible (k a b c : Nat) : pick k a b c ≤ k := by
   unfold pick choose
-  split_ifs <;> omega
+  grind
 
 theorem pick_optimal (k a b c i : Nat) (hi : i ≤ k) (hj : i ≤ 2) :
     bill (pick k a b c) (100*a) (103*b) (103*c) ≤ bill i (100*a) (103*b) (103*c) := by
   unfold pick choose bill
-  split_ifs <;> omega
+  grind
 end V4
 #print axioms V4.budget_optimal
 #print axioms V4.pick_optimal
