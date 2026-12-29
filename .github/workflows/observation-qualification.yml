@@ -17,11 +17,7 @@ jobs:
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           export PATH="$HOME/.elan/bin:$PATH"
-          cat > Smoke.lean <<'EOF'
-          import Std
-          theorem unsigned (x y z : UInt64) : (x+y)*(x-y) + z - z = x*x - y*y := by grind
-          #print axioms unsigned
-          theorem bits (x y : BitVec 64) : (x+y)*(x-y) = x*x-y*y := by grind
-          #print axioms bits
-          EOF
-          lean Smoke.lean
+          cd research/compiler-v2
+          python3 workloads.py development
+          python3 mgc2.py jobs.json
+          lean Proof.lean
