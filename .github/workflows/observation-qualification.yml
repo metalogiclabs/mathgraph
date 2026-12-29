@@ -1,52 +1,21 @@
-name: Portfolio
+name: Portfolio independent requalification
 on:
   push:
     branches: [research/observation-induction-20261229]
 permissions:
   contents: read
 jobs:
-  trial:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - id: run
-        shell: bash
-        run: |
-          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz
-          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
-          export PATH="$HOME/.elan/bin:$PATH"
-          cd research/observation-induction
-          python3 native.py
-          g++ -O2 heading.cpp -o heading
-          go build -o rational rational.go
-          lean Native.lean
-          lean -o Portfolio.olean Portfolio.lean
-          python3 allocate.py | tee /tmp/draw
-          node portfolio-check.mjs | tee /tmp/result
-          LEAN_PATH=. lean Winner.lean
-          echo "seed=$(grep '^seed ' /tmp/draw | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-          echo "draw=$(grep '^seed ' /tmp/draw | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
-          echo "receipt=$(tail -1 /tmp/result | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: portfolio
-          path: |
-            research/observation-induction/pilot.json
-            research/observation-induction/live.json
-            research/observation-induction/counter.json
-            research/observation-induction/Winner.lean
-    outputs:
-      receipt: ${{ steps.run.outputs.receipt }}
-      seed: ${{ steps.run.outputs.seed }}
-      draw: ${{ steps.run.outputs.draw }}
-  replay:
-    needs: trial
-    runs-on: ubuntu-24.04-arm
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - shell: bash
         run: |
-          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-$(uname -m)-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           export PATH="$HOME/.elan/bin:$PATH"
           cd research/observation-induction
@@ -55,7 +24,17 @@ jobs:
           go build -o rational rational.go
           lean Native.lean
           lean -o Portfolio.olean Portfolio.lean
-          python3 allocate.py "${{ needs.trial.outputs.seed }}" "${{ needs.trial.outputs.draw }}"
-          node portfolio-check.mjs | tee /tmp/result
-          LEAN_PATH=. lean Winner.lean
-          test "$(tail -1 /tmp/result | cut -d' ' -f3)" = "${{ needs.trial.outputs.receipt }}"
+          replay_portfolio() {
+            python3 allocate.py "$1" "$2"
+            node portfolio-check.mjs | tee /tmp/result
+            LEAN_PATH=. lean Winner.lean
+            test "$(tail -1 /tmp/result | cut -d' ' -f3)" = "$3"
+            mkdir -p "evidence/$1"
+            cp pilot.json live.json counter.json Winner.lean /tmp/result "evidence/$1/"
+          }
+          replay_portfolio 1ff136da2325d7236ce69b9171736bf2 df2c4649815c6045183e01b4977bcc2d 015bdcfc198c6fd529890888e53263d411fd05bc7709fa0e6dd69e0c4a01d785
+          replay_portfolio 7e6eb7bbaf5bc48f2a641602a5ef5e05 27c79f8e45422031fee49f8c549d5542 8562251eee9e8a731d88d8240d2bd1785a16734dae0624f94dc0aebacc04f566
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-${{ matrix.runner }}
+          path: research/observation-induction/evidence/
