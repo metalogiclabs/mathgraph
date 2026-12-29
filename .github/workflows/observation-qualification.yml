@@ -13,7 +13,7 @@ jobs:
           curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz
           ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
           cd research/observation-induction
-          ~/.elan/bin/lean Total.lean
+          ~/.elan/bin/lean Stop.lean
   trial:
     runs-on: ubuntu-latest
     steps:
@@ -22,12 +22,24 @@ jobs:
         shell: bash
         run: |
           cd research/observation-induction
-          sha256sum total.py *.mjs
-          node challenge.mjs | tee /tmp/draw
-          python3 total.py < tasks.json > answers.json
-          node audit.mjs | tee /tmp/result
+          sha256sum *.py *.mjs
+          python3 transfer.py | tee /tmp/result
+          grep '^seed ' /tmp/result > /tmp/draw
           echo "receipt=$(tail -1 /tmp/result | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
           echo "seed=$(cut -d' ' -f2 /tmp/draw)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stopping-certificate
+          path: |
+            research/observation-induction/Fit.lean
+            research/observation-induction/policy.json
+            research/observation-induction/live.json
+      - run: |
+          curl -fsSL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar xz
+          ./elan-init -y --default-toolchain leanprover/lean4:v4.28.0
+          cd research/observation-induction
+          ~/.elan/bin/lean -o Stop.olean Stop.lean
+          LEAN_PATH=. ~/.elan/bin/lean Fit.lean
     outputs:
       receipt: ${{ steps.run.outputs.receipt }}
       seed: ${{ steps.run.outputs.seed }}
@@ -39,7 +51,5 @@ jobs:
       - shell: bash
         run: |
           cd research/observation-induction
-          node challenge.mjs "${{ needs.trial.outputs.seed }}"
-          python3 total.py < tasks.json > answers.json
-          node audit.mjs | tee /tmp/result
+          python3 transfer.py "${{ needs.trial.outputs.seed }}" | tee /tmp/result
           test "$(tail -1 /tmp/result | cut -d' ' -f3)" = "${{ needs.trial.outputs.receipt }}"
