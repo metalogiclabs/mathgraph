@@ -21,13 +21,17 @@ jobs:
         run: |
           cd research/observation-induction
           sha256sum *.py
-          python3 trial.py | tee /tmp/result
+          python3 qualify.py | tee /tmp/result
+          echo "receipt=$(tail -1 /tmp/result | cut -d' ' -f3)" >> "$GITHUB_OUTPUT"
           echo "seed=$(head -1 /tmp/result | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
     outputs:
+      receipt: ${{ steps.run.outputs.receipt }}
       seed: ${{ steps.run.outputs.seed }}
   replay:
     needs: trial
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      - run: python3 research/observation-induction/trial.py "${{ needs.trial.outputs.seed }}"
+      - run: |
+          python3 research/observation-induction/qualify.py "${{ needs.trial.outputs.seed }}" | tee /tmp/result
+          test "$(tail -1 /tmp/result | cut -d' ' -f3)" = "${{ needs.trial.outputs.receipt }}"
