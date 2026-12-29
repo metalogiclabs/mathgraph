@@ -1,0 +1,20 @@
+name: Replay V5 receipts
+on:
+  push:
+    branches: [research/observation-induction-20261229]
+    paths: ['research/compiler-v5/replay.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52486777252
+          github-token: ${{ github.token }}
+          pattern: 'v5-*'
+          path: research/compiler-v5/receipts
+      - run: cd research/compiler-v5 && python3 replay.py
