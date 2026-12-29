@@ -63,4 +63,55 @@ theorem pays (setup uses run base : Nat) :
 #print axioms exactBudget
 #print axioms optimal
 #print axioms pays
+-- Two independent bits, target their XOR. Both answers to reading one
+-- coordinate give the same residual cost state: which bits are known.
+abbrev Pair := Bool × Bool
+def size (p : Pair) : Nat := p.1.toNat + p.2.toNat
+def successor (s : Pair) (q : Bool) : Pair :=
+  if q then (true,s.2) else (s.1,true)
+def enabled (m s : Pair) (q : Bool) : Bool :=
+  if q then m.1 && !s.1 else m.2 && !s.2
+def xorGame : Game Pair Pair Bool where
+  ready m := 3 * size m
+  finish s := if s = (true,true) then 0 else 6
+  legal m s q := enabled m s q = true
+  price _ := 1
+  next s q t := t = successor s q
+def value (m s : Pair) : Nat :=
+  if (s.1 || m.1) && (s.2 || m.2) then 2 - size s else 6
+theorem checked (m : Pair) : Certificate xorGame m (value m) := by
+  constructor
+  · intro s
+    exact (by decide : ∀ a b : Pair, value a b ≤ xorGame.finish b) m s
+  · intro s q ok
+    refine ⟨successor s q,rfl,?_⟩
+    exact (by decide : ∀ a b : Pair, ∀ x : Bool, enabled a b x = true →
+      value a b ≤ 1 + value a (successor b x)) m s q ok
+  · intro s
+    have h := (by decide : ∀ a b : Pair, xorGame.finish b ≤ value a b ∨
+      ∃ x : Bool, enabled a b x = true ∧ 1 + value a (successor b x) ≤ value a b) m s
+    rcases h with stop | ⟨x,ok,price⟩
+    · exact .inl stop
+    · refine .inr ⟨x,value m (successor s x),ok,price,by omega,?_⟩
+      intro t edge
+      change t = successor s x at edge
+      rw [edge]
+
+theorem xorCurve (u : Nat) (m : Pair) (b : Nat)
+    (h : Can xorGame m (false,false) b) :
+    min (6*u) (6+2*u) ≤ bill xorGame m u b := by
+  have lb := (exactBudget xorGame m _ (checked m) _ _).mp h
+  apply Nat.le_trans _ (show bill xorGame m u (value m (false,false)) ≤ bill xorGame m u b from
+    Nat.add_le_add_left (Nat.mul_le_mul_left u lb) _)
+  obtain ⟨a,c⟩ := m
+  cases a <;> cases c <;>
+    simp [bill,xorGame,value,size,Nat.mul_comm u] <;> omega
+#print axioms checked
+#print axioms xorCurve
+theorem endpoints :
+    Can xorGame (false,false) (false,false) 6 ∧
+    Can xorGame (true,true) (false,false) 2 :=
+  ⟨(exactBudget xorGame _ _ (checked _) _ _).mpr (by decide),
+   (exactBudget xorGame _ _ (checked _) _ _).mpr (by decide)⟩
+#print axioms endpoints
 end Total
